@@ -3,7 +3,7 @@
 // centroids inside a time window: an article is never compared with all events.
 import { article, type Db, event, eventArticle, source } from "@grideye/db";
 import { mostSpecificPlace, PLACES, type RiskCategory, type SourceConfig } from "@grideye/shared";
-import { and, asc, cosineDistance, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, cosineDistance, eq, gte, inArray, isNotNull, lte, ne, sql } from "drizzle-orm";
 import { CLUSTER, EVIDENCE } from "../config";
 import { publisherKey, syndicationSimilarity } from "../text";
 import { assessEvidence, type EvidenceDoc, titlePolarity } from "./evidence";
@@ -11,6 +11,14 @@ import type { PrefilterSignals } from "./prefilter";
 
 /** A fixed key for `pg_advisory_xact_lock`: one clustering step at a time, also with many workers. */
 const CLUSTER_LOCK_KEY = 4_711_001;
+
+/**
+ * Takes the clustering lock until the transaction ends. Every step that moves an article between
+ * events takes it: the clustering, the removal of an article and the story merge.
+ */
+export async function lockClustering(tx: Tx): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(${CLUSTER_LOCK_KEY})`);
+}
 
 export type JoinReason =
   "strong_similarity" | "syndicated_copy" | "shared_project" | "shared_place";
@@ -82,7 +90,7 @@ export interface ClusterResult {
   needsClassification: boolean;
 }
 
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 interface Member {
   articleId: string;
@@ -234,10 +242,71 @@ export async function refreshEvent(tx: Tx, eventId: string): Promise<void> {
     .where(eq(eventArticle.eventId, eventId));
 }
 
+/**
+ * Checks the syndication flags of an event again, after a merge put the articles of two events
+ * together. The earliest article of a group of copies is the original. A flag that is set stays set.
+ */
+export async function markSyndicatedCopies(tx: Tx, eventId: string): Promise<number> {
+  const members = (await loadMembers(tx, [eventId])).get(eventId) ?? [];
+  const earlier: Member[] = [];
+  let marked = 0;
+  // The members are in time order.
+  for (const member of members) {
+    if (!member.isSyndicatedCopy) {
+      const original = findCopiedMember(
+        member,
+        earlier.filter((item) => !item.isSyndicatedCopy),
+      );
+      if (original) {
+        await tx
+          .update(eventArticle)
+          .set({ isSyndicatedCopy: true })
+          .where(eq(eventArticle.articleId, member.articleId));
+        await tx
+          .update(article)
+          .set({ syndicatedFromId: original.articleId })
+          .where(eq(article.id, member.articleId));
+        member.isSyndicatedCopy = true;
+        marked += 1;
+      }
+    }
+    earlier.push(member);
+  }
+  return marked;
+}
+
+/**
+ * Takes an article out of its event, when a new version of the rules skips the article. An event with
+ * no article left is deleted. Returns the event that changed, or null when the article had no event.
+ */
+export async function detachArticle(
+  db: Db,
+  articleId: string,
+): Promise<{ eventId: string; eventDeleted: boolean } | null> {
+  return db.transaction(async (tx) => {
+    await lockClustering(tx);
+    const [removed] = await tx
+      .delete(eventArticle)
+      .where(eq(eventArticle.articleId, articleId))
+      .returning({ eventId: eventArticle.eventId });
+    if (!removed) return null;
+    const [left] = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(eventArticle)
+      .where(eq(eventArticle.eventId, removed.eventId));
+    if ((left?.count ?? 0) === 0) {
+      await tx.delete(event).where(eq(event.id, removed.eventId));
+      return { eventId: removed.eventId, eventDeleted: true };
+    }
+    await refreshEvent(tx, removed.eventId);
+    return { eventId: removed.eventId, eventDeleted: false };
+  });
+}
+
 /** Puts one article in an event: an existing one that the join rule accepts, or a new one. */
 export async function clusterArticle(db: Db, input: ClusterInput): Promise<ClusterResult> {
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(${CLUSTER_LOCK_KEY})`);
+    await lockClustering(tx);
     // Keep the recall of the HNSW search when the time filter removes rows (pgvector 0.8+).
     await tx.execute(sql`set local hnsw.iterative_scan = relaxed_order`);
 
@@ -267,6 +336,10 @@ export async function clusterArticle(db: Db, input: ClusterInput): Promise<Clust
       .where(
         and(
           eq(event.embeddingModel, input.modelTag),
+          // A merged event has no articles: its story is in the event that it points to. A dismissed
+          // event stays a target, so that one more article of it starts no new event and no Claude call.
+          ne(event.status, "merged"),
+          isNotNull(event.embedding),
           gte(event.lastSeenAt, new Date(input.seenAt.getTime() - windowMs)),
           lte(event.firstSeenAt, new Date(input.seenAt.getTime() + windowMs)),
         ),

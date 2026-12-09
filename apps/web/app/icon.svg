@@ -1,0 +1,7 @@
+<!-- The favicon drawing of the GRIDEYE eye: the lids are heavier than in the full mark, so that
+     the eye stays clear at 16 px. The square has the primary colour of the interface (#1660CA).
+     The full mark is in components/logo.tsx. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <rect width="32" height="32" rx="7" fill="#1660CA"/>
+  <path fill="#fff" d="M3 16A15.393 15.393 0 0 1 29 16A26.108 26.108 0 0 0 3 16ZM29 16A15.393 15.393 0 0 1 3 16A20.846 20.846 0 0 0 29 16ZM11.883 15.567A4.117 4.117 0 1 1 20.117 15.567A4.117 4.117 0 1 1 11.883 15.567Z"/>
+</svg>

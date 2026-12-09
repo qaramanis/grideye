@@ -3,10 +3,15 @@
 
 /** Rule pre-filter (TASKS.md T2.0). */
 export const PREFILTER = {
-  version: "prefilter-v1",
+  /**
+   * v2 (2026-12-09): only energy items pass. A security word with a place in Belgium or Germany no
+   * longer passes alone (rule `security_in_scope` is gone), a grid incident word passes alone (rule
+   * `grid_incident`), and the anchor rule needs a grid word or an official source.
+   */
+  version: "prefilter-v2",
   /**
    * An article that fails the rules still passes when its cosine similarity to a category anchor is at
-   * least this value, and it has one more signal (a grid word, a core place or a category word).
+   * least this value, and it has an energy signal (a grid word, or a tier-1 source).
    * An initial value from 65 real articles of 2026-12-09 (voyage-4-nano): general news was below 0.34,
    * and grid items were between 0.40 and 0.56. A title with no lead gives a lower value. Check it again
    * with the eval set (TASKS.md T2.9).
@@ -45,6 +50,38 @@ export const EVIDENCE = {
   disputedPenalty: 0.25,
 } as const;
 
+/**
+ * The gate after the classification: which events the product shows. An event is `active` when Claude
+ * says that it is about the electricity system, that it is not background, and that Elia Group must
+ * act on it or prepare for it (relevance at or above EVENT_MIN_RELEVANCE). All other events are
+ * `dismissed`: they stay in the database with the reason.
+ */
+export const GATE = { version: "gate-v1" } as const;
+
+/** Merge of the active events that tell the same story (the prompt version is in packages/ai). */
+export const MERGE = {
+  /**
+   * Two events can be the same story only when their times are at most this far apart. An official
+   * notice and its press reports can be more than a week apart (the EIB loan for SuedLink: 30 November
+   * and 9 December 2026), so the window is longer than the clustering window.
+   */
+  windowHours: 14 * 24,
+  /** Neighbours that the HNSW search returns for one event. */
+  candidates: 5,
+  /**
+   * A neighbour is a candidate at or above this cosine similarity of the event centroids. On the events
+   * of 2026-12-09, pairs of one story were between 0.74 and 0.86, and pairs of two stories reached 0.82:
+   * the vector cannot decide. So this value is low, and Claude decides.
+   */
+  candidateThreshold: 0.62,
+  /** Events that wait for the check, in one Claude request (their neighbours come on top). */
+  seedsPerRequest: 10,
+  /** Requests that one merge job makes before it gives the queue back. */
+  maxRequestsPerJob: 6,
+  /** Wait after a classify job, so that one merge job sees all new events. */
+  debounceMs: 5_000,
+} as const;
+
 /** Claude classification (TASKS.md T2.2). The prompt version is in packages/ai. */
 export const CLASSIFY = {
   /** Events in one Claude request (CLAUDE.md §6, "Token budget"). */
@@ -53,6 +90,13 @@ export const CLASSIFY = {
   maxBatchesPerJob: 6,
   /** Wait after the first new event, so that more events go into the same request. */
   debounceMs: 10_000,
+  /**
+   * With more article jobs than this in the queue (a backfill, or a run after a new version of the
+   * rules), the classify job waits: the events still change, and a request for an event that the rules
+   * then remove is wasted.
+   */
+  maxArticleBacklog: 20,
+  postponeMs: 15_000,
 } as const;
 
 /** HTTP behaviour of the ingest stage (TASKS.md T1.2). */

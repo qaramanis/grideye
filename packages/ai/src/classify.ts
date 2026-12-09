@@ -4,6 +4,7 @@
 // budget stops new requests when the task used its tokens for the day.
 import { createHash } from "node:crypto";
 import {
+  EVENT_KINDS,
   LEGAL_STAGES,
   type LegalStage,
   PERMIT_STAGES,
@@ -23,6 +24,9 @@ import {
   CLASSIFY_TASK,
   type ClassifiedItemOutput,
   classifyOutputSchema,
+  HEADLINE_MAX_WORDS,
+  LOCATION_BASES,
+  LOCATION_PRECISIONS,
   limitWords,
   RELEVANCE_VALUES,
   SECURITY_TYPES,
@@ -44,6 +48,11 @@ export interface ClassifyInput {
 export const classificationSchema = z.object({
   refused: z.literal(false),
   language: z.string(),
+  /** true: the main subject is the electricity system. */
+  energySpecific: z.boolean(),
+  kind: z.enum(EVENT_KINDS),
+  /** What happened, in plain English, at most 12 words. */
+  headline: z.string(),
   relevance: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
   relevanceReason: z.string(),
   categories: z.array(z.enum(RISK_CATEGORY_KEYS)),
@@ -52,6 +61,19 @@ export const classificationSchema = z.object({
   otherProjects: z.array(z.string()),
   placeName: z.string().nullable(),
   country: z.string().nullable(),
+  /**
+   * The point of the event for the map (classify-v4), in WGS 84. Claude gives it from the place names of
+   * the item; code checks the range. Null: the item gives no place and no actor with a known seat.
+   */
+  location: z
+    .object({
+      name: z.string(),
+      latitude: z.number().min(-90).max(90),
+      longitude: z.number().min(-180).max(180),
+      precision: z.enum(LOCATION_PRECISIONS),
+      basis: z.enum(LOCATION_BASES),
+    })
+    .nullable(),
   permitStage: z.enum(PERMIT_STAGES).nullable(),
   legalStage: z.enum(LEGAL_STAGES).nullable(),
   securityType: z.enum(SECURITY_TYPES).nullable(),
@@ -100,12 +122,50 @@ const uniqueTrimmed = (values: readonly string[], max: number) =>
   [...new Set(values.map((value) => value.trim()).filter((value) => value !== ""))].slice(0, max);
 const orNull = (value: string | null) => (value && value.trim() !== "" ? value.trim() : null);
 
+/** A headline with no quotation marks around it, no final full stop and at most 12 words. */
+export function cleanHeadline(text: string): string {
+  const plain = text
+    .trim()
+    .replace(/^["'“”‘’«»]+|["'“”‘’«»]+$/gu, "")
+    .replace(/\.$/u, "")
+    .trim();
+  return limitWords(plain, HEADLINE_MAX_WORDS + 2);
+}
+
+/** 5 decimals of a degree are about 1 m: more digits are only noise. */
+const roundCoordinate = (value: number) => Math.round(value * 1e5) / 1e5;
+
+/**
+ * The checks of the code on the point that Claude gave. A point with no name, out of range or at (0, 0)
+ * is dropped: (0, 0) is in the sea off West Africa, and a model with no answer can give it.
+ */
+export function checkLocation(
+  location: ClassifiedItemOutput["location"],
+): Classification["location"] {
+  if (!location) return null;
+  const name = location.name.trim();
+  const { latitude, longitude } = location;
+  if (name === "" || !Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return null;
+  if (latitude === 0 && longitude === 0) return null;
+  return {
+    name,
+    latitude: roundCoordinate(latitude),
+    longitude: roundCoordinate(longitude),
+    precision: location.precision,
+    basis: location.basis,
+  };
+}
+
 /** The checks of the code on one item that Claude returned. Code sets every number. */
 export function toClassification(item: ClassifiedItemOutput): Classification {
   const country = item.country?.trim().toUpperCase() ?? null;
   return {
     refused: false,
     language: item.language,
+    energySpecific: item.energy_specific,
+    kind: item.kind,
+    headline: cleanHeadline(item.headline),
     relevance: RELEVANCE_VALUES[item.relevance],
     relevanceReason: limitWords(item.relevance_reason, 40),
     categories: [...new Set(item.categories)].sort() as RiskCategory[],
@@ -114,6 +174,7 @@ export function toClassification(item: ClassifiedItemOutput): Classification {
     otherProjects: uniqueTrimmed(item.other_projects, 10),
     placeName: orNull(item.place_name),
     country: country && /^[A-Z]{2}$/.test(country) ? country : null,
+    location: checkLocation(item.location),
     permitStage: item.permit_stage as PermitStage | null,
     legalStage: item.legal_stage as LegalStage | null,
     securityType: item.security_type,
@@ -154,7 +215,7 @@ function prepare(input: ClassifyInput): Prepared {
 }
 
 /** Room for the thinking of the model and for one object for each item. A cut output is wasted. */
-const maxTokensFor = (items: number) => Math.min(8000, 1500 + 450 * items);
+const maxTokensFor = (items: number) => Math.min(8000, 1500 + 500 * items);
 
 export function createClassifier(options: {
   claude: ClaudeClient;

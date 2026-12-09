@@ -1,14 +1,15 @@
-// Rule pre-filter `prefilter-v1` (CLAUDE.md §4 step 2.1, TASKS.md T2.0). No LLM.
-// It decides which articles go on to the clustering and to Claude. Most general news fails here, so most
-// articles never cost a token. A skipped article keeps its signals and its vector: it stays searchable.
+// Rule pre-filter `prefilter-v2` (CLAUDE.md §4 step 2.1, TASKS.md T2.0). No LLM.
+// It decides which articles go on to the clustering and to Claude. Only energy items pass: an article
+// needs a grid or energy word, a grid incident word, a tracked name or an official energy source. Most
+// general news fails here, so most articles never cost a token. A skipped article keeps its signals and its vector: it stays searchable.
 // The functions are pure. The enrich handler gives them the text, the source tier and the anchor result.
 import {
   matchGridContext,
+  matchGridIncident,
   matchPlaces,
   matchWatchlist,
   type PlaceKind,
   type RiskCategory,
-  SECURITY_CATEGORIES,
   tagRiskCategories,
   type Tso,
 } from "@grideye/shared";
@@ -18,17 +19,17 @@ import { PREFILTER } from "../config";
 export type PassRule =
   /** It names a tracked project, or 50Hertz or Elia. */
   | "tracked_name"
+  /** It reports a loss of electricity supply or a failure of grid equipment. */
+  | "grid_incident"
   /** It comes from a tier-1 official source (a regulator, a TSO, an EU body) and has one more signal. */
   | "official_source"
   /** It has a risk category word and a grid or energy word. */
   | "category_and_grid"
-  /** It has a security category word and a place in the core scope area. */
-  | "security_in_scope"
-  /** The rules found too little, but the text is close to a category anchor and has one more signal. */
+  /** The rules found too little, but the text is close to a category anchor and has an energy signal. */
   | "anchor_similarity";
 
 export type SkipReason =
-  /** A risk category word, but no grid or energy word and no place in scope. */
+  /** A risk category word, but no grid or energy word: a protest, a strike or a storm with no energy link. */
   | "no_grid_context"
   /** A grid or energy word, but no risk category word. */
   | "no_risk_signal"
@@ -48,6 +49,8 @@ export interface PrefilterSignals {
   /** Risk categories with the words that matched. */
   categories: Partial<Record<RiskCategory, string[]>>;
   gridTerms: string[];
+  /** Words that report an outage or a failure of grid equipment. */
+  incidentTerms: string[];
   /** Keys of the tracked projects that the text names. */
   projects: string[];
   tsos: Tso[];
@@ -79,6 +82,7 @@ export function evaluateRules(input: PrefilterInput): PrefilterSignals {
   const text = prefilterText(input.title, input.lead);
   const categories = tagRiskCategories(text);
   const gridTerms = matchGridContext(text);
+  const incidentTerms = matchGridIncident(text);
   const watch = matchWatchlist(text, gridTerms.length > 0);
   const places: PlaceHit[] = matchPlaces(text).map(({ key, name, kind, country, core }) => ({
     key,
@@ -90,31 +94,30 @@ export function evaluateRules(input: PrefilterInput): PrefilterSignals {
 
   const categoryKeys = Object.keys(categories) as RiskCategory[];
   const hasCategory = categoryKeys.length > 0;
-  const hasSecurityCategory = categoryKeys.some((key) => SECURITY_CATEGORIES.includes(key));
-  const hasCorePlace = places.some((hit) => hit.core);
 
   let rule: PassRule | SkipReason;
   if (watch.projects.length > 0 || watch.tsos.length > 0) rule = "tracked_name";
+  else if (incidentTerms.length > 0) rule = "grid_incident";
   // An official source needs one signal, not two. An item with no signal (an event notice, a text about
   // another sector) does not pass on its source alone.
   else if (input.sourceTier === 1 && (hasCategory || gridTerms.length > 0))
     rule = "official_source";
   else if (hasCategory && gridTerms.length > 0) rule = "category_and_grid";
-  else if (hasSecurityCategory && hasCorePlace) rule = "security_in_scope";
   else if (hasCategory) rule = "no_grid_context";
   else if (gridTerms.length > 0) rule = "no_risk_signal";
   else rule = "no_signal";
 
   const passed =
     rule === "tracked_name" ||
+    rule === "grid_incident" ||
     rule === "official_source" ||
-    rule === "category_and_grid" ||
-    rule === "security_in_scope";
+    rule === "category_and_grid";
 
   return {
     version: PREFILTER.version,
     categories,
     gridTerms,
+    incidentTerms,
     projects: watch.projects,
     tsos: watch.tsos,
     places,
@@ -127,8 +130,9 @@ export function evaluateRules(input: PrefilterInput): PrefilterSignals {
 
 /**
  * Step 2, after the embedding: the similarity to the category anchors. An article that failed the rules
- * passes when it is close to an anchor and has one more signal (a category word, a grid word, a core
- * place or a tier-1 source). An article with no signal stays skipped: a vector alone does not pass.
+ * passes when it is close to an anchor and has an energy signal (a grid word, or a tier-1 source: the
+ * official sources are energy regulators and energy bodies). A category word or a place alone is not
+ * enough: a protest in Brussels with no energy link stays skipped.
  */
 export function applyAnchor(
   signals: PrefilterSignals,
@@ -137,12 +141,8 @@ export function applyAnchor(
 ): PrefilterSignals {
   const withAnchor = { ...signals, anchor };
   if (signals.passed || !anchor || anchor.similarity < threshold) return withAnchor;
-  const hasOtherSignal =
-    Object.keys(signals.categories).length > 0 ||
-    signals.gridTerms.length > 0 ||
-    signals.places.some((hit) => hit.core) ||
-    signals.sourceTier === 1;
-  if (!hasOtherSignal) return withAnchor;
+  const hasEnergySignal = signals.gridTerms.length > 0 || signals.sourceTier === 1;
+  if (!hasEnergySignal) return withAnchor;
   return { ...withAnchor, passed: true, rule: "anchor_similarity" };
 }
 

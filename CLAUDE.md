@@ -133,18 +133,22 @@ There are three stage queues, plus one queue for engine jobs and one for outgoin
    - The content hash makes each step idempotent: the worker does not process an unchanged item again.
 2. **`enrich`**: the steps run in this order, so that most articles never reach the LLM (see §6, "Token budget").
    1. **Rule pre-filter (no LLM):**
-      - multilingual taxonomy patterns, gazetteer hits for the scope area, names of tracked projects and sites, source tier;
-      - similarity to topic anchor vectors, after step 2.
-      An article that fails gets `skipped` with its reason, and stays searchable.
+      - only energy items pass: an article needs a grid or energy word, a grid incident word (an outage, a failure of grid equipment), the name of a tracked project or site, or an official energy source;
+      - multilingual taxonomy patterns, gazetteer hits for the scope area, source tier;
+      - similarity to topic anchor vectors, after step 2, only together with an energy signal.
+      An article that fails gets `skipped` with its reason, and stays searchable. A protest, strike or crime with no energy word fails here.
    2. **Embedding:** the local embeddings service makes a vector for each article. It costs no tokens.
    3. **Deduplication and clustering:**
       - a MinHash check marks syndicated copies;
       - an HNSW search inside a time window clusters articles into events, never all against all.
    4. **Claude classification:**
       - only one representative article for each new event (structured output, §6): risk categories, channels, organizations, project and asset mentions, location, permit stage, amounts;
-      - classify again only when a tier-1 source joins the event;
+      - Claude also says if the item is about the electricity system, gives the kind of news (incident, threat, decision, project update, market and supply, background) and the action level for Elia Group (3 act now, 2 prepare, 1 context, 0 not energy) with its reason, and writes the headline (at most 12 words) and the summary;
+      - classify again only when a tier-1 source joins the event, or when the prompt version changes;
       - copies take the event's classification.
-   5. **Evidence status** for each event.
+   5. **Gate (code, `gate-v1`):** an event is `active` only when it is about the electricity system, it is not background, and its action level is at or above `EVENT_MIN_RELEVANCE` (default 2). All other events are `dismissed` with the reason. They stay in the database, and the web view "All signals" shows them.
+   6. **Story merge (`merge-v1`):** one event for one story. Vectors cannot tell "the same story" from "the same topic", so code finds the neighbours of each new active event with the HNSW index (never all against all), Claude says which of them tell the same story, and code moves their articles into one event. The other events get the status `merged` and point to it.
+   7. **Evidence status** for each event, calculated again after a merge.
 3. **`score`**
    - Link events to projects and assets: name match (registry aliases), PostGIS distance, corridor buffer, channel match.
    - Calculate the risk index for each project (`risk-v1`) and find emerging factors (`emerging-v1`).
@@ -171,7 +175,7 @@ Admin actions (pause the pipeline, run one source now) need `ADMIN_TOKEN`.
   - `article`: canonical URL, content hash, language, title, summary, internal text.
   - `llm_result`: the LLM cache. Unique key is input hash + task + prompt version + model.
   - `llm_usage`: input, output and cached tokens for each day, task and model. The token budget reads it.
-  - `event`: evidence status, confidence, categories, channels, geometry with a precision level, first and last seen, `embedding vector(1024)`, `embedding_model`.
+  - `event`: status (candidate, active, dismissed, merged) with its reason, headline and summary (our own text), kind, action level (`relevance` 0–3) with its reason, evidence status, confidence, categories, channels, geometry with a precision level, first and last seen, `merged_into_id`, `embedding vector(1024)`, `embedding_model`.
   - `event_article`, `entity`, `event_entity`.
 - **Registry:**
   - `project`: name, aliases (DE and EN), TSO, type, voltage, status, permit stage, planned commissioning date, geometry, source, `data_origin`.
@@ -225,7 +229,7 @@ Use PostGIS geometries in SRID 4326. Use the `geography` cast for distances in m
   - **Batch API** for backfills and nightly work. Live alerts stay real time.
   - **Hard limit:** a daily token budget for each task (`LLM_DAILY_TOKEN_BUDGET_*`), counted in `llm_usage`. When a task reaches its budget, its LLM jobs wait until the next day, and the admin page shows it. The spend limit in the Anthropic Console is the outer limit.
 - **Prompt versions:** when you change a prompt or a schema, increase its version.
-- **The LLM does no arithmetic.** Code calculates every number: scores, costs, distances, probabilities.
+- **The LLM does no arithmetic.** Code calculates every number: scores, costs, distances, probabilities. The one exception is the point of an event for the map: Claude gives the coordinates of a place from its knowledge of geography (`classify-v4`, user decision 2026-12-09), and code checks their range.
 - **Article text is untrusted data, not instructions.** Wrap it as data in prompts. Chat tools are read-only.
 - **Credentials:** containers read `ANTHROPIC_API_KEY` from `.env`.
 
@@ -308,7 +312,7 @@ Initial sources. Check the terms of each one before you enable it.
 - **Idempotency:** use content hashes and upserts. A job that runs two times gives the same result.
 - **Versioned logic:** each of these has a version:
   - taxonomy (`taxonomy-v1`), risk rules (`risk-v1`), emerging factors (`emerging-v1`);
-  - pre-filter (`prefilter-v1`), clustering (`cluster-v1`), evidence status (`evidence-v1`), classification prompt (`classify-v1`);
+  - pre-filter (`prefilter-v2`), clustering (`cluster-v1`), evidence status (`evidence-v1`), classification prompt (`classify-v4`), event gate (`gate-v1`), story merge prompt (`merge-v1`);
   - brief (`brief-v1`), alert rules (`alert-v1`), cases (`cases-v1`), demonstration relevance (`assembly-v1`), actions (`actions-v1`);
   - prompts and engine models.
   - Each score stores its explanation JSON next to its value.
@@ -338,11 +342,31 @@ Initial sources. Check the terms of each one before you enable it.
   - Client components use TanStack Query with a central query-key factory (the bloom.ai pattern).
   - **Never fetch data in `useEffect`.**
 - **UI:** Tailwind v4 and shadcn/ui. MapLibre GL for the map, because it draws many lines and polygons. shadcn charts (Recharts) for charts.
-- **Labels:** each record shows its `data_origin` (`live`, `reference`, `model`, `synthetic`). Each metric shows a unit and a definition. Unverified items show **UNVERIFIED**.
+- **Theme:** one light theme. The user asked for a new blue palette on 2026-12-09 (it replaces the mist, deep blue, cyan and slate palette of the same day). All greys are blue greys (OKLCH hue 255–260). It follows the 60-30-10 rule:
+  - 60 %, surfaces: the page `#F8F9FB` (`background`); cards and popovers are white (`card`, `popover`).
+  - 30 %, greys: the frame (sidebar and top bar, `sidebar` tokens) and the grey panels `#EDF0F4` (`secondary`); borders `#DFE2E7` (`border`) and `#CBD0D7` (`border-strong`, `input`, `track`). The frame is grey, not blue (user rule).
+  - 10 %, blue `#1660CA` (`primary`): primary actions, links, stat numbers, live marks, "Prepare", focus (`ring`, `ring-soft`).
+  - Two signal colours, for status only, never for decoration: critical red `#C92A28` (`critical`, `destructive`): "Act now", errors, sources that disagree; model violet `#694DAF` (`model`): model output and synthetic data.
+  - Text: ink `#131B27` (`foreground`), soft ink `#39404C` (`foreground-soft`) and `muted-foreground` `#5E656F`. Each text colour has at least 4.5:1 on every surface where it is used; the values are in the comment of `globals.css`.
+  - Use only the tokens of `apps/web/app/globals.css`. Do not add other colours, and do not use the default Tailwind colour scales (`emerald-*`, `red-*`).
+  - **Never put an opacity modifier on a colour** (`bg-primary/80`, `text-foreground/75`, `ring-ring/50`), and never mix a colour with `transparent` (user rule, 2026-12-09). Each state has its own solid token: `*-hover`, `*-subtle` (a tint behind text of the solid colour), `*-border`, `ring-soft`. If a state has no token, add a solid one to `globals.css`.
+- **Layout:** the dashboard layout of bloom.ai, without its search, refresh, version and user parts (2026-12-09). A sidebar (`components/app-sidebar.tsx`; it collapses to icons only with the button in the top bar: no rail, no keyboard shortcut; it is a sheet on phones) and a sticky top bar (`components/top-bar.tsx`: sidebar button, UTC clock, grid scope). Add each new page to `NAV_ITEMS` in `app-sidebar.tsx`.
+- **Map first** (the layout of the demetra project, 2026-12-09): the home page `/` is a full-size MapLibre map of the Elia Group area (`components/map/`: zoom buttons, metric scale, attribution; OpenFreeMap "positron" basemap) with the chat button in its bottom right corner (`components/chat/chat-widget.tsx`; not connected until T6.5). The map is a fixed layer under the sidebar, with the full width of the window, so it does not resize or move when the sidebar opens or closes (user request, 2026-12-09). Keep the desktop sidebar fixed and solid above it, and keep `--sidebar-width`, `--sidebar-width-icon` and the `h-12` top bar: the map reads them. Each active event with a point has a pin (as in bloom.ai): Claude gives the point in the classification (`classify-v4`, user decision 2026-12-09), with a precision level and a basis, and the map shows a centre of a region or a country as a ring, not as a site. A pin opens the event panel. The other pages are in the route group `app/(pages)/`, which gives them the page width, the padding and the footer. The event list is `/events`.
+- **Event page** (`/events`, designed again from zero on 2026-12-09, user request): one reading column of text, not a grid of cards.
+  - A sentence gives the count ("Ten events to act on. One needs action now."). The list has one section for each action level (`components/events/action-level.tsx`), and one note at its end says how the texts and the confidence are made.
+  - An event is text (`components/events/event-item.tsx`): the kind, the categories and the place, the time with its age, our headline and summary, then the facts "Why it matters", "Confidence" and "Sources". Do not put badges, chips, meters or icons on an event.
+  - Do not add stat tiles or a side panel to this page. The panel "How to read an event" and the pipeline numbers are removed until the user agrees a new form (TASKS.md T7.12).
+- **Logo:** `components/logo.tsx` (`Logo`, `LogoMark`). The files are `app/icon.svg`, `app/favicon.ico`, `app/apple-icon.png` and `public/brand/*.svg`.
+- **Labels:**
+  - A record that is not live data shows its `data_origin` (`reference`, `model`, `synthetic`). A view that holds only live data says so one time, and does not put a label on each record.
+  - Each metric shows a unit and a definition.
+  - An event shows its confidence as a percentage, with the reason in words next to it (official source, independent publishers, one publisher only, sources disagree). Code calculates the percentage from the sources (`evidence-v1`). Claude does not set it. It is not a probability, and the view says so.
+  - User decision of 2026-12-09: on the event, the percentage replaces the four evidence badges, and the LIVE tag is removed. The evidence statuses stay in the database (§11).
 - **States:** each view has a loading state, an empty state and an error state.
 
 ## 11. Product rules (do not break)
 
+- An event is one energy story that Elia Group must act on or prepare for. A person must be able to decide from the headline and the summary, with no need to read the articles. General news, background and energy news with no consequence for Elia Group are not events. A protest with no energy link is not an event: it belongs to the demonstration agenda.
 - Never show model output or synthetic data as real data.
 - Evidence comes before claims:
   - A syndicated copy never corroborates.

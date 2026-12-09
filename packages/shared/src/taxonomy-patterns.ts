@@ -366,6 +366,41 @@ export const GRID_CONTEXT_PATTERNS: RegExp[] = rx([
   "energiewende",
 ]);
 
+/**
+ * Words that report a loss of electricity supply or a failure of grid equipment. A text with one of
+ * them passes the pre-filter with no other signal (`prefilter-v2`, rule `grid_incident`): an outage is
+ * the clearest energy event.
+ */
+export const GRID_INCIDENT_PATTERNS: RegExp[] = rx([
+  // EN
+  "power (outage|outages|cut|cuts|failure|failures|blackout)",
+  "\\bblackouts?\\b",
+  "\\boutages?\\b.{0,40}\\b(grid|power|electricity|substation|line|lines|cable|cables|transformer)",
+  "\\b(grid|power|electricity|substation|transformer|line|cable)\\b.{0,40}\\boutages?\\b",
+  "without (power|electricity)",
+  "(lost|loses|losing|cut|cuts|knocked out|knocks out) (the )?(power|electricity)\\b",
+  "load shedding",
+  "(power|transmission) lines? (is|are|was|were) (out|down|damaged|cut)",
+  "(substation|transformer|pylon|power line|power cable|subsea cable|undersea cable).{0,40}(fire|explosion|damaged|sabotag|attack|collapse|failure)",
+  "(fire|explosion|sabotage|attack|damage).{0,40}(substation|transformer|pylon|power line|power cable|subsea cable|undersea cable)",
+  // NL
+  "stroom(panne|storing|uitval|onderbreking)",
+  "zonder (stroom|elektriciteit)",
+  "hoogspannings(lijn|kabel|mast).{0,40}(uitgevallen|beschadigd|brand|defect)",
+  "(brand|sabotage|schade).{0,40}(hoogspanning|transformatorstation|onderstation|schakelstation)",
+  // FR
+  "(panne|coupure)s? (de courant|d.[ée]lectricit[ée]|[ée]lectriques?)",
+  "(priv[ée]e?s?|sans) (de |d.)?(courant|[ée]lectricit[ée])",
+  "\\bblack-?out\\b",
+  "(incendie|sabotage|explosion).{0,40}(poste [ée]lectrique|sous-station|pyl[ôo]ne|haute tension|c[âa]ble sous-marin)",
+  // DE
+  "stromausf[aä]ll",
+  "ohne strom\\b",
+  "(netz|versorgungs)st[öo]rung",
+  "(umspannwerk|strommast|stromleitung|stromtrasse|seekabel|erdkabel|trafostation).{0,40}(brand|feuer|explosion|besch[äa]digt|sabot|anschlag|ausgefallen)",
+  "(brand|feuer|explosion|anschlag|sabotage).{0,40}(umspannwerk|strommast|stromleitung|stromtrasse|seekabel|erdkabel|trafostation)",
+]);
+
 /** Permit ladder, strongest first: the first stage whose pattern matches is the stage of the text. */
 export const PERMIT_STAGE_PATTERNS: ReadonlyArray<readonly [PermitStage, RegExp[]]> = [
   ["annulled", rx(["\\bannul", "\\bvernietigd", "\\bcass[ée]", "aufgehoben"])],
@@ -439,6 +474,17 @@ export function matchGridContext(text: string): string[] {
   for (const pattern of GRID_CONTEXT_PATTERNS) {
     const match = pattern.exec(low);
     if (match) hits.add(match[0].trim());
+  }
+  return [...hits].sort().slice(0, 5);
+}
+
+/** Words in a text that report a loss of supply or a failure of grid equipment (at most 5). */
+export function matchGridIncident(text: string): string[] {
+  const low = text.toLowerCase();
+  const hits = new Set<string>();
+  for (const pattern of GRID_INCIDENT_PATTERNS) {
+    const match = pattern.exec(low);
+    if (match) hits.add(match[0].trim().slice(0, 60));
   }
   return [...hits].sort().slice(0, 5);
 }

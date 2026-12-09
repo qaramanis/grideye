@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { decideJoin, type JoinCandidate } from "../src/enrich/cluster";
 import { assessEvidence, type EvidenceDoc, titlePolarity } from "../src/enrich/evidence";
+import { decideGate } from "../src/enrich/gate";
+import { pickSurvivor } from "../src/enrich/merge";
 import { applyAnchor, evaluateRules } from "../src/enrich/prefilter";
 
-describe("prefilter-v1 rules", () => {
+describe("prefilter-v2 rules", () => {
   const rule = (title: string, sourceTier = 2, lead: string | null = null) =>
     evaluateRules({ title, lead, sourceTier });
 
@@ -15,17 +17,36 @@ describe("prefilter-v1 rules", () => {
   });
 
   it("passes a risk category word together with a grid word", () => {
-    const signals = rule("Deadly storm rocks Paraguay, massive blackouts in the capital");
+    const signals = rule("Storm damage delays the offshore wind grid connection");
     expect(signals.rule).toBe("category_and_grid");
     expect(signals.categories.weather_climate).toBeDefined();
+    // A text with an outage word passes on the incident rule, which comes first.
+    expect(rule("Deadly storm rocks Paraguay, massive blackouts in the capital").rule).toBe(
+      "grid_incident",
+    );
   });
 
-  it("passes a security item with a place in the core scope area", () => {
+  it("skips a security item that has no energy word, also in the core scope area", () => {
     const signals = rule(
       "National and farmers protests to bring Brussels to standstill on Thursday",
     );
-    expect(signals.rule).toBe("security_in_scope");
+    expect(signals).toMatchObject({ passed: false, rule: "no_grid_context" });
     expect(signals.places.some((place) => place.key === "be-brussels")).toBe(true);
+    // The same protest passes when it is against an energy project.
+    expect(rule("Farmers protest against the new high-voltage line in Brussels").passed).toBe(true);
+  });
+
+  it("passes a grid incident on its own words, in four languages", () => {
+    for (const title of [
+      "Two major power lines are out in Belgium",
+      "Stroomstoring in Gent: 20.000 gezinnen zonder stroom",
+      "Panne de courant à Liège ce matin",
+      "Stromausfall in Aurich",
+      "Fire at a substation near Antwerp",
+    ]) {
+      expect(rule(title), title).toMatchObject({ passed: true, rule: "grid_incident" });
+    }
+    expect(rule("Stromausfall in Aurich").incidentTerms.length).toBeGreaterThan(0);
   });
 
   it("skips general news, with the reason", () => {
@@ -47,19 +68,69 @@ describe("prefilter-v1 rules", () => {
     expect(rule("Mark your calendars for the annual conference", 1).passed).toBe(false);
   });
 
-  it("lets a close anchor pass an article that has one more signal, never a vector alone", () => {
+  it("lets a close anchor pass an article that has an energy signal, never a vector alone", () => {
     const anchor = { category: "sabotage_physical" as const, similarity: 0.6 };
-    const gridOnly = applyAnchor(rule("Russia hits two power substations"), anchor, 0.43);
+    const gridOnly = applyAnchor(rule("New substation opens next year"), anchor, 0.43);
     expect(gridOnly).toMatchObject({ passed: true, rule: "anchor_similarity" });
     const noSignal = applyAnchor(rule("Exotic spiders gaining ground"), anchor, 0.43);
     expect(noSignal).toMatchObject({ passed: false, rule: "no_signal" });
+    // A category word and a core place, but no energy word: the anchor does not pass it.
+    const protest = applyAnchor(
+      rule("National and farmers protests to bring Brussels to standstill on Thursday"),
+      { category: "protest_public_order", similarity: 0.7 },
+      0.43,
+    );
+    expect(protest).toMatchObject({ passed: false, rule: "no_grid_context" });
     const far = applyAnchor(
-      rule("Russia hits two power substations"),
+      rule("New substation opens next year"),
       { ...anchor, similarity: 0.2 },
       0.43,
     );
     expect(far.passed).toBe(false);
     expect(far.anchor?.similarity).toBe(0.2);
+  });
+});
+
+describe("gate-v1", () => {
+  const gate = (
+    relevance: 0 | 1 | 2 | 3,
+    kind: Parameters<typeof decideGate>[0]["kind"] = "incident",
+    energySpecific = true,
+  ) => decideGate({ relevance, kind, energySpecific }, 2);
+
+  it("shows only an energy event that Elia Group must act on or prepare for", () => {
+    expect(gate(3)).toEqual({ status: "active", reason: "act_now" });
+    expect(gate(2, "decision")).toEqual({ status: "active", reason: "prepare" });
+  });
+
+  it("dismisses the other events, with the reason", () => {
+    expect(gate(1)).toEqual({ status: "dismissed", reason: "low_significance" });
+    expect(gate(3, "background")).toEqual({ status: "dismissed", reason: "background" });
+    expect(gate(2, "threat", false)).toEqual({ status: "dismissed", reason: "not_energy" });
+    expect(gate(0)).toEqual({ status: "dismissed", reason: "not_energy" });
+  });
+
+  it("uses the minimum relevance of the configuration", () => {
+    expect(decideGate({ relevance: 2, kind: "incident", energySpecific: true }, 3)).toEqual({
+      status: "dismissed",
+      reason: "low_significance",
+    });
+  });
+});
+
+describe("merge-v1 survivor", () => {
+  const row = (id: string, relevance: number | null, sourceCount: number, day: number) => ({
+    id,
+    relevance,
+    sourceCount,
+    createdAt: new Date(Date.UTC(2026, 11, day)),
+  });
+
+  it("keeps the event with the highest relevance, then the most sources, then the oldest", () => {
+    expect(pickSurvivor([row("a", 2, 5, 1), row("b", 3, 1, 2)])?.id).toBe("b");
+    expect(pickSurvivor([row("a", 2, 1, 1), row("b", 2, 4, 2)])?.id).toBe("b");
+    expect(pickSurvivor([row("b", 2, 1, 2), row("a", 2, 1, 1)])?.id).toBe("a");
+    expect(pickSurvivor([])).toBeUndefined();
   });
 });
 

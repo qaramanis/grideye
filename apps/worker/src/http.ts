@@ -2,15 +2,23 @@
 import { createBullBoard } from "@bull-board/api";
 import { BullMQAdapter } from "@bull-board/api/bullMQAdapter";
 import { ExpressAdapter } from "@bull-board/express";
-import { CLASSIFY_TASK } from "@grideye/ai";
+import {
+  CLASSIFY_PROMPT_VERSION,
+  CLASSIFY_TASK,
+  MERGE_PROMPT_VERSION,
+  MERGE_TASK,
+} from "@grideye/ai";
 import { article, event, ingestRun, source } from "@grideye/db";
 import { QUEUE_NAMES, sourceConfigSchema } from "@grideye/shared";
-import { asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import express from "express";
 import { z } from "zod";
 import { requireAdmin } from "./auth";
+import { GATE, PREFILTER } from "./config";
 import type { AppContext } from "./context";
 import { enqueuePendingArticles, requestClassification } from "./enrich/article";
+import { waitsForClassification } from "./enrich/classify";
+import { requestMerge } from "./enrich/merge";
 import { createLlmStore } from "./enrich/llm-store";
 import { runAllSourcesNow, runSourceNow } from "./ingest/schedule";
 import { isPipelinePaused, setPipelinePaused } from "./ingest/settings";
@@ -63,11 +71,18 @@ async function pipelineStatus(context: AppContext) {
     .select({ status: article.enrichStatus, count: sql<number>`count(*)::int` })
     .from(article)
     .groupBy(article.enrichStatus);
-  const [events] = await db.select({ count: sql<number>`count(*)::int` }).from(event);
+  const eventCounts = await db
+    .select({ status: event.status, count: sql<number>`count(*)::int` })
+    .from(event)
+    .groupBy(event.status);
   const [waiting] = await db
     .select({ count: sql<number>`count(*)::int` })
     .from(event)
-    .where(isNull(event.classifiedAt));
+    .where(waitsForClassification(CLASSIFY_PROMPT_VERSION));
+  const [unmerged] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(event)
+    .where(and(eq(event.status, "active"), isNull(event.mergeCheckedAt)));
   const queueCounts = Object.fromEntries(
     await Promise.all(
       QUEUE_NAMES.map(
@@ -79,7 +94,9 @@ async function pipelineStatus(context: AppContext) {
       ),
     ),
   );
-  const used = await createLlmStore(db).tokensUsedToday(CLASSIFY_TASK);
+  const store = createLlmStore(db);
+  const used = await store.tokensUsedToday(CLASSIFY_TASK);
+  const usedMerge = await store.tokensUsedToday(MERGE_TASK);
 
   return {
     pipelinePaused: await isPipelinePaused(db),
@@ -96,9 +113,28 @@ async function pipelineStatus(context: AppContext) {
         dailyTokenBudget: env.LLM_DAILY_TOKEN_BUDGET_CLASSIFY,
         budgetReached: used >= env.LLM_DAILY_TOKEN_BUDGET_CLASSIFY,
       },
+      merge: {
+        enabled: context.merger !== null,
+        model: env.LLM_MODEL_MERGE,
+        tokensUsedToday: usedMerge,
+        dailyTokenBudget: env.LLM_DAILY_TOKEN_BUDGET_MERGE,
+        budgetReached: usedMerge >= env.LLM_DAILY_TOKEN_BUDGET_MERGE,
+      },
     },
+    versions: {
+      prefilter: PREFILTER.version,
+      classify: CLASSIFY_PROMPT_VERSION,
+      gate: GATE.version,
+      merge: MERGE_PROMPT_VERSION,
+    },
+    gate: { minRelevance: env.EVENT_MIN_RELEVANCE },
     articles: Object.fromEntries(articleCounts.map((row) => [row.status, row.count])),
-    events: { total: events?.count ?? 0, notClassified: waiting?.count ?? 0 },
+    events: {
+      // active: the events that the product shows. merged: rows whose articles moved to another event.
+      ...Object.fromEntries(eventCounts.map((row) => [row.status, row.count])),
+      notClassified: waiting?.count ?? 0,
+      notMergeChecked: unmerged?.count ?? 0,
+    },
     queues: queueCounts,
     sources: sources.map((row) => {
       const config = sourceConfigSchema.safeParse(row.config);
@@ -207,11 +243,17 @@ export function createHttpApp(context: AppContext, health: HealthChecks) {
     res.json({ pipelinePaused: false });
   });
 
-  // Recovery: add the enrich jobs of the articles that wait, and the classify job.
+  // Recovery, and the run after a new version of the rules or of the prompt: add the enrich jobs of the
+  // articles that wait, the classify job and the merge job.
   app.post("/admin/enrich/run", admin, async (_req, res) => {
     const articles = await enqueuePendingArticles(context);
     await requestClassification(context);
-    res.status(202).json({ articles, classify: context.classifier !== null });
+    await requestMerge(context);
+    res.status(202).json({
+      articles,
+      classify: context.classifier !== null,
+      merge: context.merger !== null,
+    });
   });
 
   return app;
