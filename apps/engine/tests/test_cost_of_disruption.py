@@ -107,6 +107,7 @@ def test_mock_matches_offline_validator(
     assert project.valuation["delta_vs_baseline"]["npv_m_eur"] == pytest.approx(-loss)
     assert project.deferred_revenue_pv_loss_m_eur
     assert project.deferred_revenue_pv_loss_m_eur > 0
+    assert project.delay_carrying_m_eur is not None
     assert project.delay_carrying_m_eur == pytest.approx(6 * mock["delay_cost_m_eur_per_month"])
     assert project.capex_exposure["incremental_risk_capex_m_eur"] == pytest.approx(
         mock["exposed_equipment_m_eur"] * 0.10 + project.delay_carrying_m_eur / 2,
@@ -221,6 +222,10 @@ def test_real_project_can_return_partial_valuation_without_mock_data() -> None:
     assert result.project_financial.valuation["valuation_perspective"] == "full_project"
     assert result.project_financial.delay_carrying_m_eur == 18
     assert result.project_financial.funding is None
+    expenditure = next(
+        field for field in result.assumptions if field.name == "incremental_cash_expenditure_m_eur"
+    )
+    assert expenditure.value == 18
     assert any(item.field == "approved_capex_m_eur" for item in result.missing_inputs)
     assert any(item.field == "annual_economic_benefit_m_eur" for item in result.missing_inputs)
 

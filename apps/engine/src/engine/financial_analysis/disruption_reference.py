@@ -2,6 +2,7 @@
 
 import csv
 import json
+import math
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -69,3 +70,100 @@ def belgian_voll(as_of: str) -> dict[str, str] | None:
         ),
         None,
     )
+
+
+def _report_rows(path: Path, value_field: str, *metadata: str) -> tuple[dict[str, str], ...]:
+    """Keep optional report context usable when a mount or an observation is invalid."""
+    try:
+        rows = _csv(path)
+    except (OSError, UnicodeError, csv.Error):
+        return ()
+    usable = []
+    for row in rows:
+        if not all(row.get(field) for field in metadata):
+            continue
+        try:
+            value = float(row.get(value_field) or "nan")
+        except ValueError:
+            continue
+        if math.isfinite(value):
+            usable.append(row)
+    return tuple(usable)
+
+
+def report_context(as_of: str, geography: str | None) -> dict[str, dict[str, str]]:
+    """Select existing observations for report context, with no price or loss calculations."""
+    directory = _directory()
+    context: dict[str, dict[str, str]] = {}
+    if as_of < REFERENCE_VINTAGE:
+        return context
+    material = max(
+        (
+            row
+            for row in _report_rows(
+                directory.parent / "commodities_eur_panel_5y.csv",
+                "grid_material_cost_index_base100",
+                "date_utc",
+            )
+            if row["date_utc"] <= as_of
+        ),
+        key=lambda row: row["date_utc"],
+        default=None,
+    )
+    if material:
+        context["grid_material_cost_index"] = {
+            "value": material["grid_material_cost_index_base100"],
+            "unit": "index (December 2021 = 100)",
+            "observation_period": material["date_utc"],
+            "source": "GRIDEYE Grid Material Cost Index, Yahoo Finance commodity panel",
+            "source_url": "https://finance.yahoo.com/",
+            "licence": "Yahoo Finance terms, non-commercial research or prototype use only.",
+            "limitation": (
+                "Forward-filled closes can be stale. Supplier price pass-through is unknown."
+            ),
+        }
+    construction = max(
+        (
+            row
+            for row in _report_rows(
+                directory / f"eurostat_economic_asof_{REFERENCE_VINTAGE}.csv",
+                "value",
+                "observation_period",
+                "retrieved_at",
+                "unit",
+                "source",
+                "source_url",
+                "limitation",
+            )
+            if row.get("indicator") == "sts_copi_q"
+            and row.get("geo") == geography
+            and row.get("unit_code") == "PCH_SM"
+            and row["retrieved_at"][:10] <= as_of
+        ),
+        key=lambda row: row["observation_period"],
+        default=None,
+    )
+    if construction:
+        context["construction_price_growth"] = construction
+    congestion = max(
+        (
+            row
+            for row in _report_rows(
+                directory / f"elia_congestion_asof_{REFERENCE_VINTAGE}.csv",
+                "value",
+                "observation_period",
+                "retrieved_at",
+                "unit",
+                "source",
+                "source_url",
+                "limitation",
+            )
+            if row.get("component") == "congbesystem_redispatchingandcountertrading"
+            and row["retrieved_at"][:10] <= as_of
+        ),
+        key=lambda row: row["observation_period"],
+        default=None,
+    )
+    if congestion:
+        context["historical_congestion_expenditure"] = congestion
+    return context

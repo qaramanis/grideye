@@ -1,7 +1,7 @@
 # GRIDEYE — Financial & Economic Risk Analysis (`apps/engine`)
 
 **Workstream:** Financial & economic risk analysis (`finance-v4`, `impact-v1`, `financing-v1`, `risk-v1`, macro benchmarks)  
-**Owner:** Narmin (`feat/financial-analysis`)  
+**Owner:** Narmin (`feat/finance-sensitivity-reporting`)\
 **Status:** Separate module inside `apps/engine` (`engine.financial_analysis`), coexisting cleanly alongside Muhammad's `delay-v1` (`T5.1`, `T5.3`) and `delay-cost-v1` (`T5.2`).
 
 This document explains how the financial analysis modules fit into the `qaramanis/grideye` monorepo workflow and how other developers and agents (`apps/engine`, `apps/worker`, `apps/web`) can integrate with them.
@@ -31,7 +31,7 @@ Optional request fields are defined below.
 
 Render the result using these keys:
 
-- `scenario_spec_hash`, `event_id`, `inputs_hash`, `as_of`, `scenario_type`, and `model_versions` identify the scenario and analysis inputs. Store the full input response and resolved provenance if persisting it.
+- `scenario_spec_hash`, `scenario_run_hash`, `event_id`, `inputs_hash`, `as_of`, `scenario_type`, and `model_versions` identify the scenario and analysis inputs. The run hash binds the entire scenario response, including the resolved context and outputs. Store the full input response and resolved provenance if persisting it.
 - `status` is `complete` when the detailed project valuation, budget, funding, interest and deferred benefits can run. `partial` means some supported results are available. `unavailable` means no new analysis is available. Sections can be `not_applicable` for the scenario, such as system economics for project delay. Unknown scenario types, mismatched specs and invalid values return HTTP 422.
 - `project_financial` includes the detailed valuation with baseline and scenario NPV, IRR and payback, plus budget exposure, carrying costs, the deferred-revenue timing effect, funding, interest, risk and optional mitigation. The timing effect is already reflected in NPV. Show `sensitivity` as the existing finance-v4 sensitivity points.
 - `operator_financial` carries separate expenditure, investment and tariff **proxies** with their original units, sources and formulas. `system_economic` exposes the reported shedding quantity where available and leaves adjusted system costs null until matched dispatch outputs exist. `societal` contains separately priced Belgian unserved energy in EUR million or deferred project benefits.
@@ -70,6 +70,117 @@ This example requests a custom one-way sweep and an absolute two-way grid for a 
 - CAPEX and remaining CAPEX are offered according to the valuation perspective. CAPEX escalation requires the valuation-date price basis. Financing and mitigation ranges are opt-in and need a resolved central calculation. They return incremental interest and conditional net benefit respectively. They do not change unlevered NPV.
 - Operational defaults sweep `grid_duration_hours` and `belgian_voll_eur_mwh` only when the scenario supplies Belgian unserved energy and applicable VoLL. Duration scales the observed modelled unserved MW without rerunning the solver. These results belong in the societal section. Operator proxies and unavailable system economics remain separate. With no supported metric, the response explains the limitation and supplies no default points.
 - Limits are 16 one-way ranges of up to 8 values each and an optional grid of up to 8 × 8 cells. Project delay axes support 0 to 72 months. Request-shape or size errors return HTTP 422. Individual unknown or invalid perturbations are returned as `rejected` points, and calculations with missing prerequisites appear as `unavailable`. Neither is plotted in the tornado.
+
+### Departmental reporting for Scenario Lab
+
+`POST /v1/financial-analysis/department-reports` (OpenAPI operation `generateDepartmentReports`, model `department-report-v1`) renders audience-specific reports from one paired result. It selects and labels figures already calculated by Scenario Lab, Cost of Disruption and enhanced sensitivity. It uses the Scenario Lab action rules and event evidence supplied by the existing caller. Calculations, actions, evidence and pinned observations stay traceable to their source. Report generation is stateless and deterministic apart from the generation timestamp.
+
+Keep both full engine responses from the same run on the Scenario Lab server. Send only engine-produced payloads to the reporting endpoint, and let the browser supply a run identifier, a department and authorized assumption edits. Apply the existing access rules before loading event evidence or actual financial inputs. The SHA-256 run hash and screening field checks establish consistency between the two payloads. The hash is public and grants no trust to financial results supplied by the browser.
+
+```ts
+const scenario = await engine.post("/v1/scenario/run", scenarioRequest)
+const analysis = await engine.post("/v1/financial-analysis/cost-of-disruption", {
+  ...financialInputs,
+  scenario,
+})
+const reports = await engine.post("/v1/financial-analysis/department-reports", {
+  scenario,
+  analysis,
+  department: "treasury",
+})
+```
+
+Omit `department` or send `"all"` for all applicable reports. An inapplicable department returns HTTP 200 with an empty `reports` list and its key in `not_applicable_departments`. A mismatched run, stale analysis without a run hash, or mismatched evidence returns HTTP 422. Send optional `evidence` from the existing event record, using the same `EventContext` as the scenario run and mapping the source articles to the reporting DTO. Preserve the original outlet and source name, publication date, source tier, GDELT and syndication flags. A syndicated copy provides no independent corroboration.
+
+| Request | Required input | Optional inputs |
+|---|---|---|
+| `POST /v1/scenario/run` | `spec` with the selected scenario type and its parameters | `event`, `grid`, `projects` |
+| `POST /v1/financial-analysis/cost-of-disruption` | Full `scenario` response | `as_of`, `sensitivity_options` and the project-only inputs listed above |
+| `POST /v1/financial-analysis/department-reports` | Full `scenario` and `analysis` responses from the same run | `department`, `evidence` |
+
+#### Workflows and error handling
+
+- **Project delay.** Select a spec such as `{type: "project_delay", title: "Illustrative six-month delay", params: {project_key: "mock_onshore_line", delay_years: 0.5}}`. Send an explicit `mock_project_id: "mock_onshore_line"` and label the result illustrative. For an actual tracked project, pass the matching key and name in `projects` and send `project_assumptions: {project_key, source, observation_date, inputs}` in the analysis request. A forward-looking profile requires actual and remaining CAPEX and remaining construction years. A full-project profile requires total CAPEX and planned construction years. Both require annual revenue, annual OPEX, operating life and monthly carrying cost. Approved budget, financing and economic-benefit assumptions unlock their respective sections. `overrides` are explicit per-run values.
+- **Operational disruption.** Select an outage spec such as `{type: "outage", title: "Station outage", params: {disruption: "substation_outage", bus_id: selectedStation.id}, duration_hours: 24}`, where the ID comes from the existing model's station selection. Send the returned scenario and an applicable `as_of` date to the financial endpoint. Render system, operator screening and societal sections separately. If reliability sensitivity is available, show the modelled duration and VoLL sweep. Missing dispatch costs still allow grid and reliability results to render.
+- **Charts.** Group `enhanced_sensitivity.tornado` by `metric` and plot each available signed endpoint change from zero with the native assumption unit on its label. For `two_way`, use the supplied delay and equipment-shock arrays as ordered axes and render one selected metric from `values_m_eur`. Treat a null value as a gap and show the cell's `reason`. Reports reuse a limited set of these tornado findings. Use the original analysis for the full sweep and matrix.
+- **Graceful degradation.** Show `partial` and `unavailable` results with their available figures and missing inputs. Treat HTTP 422 as invalid input, stale pairing or mismatched event evidence and show the corresponding `detail`. If a saved analysis lacks `scenario_run_hash`, rerun Cost of Disruption against the saved trusted scenario with the original assumptions. If the scenario response is also missing, rerun the scenario and then the analysis. Keep the existing scenario results visible if analysis or reporting fails, and allow retrying that step.
+
+```ts
+const evidence = {
+  event: scenarioRequest.event,
+  confidence: eventRecord.confidence,
+  relevance: eventRecord.relevance,
+  assessment: eventRecord.relevanceReason,
+  categories_origin: eventRecord.categoriesOrigin,
+  classify_version: eventRecord.classifyVersion,
+  sources: eventRecord.sources.map(source => ({
+    article_id: source.articleId,
+    title: source.title,
+    url: source.url,
+    outlet: source.outlet,
+    language: source.language,
+    source_name: source.sourceName,
+    published_at: source.publishedAt,
+    source_tier: source.sourceTier,
+    via_gdelt: source.viaGdelt,
+    is_syndicated_copy: source.isSyndicatedCopy,
+    is_representative: source.isRepresentative,
+  })),
+}
+```
+
+| Department key | Main content |
+|---|---|
+| `finance` | On-schedule and scenario valuation, NPV loss, IRR and payback, budget variance, CAPEX and OPEX, net expenditure and NPV drivers. Operational cases show scoped expenditure and investment proxies where available. |
+| `treasury` | Additional funding, debt and non-debt shares, borrowing rates, interest and separately requested financing sensitivity. |
+| `procurement` | Exposed equipment spend, explicit price shocks, equipment CAPEX change, purchase and connection proxies, pinned cost context and conditional mitigation. |
+| `project_delivery` | Delay, conditional commissioning slip, carrying costs, remaining spend, deferred revenue and benefits, and relevant sensitivities. Large-load cases can show connection and reinforcement proxies. |
+| `grid_operations` | Grid-model impacts, capacity deratings, islanding, unserved energy and scoped redispatch, connection and reinforcement screening. Applicable reliability sensitivities retain their societal metric label. |
+| `economics_system_planning` | System economics when supplied by the analysis, Belgian reliability losses and VoLL, deferred benefits, and dated observed Elia congestion spend as historical context. |
+| `security_risk` | Event classification and supporting evidence, infrastructure consequences, conditional exposure, existing actions and verification needs. Available for outage and event-linked runs. |
+| `executive_management` | Material shared figures, sensitivity drivers, actions, alternatives and inputs required before a decision. |
+
+The envelope identifies the event, scenario type, spec hash, run hash, financial inputs hash, analysis date, overall analysis status, UTC generation timestamp and model versions. It includes the engine metadata and assumptions used across the returned reports. Each report provides a stable `report_id` for the same department and inputs, `title`, `executive_summary`, `scenario_description`, `analysis_status`, `illustrative`, `metrics`, `sensitivity_findings`, evidence, recommended actions, decision alternatives, `mitigation`, `assumptions`, `missing_information` and `limitations`. Use the OpenAPI schemas for the complete types.
+
+Render metrics with their `perspective`, `unit`, `origin`, source and `basis`. Render null values with `status: "unavailable"` and use the report's missing information to explain why. An absent metric is outside the report's available scope. A partial report can still contain usable estimates. Preserve `illustrative` on all displays and exports. Render tornado bars by `metric` because NPV, interest, mitigation and societal losses have different meanings. Show `conditional` for actions and alternatives, with `action_rank` linking an alternative to an existing action. Evidence confidence comes from the evidence assessment. Expected mitigation values only come from the financial analysis when supplied with an explicit event probability.
+
+#### Example reports
+
+The following response excerpts omit other report fields. The Treasury example uses the illustrative onshore-line profile, six months of delay and a 10% equipment price shock.
+
+```json
+{
+  "department": "treasury",
+  "analysis_status": "complete",
+  "illustrative": true,
+  "metrics": [
+    {"id": "funding", "value": 38.1, "unit": "EUR million", "perspective": "project_financial"},
+    {"id": "debt_funding", "value": 22.86, "unit": "EUR million", "perspective": "project_financial"},
+    {"id": "non_debt_funding", "value": 15.24, "unit": "EUR million", "perspective": "project_financial"},
+    {"id": "incremental_interest", "value": 4.01586, "unit": "EUR million", "perspective": "project_financial"}
+  ]
+}
+```
+
+The Economics and System Planning example uses the Zeebrugge station-outage fixture. Grid Operations receives the modelled 955.3 MWh of unserved energy, eight islanded substations and the scoped redispatch proxy. Its operational figures do not include societal VoLL.
+
+```json
+{
+  "department": "economics_system_planning",
+  "analysis_status": "partial",
+  "illustrative": false,
+  "metrics": [
+    {"id": "system_cost", "value": null, "status": "unavailable", "unit": "EUR million", "perspective": "system_economic"},
+    {"id": "reliability_loss", "value": 12.258868144, "unit": "EUR million", "perspective": "societal", "origin": "model"},
+    {"id": "voll", "value": 12832.48, "unit": "EUR/MWh", "perspective": "societal", "origin": "benchmark"},
+    {"id": "historical_congestion_expenditure", "value": 26930.0, "unit": "EUR/month", "perspective": "historical_context", "origin": "observed"}
+  ]
+}
+```
+
+The data manifest documents the pinned sources and applicable reuse terms. Report snapshots show the observation period and source URL, and the retrieval timestamp where recorded. The material cost index uses Yahoo Finance data for non-commercial prototype use. Eurostat residential construction growth is a proxy for context, and Elia's historic monthly congestion expenditure is a separate observation. The report adds no combined disruption total. It omits the legacy VoLL amount attached to an action and preserves the recommendation text. Funding shares are components of funding, and carrying costs and deferred revenue already enter project valuation. [Financial reference manifest](../data/reference/financial/MANIFEST.md)
+
+For direct engine-image deployment, mount `data/reference/financial` at the directory named by `ENGINE_FINANCIAL_REFERENCE_DIR` and mount `commodities_eur_panel_5y.csv` in its parent directory. Compose supplies both read-only. Scenario Lab wiring and any export or delivery workflow belong to their existing application owners. Complete operational economics still depends on matched dispatch and zonal shedding outputs. Real-project reports depend on approved project inputs, schedules and relevant vendor terms.
 
 ---
 

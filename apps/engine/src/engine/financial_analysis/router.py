@@ -11,6 +11,11 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from engine.financial_analysis.department_reports import (
+    DepartmentReportsRequest,
+    DepartmentReportsResponse,
+    generate_department_reports,
+)
 from engine.financial_analysis.disruption import (
     CostOfDisruptionRequest,
     CostOfDisruptionResponse,
@@ -55,6 +60,18 @@ def post_cost_of_disruption(body: CostOfDisruptionRequest) -> CostOfDisruptionRe
     try:
         return analyze_cost_of_disruption(body)
     except (ValueError, OverflowError) as exc:
+        raise _validation_error(exc) from exc
+
+
+@router.post(
+    "/department-reports",
+    operation_id="generateDepartmentReports",
+    response_model=DepartmentReportsResponse,
+)
+def post_department_reports(body: DepartmentReportsRequest) -> DepartmentReportsResponse:
+    try:
+        return generate_department_reports(body)
+    except ValueError as exc:
         raise _validation_error(exc) from exc
 
 

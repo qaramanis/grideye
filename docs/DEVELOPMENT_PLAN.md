@@ -18,3 +18,5 @@ Strategy: build the 14-step demo as a working vertical slice first (real databas
 ## Next milestone
 
 Wire Wave 2 (historical extreme-weather stress presets + unified Cost of Disruption summary on Scenario Lab) and verify full live credentials (`ANTHROPIC_API_KEY`, `ENTSOE_API_TOKEN`, `REDDIT_CLIENT_ID`/`SECRET`) ahead of final presentation.
+
+**Wave 2 financial progress (Narmin).** Cost of Disruption, enhanced sensitivity and departmental reporting are implemented on `feat/finance-sensitivity-reporting`. The backend workflow is tested for all six executable scenario types. Scenario Lab integration remains with the frontend owner. The grid and simulation owners still need to supply matched dispatch and zonal shedding for complete operational economics. [API contract and frontend handoff](FINANCIAL_ANALYSIS.md#departmental-reporting-for-scenario-lab)

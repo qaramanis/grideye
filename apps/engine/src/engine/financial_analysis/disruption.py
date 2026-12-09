@@ -180,6 +180,7 @@ class CostOfDisruptionResponse(EngineResponse):
     status: Status
     scenario_type: ScenarioType
     scenario_spec_hash: str
+    scenario_run_hash: str | None = None
     event_id: str | None
     inputs_hash: str
     as_of: date
@@ -442,6 +443,15 @@ def _valuation(
 def _financing(analysis: _Analysis, project: ProjectMetrics) -> None:
     if project.valuation is None:
         return
+    breakdown = project.valuation["capex_breakdown"]
+    # Nominal increment includes the capitalised share. Add only the expensed share.
+    expenditure = breakdown["incremental_nominal_capex_m_eur"] + breakdown["expensed_delay_m_eur"]
+    analysis.set(
+        "incremental_cash_expenditure_m_eur",
+        expenditure,
+        "derived",
+        "Nominal incremental CAPEX plus expensed carrying cost",
+    )
     data = analysis.values()
     if "debt_funding_pct" not in data:
         analysis.need(
@@ -449,21 +459,12 @@ def _financing(analysis: _Analysis, project: ProjectMetrics) -> None:
         )
         analysis.need("interest", ["debt_funding_pct"], "Resolve incremental funding first.")
         return
-    breakdown = project.valuation["capex_breakdown"]
-    # Nominal increment includes the capitalised share. Add only the expensed share.
-    expenditure = breakdown["incremental_nominal_capex_m_eur"] + breakdown["expensed_delay_m_eur"]
     if expenditure < 0:
         analysis.limitations.append(
             "The case reduces cash expenditure. Additional funding is zero."
         )
     project.funding = calculate_funding_requirements(
         max(0.0, expenditure), data["debt_funding_pct"]
-    )
-    analysis.set(
-        "incremental_cash_expenditure_m_eur",
-        expenditure,
-        "derived",
-        "Nominal incremental CAPEX plus expensed carrying cost",
     )
     if "baseline_new_debt_m_eur" not in data:
         # Use the model's nominal baseline expenditure, including any chosen escalation.
@@ -570,7 +571,7 @@ def _deferred_benefits(analysis: _Analysis, societal: SocietalMetrics, delay: fl
     missing = [name for name in fields if name not in data]
     if start is None:
         missing.append("planned_commissioning_years")
-    if missing:
+    if start is None or missing:
         analysis.need(
             "deferred societal benefits",
             missing,
@@ -686,6 +687,12 @@ def _operational(
     return "partial" if flow is not None or any(operator.model_dump().values()) else "unavailable"
 
 
+def scenario_run_hash(scenario: ScenarioRunResponse) -> str:
+    """Bind downstream reports to the full completed run, including its operating context."""
+    data = json.dumps(scenario.model_dump(mode="json"), sort_keys=True).encode()
+    return hashlib.sha256(data).hexdigest()
+
+
 def analyze_cost_of_disruption(req: CostOfDisruptionRequest) -> CostOfDisruptionResponse:
     scenario = req.scenario
     analysis = _Analysis()
@@ -776,6 +783,7 @@ def analyze_cost_of_disruption(req: CostOfDisruptionRequest) -> CostOfDisruption
         status=status,
         scenario_type=scenario.type,
         scenario_spec_hash=scenario.spec_hash,
+        scenario_run_hash=scenario_run_hash(scenario),
         event_id=scenario.spec.event_id,
         inputs_hash=hashlib.sha256(json.dumps(digest_input, sort_keys=True).encode()).hexdigest(),
         as_of=req.as_of,

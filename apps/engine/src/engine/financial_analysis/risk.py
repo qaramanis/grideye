@@ -12,7 +12,7 @@ RISK_VERSION = "risk-v1"
 
 
 def calculate_risk_exposure(
-    scenarios: Sequence[Mapping[str, Any]],
+    scenarios: Sequence[object],
     loss_basis: str,
 ) -> dict[str, Any]:
     """Evaluate loss range and optional probability-weighted expected loss across scenarios."""
@@ -25,6 +25,8 @@ def calculate_risk_exposure(
     names: set[str] = set()
 
     for scenario in scenarios:
+        if not isinstance(scenario, Mapping):
+            raise ValueError("Each scenario must be a mapping of its loss assumptions.")
         raw_name = scenario.get("name")
         if not isinstance(raw_name, str) or not raw_name.strip():
             raise ValueError("Each scenario requires a name.")

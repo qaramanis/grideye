@@ -322,6 +322,98 @@
         "title": "CapexExposureResponse",
         "type": "object"
       },
+      "ConditionalMitigation": {
+        "additionalProperties": false,
+        "properties": {
+          "assumption": {
+            "title": "Assumption",
+            "type": "string"
+          },
+          "break_even_probability_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Even Probability Pct"
+          },
+          "conditional_avoided_loss_m_eur": {
+            "title": "Conditional Avoided Loss M Eur",
+            "type": "number"
+          },
+          "conditional_benefit_cost_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditional Benefit Cost Ratio"
+          },
+          "conditional_net_benefit_m_eur": {
+            "title": "Conditional Net Benefit M Eur",
+            "type": "number"
+          },
+          "expected_net_benefit_m_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Net Benefit M Eur"
+          },
+          "loss_basis": {
+            "title": "Loss Basis",
+            "type": "string"
+          },
+          "mitigation_cost_m_eur": {
+            "title": "Mitigation Cost M Eur",
+            "type": "number"
+          },
+          "probability_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability Pct"
+          },
+          "residual_loss_m_eur": {
+            "title": "Residual Loss M Eur",
+            "type": "number"
+          },
+          "unmitigated_loss_m_eur": {
+            "title": "Unmitigated Loss M Eur",
+            "type": "number"
+          }
+        },
+        "required": [
+          "loss_basis",
+          "unmitigated_loss_m_eur",
+          "residual_loss_m_eur",
+          "mitigation_cost_m_eur",
+          "conditional_avoided_loss_m_eur",
+          "conditional_net_benefit_m_eur",
+          "conditional_benefit_cost_ratio",
+          "break_even_probability_pct",
+          "probability_pct",
+          "expected_net_benefit_m_eur",
+          "assumption"
+        ],
+        "title": "ConditionalMitigation",
+        "type": "object"
+      },
       "CostItem": {
         "additionalProperties": false,
         "description": "One cost item with its formula and its source.",
@@ -552,6 +644,17 @@
                 "type": "null"
               }
             ]
+          },
+          "scenario_run_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Run Hash"
           },
           "scenario_spec_hash": {
             "title": "Scenario Spec Hash",
@@ -1122,6 +1225,348 @@
         "title": "DelayRange",
         "type": "object"
       },
+      "DepartmentReport": {
+        "additionalProperties": false,
+        "properties": {
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/ReportAlternative"
+            },
+            "title": "Alternatives",
+            "type": "array"
+          },
+          "analysis_status": {
+            "enum": [
+              "complete",
+              "partial",
+              "unavailable",
+              "not_applicable"
+            ],
+            "title": "Analysis Status",
+            "type": "string"
+          },
+          "assumptions": {
+            "items": {
+              "$ref": "#/components/schemas/InputProvenance"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "department": {
+            "enum": [
+              "finance",
+              "treasury",
+              "procurement",
+              "project_delivery",
+              "grid_operations",
+              "economics_system_planning",
+              "security_risk",
+              "executive_management"
+            ],
+            "title": "Department",
+            "type": "string"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "corroborated",
+                  "unverified",
+                  "disputed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Status"
+          },
+          "executive_summary": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Executive Summary",
+            "type": "array"
+          },
+          "illustrative": {
+            "title": "Illustrative",
+            "type": "boolean"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/ReportMetric"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "missing_information": {
+            "items": {
+              "$ref": "#/components/schemas/MissingInput"
+            },
+            "title": "Missing Information",
+            "type": "array"
+          },
+          "mitigation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConditionalMitigation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recommended_actions": {
+            "items": {
+              "$ref": "#/components/schemas/RecommendedAction"
+            },
+            "title": "Recommended Actions",
+            "type": "array"
+          },
+          "report_id": {
+            "title": "Report Id",
+            "type": "string"
+          },
+          "scenario_description": {
+            "title": "Scenario Description",
+            "type": "string"
+          },
+          "sensitivity_findings": {
+            "items": {
+              "$ref": "#/components/schemas/TornadoBar"
+            },
+            "title": "Sensitivity Findings",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "report_id",
+          "department",
+          "title",
+          "executive_summary",
+          "scenario_description",
+          "analysis_status",
+          "illustrative",
+          "metrics",
+          "sensitivity_findings",
+          "evidence_status",
+          "evidence",
+          "recommended_actions",
+          "alternatives",
+          "mitigation",
+          "assumptions",
+          "missing_information",
+          "limitations"
+        ],
+        "title": "DepartmentReport",
+        "type": "object"
+      },
+      "DepartmentReportsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "analysis": {
+            "$ref": "#/components/schemas/CostOfDisruptionResponse"
+          },
+          "department": {
+            "anyOf": [
+              {
+                "enum": [
+                  "finance",
+                  "treasury",
+                  "procurement",
+                  "project_delivery",
+                  "grid_operations",
+                  "economics_system_planning",
+                  "security_risk",
+                  "executive_management"
+                ],
+                "type": "string"
+              },
+              {
+                "const": "all",
+                "type": "string"
+              }
+            ],
+            "default": "all",
+            "title": "Department"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scenario": {
+            "$ref": "#/components/schemas/ScenarioRunResponse"
+          }
+        },
+        "required": [
+          "scenario",
+          "analysis"
+        ],
+        "title": "DepartmentReportsRequest",
+        "type": "object"
+      },
+      "DepartmentReportsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "analysis_inputs_hash": {
+            "title": "Analysis Inputs Hash",
+            "type": "string"
+          },
+          "analysis_status": {
+            "enum": [
+              "complete",
+              "partial",
+              "unavailable",
+              "not_applicable"
+            ],
+            "title": "Analysis Status",
+            "type": "string"
+          },
+          "as_of": {
+            "format": "date",
+            "title": "As Of",
+            "type": "string"
+          },
+          "assumptions": {
+            "items": {
+              "$ref": "#/components/schemas/InputProvenance"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "engine_version": {
+            "default": "engine-0.2.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "model_version": {
+            "const": "department-report-v1",
+            "default": "department-report-v1",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "model_versions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Model Versions",
+            "type": "array"
+          },
+          "not_applicable_departments": {
+            "items": {
+              "enum": [
+                "finance",
+                "treasury",
+                "procurement",
+                "project_delivery",
+                "grid_operations",
+                "economics_system_planning",
+                "security_risk",
+                "executive_management"
+              ],
+              "type": "string"
+            },
+            "title": "Not Applicable Departments",
+            "type": "array"
+          },
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/DepartmentReport"
+            },
+            "title": "Reports",
+            "type": "array"
+          },
+          "scenario_run_hash": {
+            "title": "Scenario Run Hash",
+            "type": "string"
+          },
+          "scenario_spec_hash": {
+            "title": "Scenario Spec Hash",
+            "type": "string"
+          },
+          "scenario_type": {
+            "enum": [
+              "outage",
+              "large_load",
+              "price_policy",
+              "project_delay",
+              "winter_stress",
+              "solar_surplus"
+            ],
+            "title": "Scenario Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assumptions",
+          "scenario_spec_hash",
+          "scenario_run_hash",
+          "scenario_type",
+          "event_id",
+          "analysis_inputs_hash",
+          "analysis_status",
+          "as_of",
+          "generated_at",
+          "model_versions",
+          "reports",
+          "not_applicable_departments"
+        ],
+        "title": "DepartmentReportsResponse",
+        "type": "object"
+      },
       "DeratedLine": {
         "additionalProperties": false,
         "properties": {
@@ -1555,6 +2000,118 @@
           "title"
         ],
         "title": "EventContext",
+        "type": "object"
+      },
+      "EvidenceSource": {
+        "additionalProperties": false,
+        "properties": {
+          "article_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Article Id"
+          },
+          "is_representative": {
+            "default": false,
+            "title": "Is Representative",
+            "type": "boolean"
+          },
+          "is_syndicated_copy": {
+            "default": false,
+            "title": "Is Syndicated Copy",
+            "type": "boolean"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "maxLength": 30,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "outlet": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Outlet"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "source_name": {
+            "anyOf": [
+              {
+                "maxLength": 250,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Name"
+          },
+          "source_tier": {
+            "anyOf": [
+              {
+                "maximum": 3.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Tier"
+          },
+          "title": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "format": "uri",
+            "maxLength": 2083,
+            "minLength": 1,
+            "title": "Url",
+            "type": "string"
+          },
+          "via_gdelt": {
+            "default": false,
+            "title": "Via Gdelt",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "title",
+          "url"
+        ],
+        "title": "EvidenceSource",
         "type": "object"
       },
       "Exposure": {
@@ -5117,6 +5674,267 @@
         "title": "RecommendedAction",
         "type": "object"
       },
+      "ReportAlternative": {
+        "additionalProperties": false,
+        "properties": {
+          "action_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Rank"
+          },
+          "conditional": {
+            "title": "Conditional",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "metric_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Metric Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "label",
+          "metric_ids",
+          "conditional"
+        ],
+        "title": "ReportAlternative",
+        "type": "object"
+      },
+      "ReportEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "assessment": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assessment"
+          },
+          "categories_origin": {
+            "anyOf": [
+              {
+                "enum": [
+                  "rules",
+                  "llm"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Categories Origin"
+          },
+          "classify_version": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classify Version"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Evidence confidence. It is not a probability.",
+            "title": "Confidence"
+          },
+          "event": {
+            "$ref": "#/components/schemas/EventContext"
+          },
+          "relevance": {
+            "anyOf": [
+              {
+                "maximum": 3.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevance"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceSource"
+            },
+            "maxItems": 20,
+            "title": "Sources",
+            "type": "array"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "title": "ReportEvidence",
+        "type": "object"
+      },
+      "ReportMetric": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "illustrative": {
+            "default": false,
+            "title": "Illustrative",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "licence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Licence"
+          },
+          "observation_period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observation Period"
+          },
+          "origin": {
+            "enum": [
+              "model",
+              "observed",
+              "benchmark",
+              "mock",
+              "user_input",
+              "project"
+            ],
+            "title": "Origin",
+            "type": "string"
+          },
+          "perspective": {
+            "enum": [
+              "project_financial",
+              "operator_financial",
+              "system_economic",
+              "societal",
+              "technical",
+              "historical_context"
+            ],
+            "title": "Perspective",
+            "type": "string"
+          },
+          "retrieved_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrieved At"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "status": {
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "perspective",
+          "value",
+          "unit",
+          "origin",
+          "status",
+          "basis",
+          "source"
+        ],
+        "title": "ReportMetric",
+        "type": "object"
+      },
       "RiskDelta": {
         "additionalProperties": false,
         "description": "Unmitigated risk case minus on-schedule baseline.",
@@ -7982,6 +8800,47 @@
           }
         },
         "summary": "Post Deferred Benefits",
+        "tags": [
+          "financial-analysis"
+        ]
+      }
+    },
+    "/v1/financial-analysis/department-reports": {
+      "post": {
+        "operationId": "generateDepartmentReports",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DepartmentReportsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DepartmentReportsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Department Reports",
         "tags": [
           "financial-analysis"
         ]

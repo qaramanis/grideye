@@ -153,6 +153,7 @@ services:
       ENGINE_FINANCIAL_REFERENCE_DIR: /opt/grideye/financial-reference
     volumes:
       - ./data/reference/financial:/opt/grideye/financial-reference:ro
+      - ./data/reference/commodities_eur_panel_5y.csv:/opt/grideye/commodities_eur_panel_5y.csv:ro
     ports:
       - "127.0.0.1:${ENGINE_PORT:-8000}:8000"
     healthcheck:

@@ -22,6 +22,11 @@ SENSITIVITY_VERSION: Final = "disruption-sensitivity-v1"
 Origin = Literal["user_input", "project", "mock", "reference", "scenario", "derived", "default"]
 Mode = Literal["relative_pct", "percentage_points", "value"]
 MatrixMetric = Literal["npv_m_eur", "npv_loss_m_eur", "additional_expenditure_m_eur"]
+DEFAULT_MATRIX_METRICS: tuple[MatrixMetric, ...] = (
+    "npv_m_eur",
+    "npv_loss_m_eur",
+    "additional_expenditure_m_eur",
+)
 PointMetric = Literal[
     "npv_m_eur",
     "incremental_interest_m_eur",
@@ -66,7 +71,7 @@ class TwoWayOptions(_Model):
     delay_months: list[float] = Field(min_length=1, max_length=8)
     equipment_price_shock_pct: list[float] = Field(min_length=1, max_length=8)
     metrics: list[MatrixMetric] = Field(
-        default_factory=lambda: ["npv_m_eur", "npv_loss_m_eur", "additional_expenditure_m_eur"],
+        default_factory=lambda: list(DEFAULT_MATRIX_METRICS),
         min_length=1,
         max_length=3,
     )
