@@ -6,6 +6,8 @@
 
 This document explains how the financial analysis modules fit into the `qaramanis/grideye` monorepo workflow and how other developers and agents (`apps/engine`, `apps/worker`, `apps/web`) can integrate with them.
 
+The [financial reference manifest](../data/reference/financial/MANIFEST.md) links the pinned data, mock project inputs and offline validation command. Its benchmark table distinguishes the historical Belgian VoLL used in D4 from the value set by Belgium's 2022 amendment.
+
 ---
 
 ## 1. Two Complementary Financial Modules in `apps/engine`
@@ -93,7 +95,7 @@ Functions exported:
 
 1. **Before editing engine endpoints/models:** Run `uv run python scripts/export_openapi.py` in `apps/engine` and regenerate `packages/engine-client` (`pnpm gen:engine` when wired).
 2. **Coordinate `T5.2` + `T5.2a` merge:** When the team decides to unify `delay-cost-v1` and `finance-v4`, keep `POST /v1/finance/compare`'s contract backwards-compatible or add a `valuation_perspective: "forward_looking"` mode and `approved_capex_m_eur` field cleanly.
-3. **Wire `T5.4` (`POST /v1/grid/screen`):** Pass PyPSA baseline/scenario `{hours, system_cost_meur, shed_mwh}` and the model penalty into `calculate_system_impact(..., voll_eur_mwh=...)` so Belgian VoLL (`€16,033/MWh`, `EU 2022/639`, `D4`) is applied without double-counting PyPSA's internal load-shedding penalty.
+3. **Wire `T5.4` (`POST /v1/grid/screen`):** Pass matched PyPSA baseline/scenario `{hours, system_cost_meur, shed_mwh}` and the model penalty into `calculate_system_impact(..., voll_eur_mwh=...)`. Select a benchmark appropriate to the scenario's jurisdiction and date from the [VoLL reference table](../data/reference/financial/benchmarks.csv). The calculator removes the internal load-shedding penalty before applying external VoLL.
 4. **Verify after edits:**
    ```bash
    cd apps/engine

@@ -11,6 +11,8 @@ Every file committed under `data/reference/` is listed below with its upstream s
 | `jao_core_maxNetPos_2026-11-07_2026-12-06.csv` | JAO Core Flow-Based Publication Tool (`publicationtool.jao.eu`) | Public operational market transparency data (Core CCR TSOs) | Check JAO terms before commercial redistribution | "Source: Joint Allocation Office (JAO) Core Flow-Based Publication Tool." |
 | `entsog_fluxys_be_physical_flow_2026-09-01_2026-12-06.csv` | ENTSOG Transparency Platform (`transparency.entsog.eu`, Fluxys Belgium `BE-TSO-0001`) | ENTSOG Transparency Platform public data terms | Permitted with attribution (check ENTSOG terms) | "Source: ENTSOG Transparency Platform (Fluxys Belgium operational data)." |
 
+The [financial reference manifest](financial/MANIFEST.md) records the source, licence and attribution for each curated snapshot and benchmark in `data/reference/financial/`. Its [dataset-specific review](financial/MANIFEST.md#dataset-specific-redistribution-and-attribution) documents the verified terms and redistribution credits for Elia `ods074`, the five published ACER medians, and the Belgian day-ahead price series credited to Bundesnetzagentur | SMARD.de via Fraunhofer ISE Energy-Charts.
+
 ## Reproducible Bulk Downloaders (`data/scripts/`)
 
 Run from `data/scripts/` to regenerate full local raw datasets into gitignored `data/raw/`:
