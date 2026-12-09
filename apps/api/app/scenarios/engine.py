@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from ..infra.network import network
 from ..reference import grid_projects
-from ..risk import simulate
+from ..risk import redispatch, simulate
 from . import actions, costs, zonal
 from . import spec as S
 
@@ -44,7 +44,8 @@ def _dc(spec: S.ScenarioSpec, db: Session | None) -> tuple[dict | None, dict]:
     base = {"duration_hours": spec.duration_hours, "conditions": spec.conditions}
     extra: dict = {}
     if spec.type == "outage":
-        return simulate.run(p.model_dump(exclude_none=True) | base, db), extra
+        extra["dc_params"] = p.model_dump(exclude_none=True) | base
+        return simulate.run(extra["dc_params"], db), extra
     if spec.type == "large_load":
         net = network()
         loads, sites = [], []
@@ -57,13 +58,16 @@ def _dc(spec: S.ScenarioSpec, db: Session | None) -> tuple[dict | None, dict]:
             sites.append({"name": s.name, "country": s.country, "mw": s.mw, "drawn_mw": round(mw, 1), "substation": net.buses[b]["name"], "kv": net.buses[b]["kv"],
                           "lat": s.lat, "lon": s.lon, "land": _land(s.lat, s.lon)})
         extra["sites"] = sites
-        return simulate.run({"disruption": "none", "extra_loads": loads} | base, db), extra
+        extra["dc_params"] = {"disruption": "none", "extra_loads": loads} | base
+        return simulate.run(extra["dc_params"], db), extra
     if spec.type == "winter_stress":
         cond = spec.conditions if spec.conditions != "normal" else "high_demand"
-        return simulate.run({"disruption": "none", "lost_plant_names": p.plants_out} | base | {"conditions": cond}, db), extra
+        extra["dc_params"] = {"disruption": "none", "lost_plant_names": p.plants_out} | base | {"conditions": cond, "demand_factor": p.demand_factor, "wind_factor": p.wind_factor}
+        return simulate.run(extra["dc_params"], db), extra
     if spec.type == "solar_surplus":
         cond = spec.conditions if spec.conditions != "normal" else "high_solar"
-        return simulate.run({"disruption": "none"} | base | {"conditions": cond}, db), extra
+        extra["dc_params"] = {"disruption": "none"} | base | {"conditions": cond, "demand_factor": p.demand_factor, "solar_factor": p.solar_factor}
+        return simulate.run(extra["dc_params"], db), extra
     return None, extra
 
 
@@ -110,6 +114,14 @@ def run(spec: S.ScenarioSpec, db: Session | None = None, pypsa_result: dict | No
     dc, extra = _dc(spec, db)
     if dc is not None:
         engines.append(simulate.ENGINE)
+    rd = None
+    if extra.get("dc_params"):
+        try:
+            rd = redispatch.run(extra.pop("dc_params"), db)
+            engines.append(redispatch.VERSION)
+        except Exception as e:  # noqa: BLE001 - the instant load flow still answers if the optimiser fails
+            notes.append(f"Redispatch optimisation unavailable ({type(e).__name__}); the load-flow screening below still applies.")
+            rd = None
 
     zonal_out, badge = None, "estimate"
     if pypsa_result and pypsa_result.get("vs_base"):
@@ -142,7 +154,7 @@ def run(spec: S.ScenarioSpec, db: Session | None = None, pypsa_result: dict | No
     pc_be = pc.get("BE") if isinstance(pc, dict) else pc if isinstance(pc, (int, float)) else None
     period = 8760.0 if spec.type == "price_policy" else spec.duration_hours
     cost = costs.compute(dc, period, db, connections=[s.model_dump() for s in spec.params.sites] if spec.type == "large_load" else None,
-                         price_change_be=pc_be if spec.type == "price_policy" else None)
+                         price_change_be=pc_be if spec.type == "price_policy" else None, redispatch=rd)
     if spec.type == "price_policy":
         notes.append("A price change lasts, so its cost for Elia is shown per year (grid-loss purchases). Redispatch at the new price is left out "
                      "until Elia's yearly redispatch volume is sourced.")
@@ -157,15 +169,29 @@ def run(spec: S.ScenarioSpec, db: Session | None = None, pypsa_result: dict | No
 
     over = (dc or {}).get("impact", {}).get("new_overloads", [])
     unserved = (dc or {}).get("risk", {}).get("unserved_mwh") if dc else zonal_out.get("unserved_mwh")
+    rt = (rd or {}).get("totals") or {}
+    grid_engine = redispatch.VERSION if rd else None
+    if rd:
+        # Lines the scenario pushes to their limit, held there by redispatch (loading = what it would carry without redispatch).
+        over = [{"name": ln["name"], "kv": ln["kv"], "risk_loading_pct": ln["loading_without_redispatch_pct"], "base_loading_pct": ln["base_loading_pct"],
+                 "coords": ln["coords"], "hours_at_limit": ln["hours_at_limit"], "of_hours": ln["of_hours"]} for ln in rd["new_binding_lines"]]
+        unserved = rt.get("unserved_mwh")
+        if zonal_out.get("curtailment_mwh") is None:
+            zonal_out["curtailment_mwh"] = rt.get("curtailment_mwh")
+        if zonal_out.get("co2_t") is None:
+            zonal_out["co2_t"] = rt.get("co2_t")
     outputs = {
         "elia_cost_eur": _out("elia_cost_eur", cost["elia_cost_eur"], costs.VERSION, breakdown=cost["breakdown"], reinforcement_capex_eur=cost["reinforcement_capex_eur"],
                               period_hours=cost["period_hours"]),
         "overloaded_lines": _out("overloaded_lines", [{"name": r["name"], "kv": r["kv"], "loading_pct": r["risk_loading_pct"], "base_loading_pct": r["base_loading_pct"],
-                                                      "coords": r["coords"]} for r in over] if dc is not None else None, simulate.ENGINE),
-        "curtailment_mwh": _out("curtailment_mwh", zonal_out.get("curtailment_mwh"), zonal_engine),
+                                                      "coords": r["coords"], **({"hours_at_limit": r["hours_at_limit"], "of_hours": r["of_hours"]} if "hours_at_limit" in r else {})}
+                                                     for r in over] if (dc is not None or rd) else None, grid_engine or simulate.ENGINE),
+        "curtailment_mwh": _out("curtailment_mwh", zonal_out.get("curtailment_mwh"), zonal_engine or grid_engine),
+        "redispatch_mwh": _out("redispatch_mwh", rt.get("redispatch_mwh") if rd else None, grid_engine,
+                               by_operator_eur=rt.get("redispatch_cost_by_tso_eur"), spread_per_hour=(rd or {}).get("per_hour_spread")),
         "price_change_eur_mwh": _out("price_change_eur_mwh", zonal_out.get("price_change_eur_mwh"), zonal_engine, formula=(rule or {}).get("formula")),
-        "unserved_mwh": _out("unserved_mwh", unserved, simulate.ENGINE if dc is not None else zonal_engine),
-        "co2_t": _out("co2_t", zonal_out.get("co2_t"), zonal_engine),
+        "unserved_mwh": _out("unserved_mwh", unserved, grid_engine or (simulate.ENGINE if dc is not None else zonal_engine)),
+        "co2_t": _out("co2_t", zonal_out.get("co2_t"), zonal_engine or grid_engine),
         "tariff_eur_mwh": _out("tariff_eur_mwh", cost["tariff_eur_mwh"], costs.VERSION),
     }
     try:
@@ -177,6 +203,8 @@ def run(spec: S.ScenarioSpec, db: Session | None = None, pypsa_result: dict | No
         "badge": badge, "badge_text": S.BADGES[badge], "engines": list(dict.fromkeys(engines)), "headline": _headline(spec, outputs, dc),
         "outputs": outputs, "surrogate": surrogate_info, "extra": extra, "zonal": {"changes": changes, "note": mapping, "confirmable": changes is not None},
         "load_flow": {"headline": dc["impact"]["headline"], "assumptions": dc["assumptions"], "limitations": dc["limitations"]} if dc else None,
+        "redispatch": {k: rd[k] for k in ("headline", "base_case", "hours", "totals", "per_hour_spread", "definition", "assumptions", "limitations", "notes", "tso_note", "fleet")}
+        if rd else None,
         "notes": notes, "data_origin": "model",
     }
     card["actions"] = actions.recommend(card["spec"], card, _event_context(db, spec.event_id), {"generation_trip": (dc or {}).get("generation_trip")})

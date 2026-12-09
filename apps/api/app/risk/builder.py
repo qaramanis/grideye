@@ -124,7 +124,11 @@ _CONDITION_WORDS = {"low_wind": r"low wind|windstil|weinig wind|dunkelflaute|no 
 
 
 def _norm(s: str) -> str:
-    return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+    """Lower case ASCII words: accents are folded (Jänschwalde -> janschwalde), so names match across spellings."""
+    import unicodedata
+
+    s = unicodedata.normalize("NFKD", s.lower()).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
 
 
 def _find_bus(text: str) -> tuple[int, str] | None:

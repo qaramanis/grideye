@@ -178,9 +178,10 @@ BADGES = {
 
 #: Every headline output: unit and definition. Values are null when no engine produced them for that scenario.
 OUTPUTS = {
-    "elia_cost_eur": ("EUR", "Operating cost for Elia from elia-cost-v2: redispatch + unserved energy at VoLL + grid-loss purchases, over the scenario duration (per year for price shocks). One-off capex (reinforcement, new connections) is shown next to it, never added. Each item has its formula and source."),
-    "overloaded_lines": ("lines", "Lines above 100% of their typical thermal rating in the scenario that were not overloaded in the baseline (DC load flow)."),
-    "curtailment_mwh": ("MWh", "Renewable energy that could not be used, over the scenario duration (zonal PyPSA or surrogate)."),
+    "elia_cost_eur": ("EUR", "Operating cost for Elia Group from elia-cost-v3: redispatch in the Elia and 50Hertz areas (redispatch-v1 optimisation) + unserved energy at VoLL + grid-loss purchases, over the scenario duration (per year for price shocks). One-off capex (reinforcement, new connections) is shown next to it, never added. Each item has its formula and source."),
+    "overloaded_lines": ("lines", "Lines the scenario pushes to their thermal limit that were not at it in the base case of the same hour; redispatch holds them at 100%. Loading = what the line would carry without redispatch (redispatch-v1; the DC load-flow screening with the 105% rule where the optimiser does not run)."),
+    "redispatch_mwh": ("MWh", "Extra generation moved up by the TSOs to keep every core line within its rating, vs the base case of the same observed hours, over the scenario duration (redispatch-v1, median hour x duration)."),
+    "curtailment_mwh": ("MWh", "Renewable energy that could not be used, over the scenario duration: market curtailment from the zonal PyPSA model or surrogate, else grid curtailment ordered by redispatch (redispatch-v1)."),
     "price_change_eur_mwh": ("EUR/MWh", "Change in the average zonal day-ahead price vs the base case (zonal PyPSA or surrogate). Model output, not a forecast."),
     "unserved_mwh": ("MWh", "Demand that cannot be supplied over the scenario duration."),
     "co2_t": ("t CO2", "Change in CO2 emissions from power generation vs the base case."),

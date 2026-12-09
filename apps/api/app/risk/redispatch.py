@@ -82,6 +82,10 @@ VOLL_DEFAULT = 10000.0
 #: the usual winter/summer split of static seasonal ratings); x 1.00 otherwise.
 WINTER_RATING = 1.10
 BINDING_SHARE = 0.99
+#: HVDC links inside the model are controllable: the optimiser may move their flow from the market value at this
+#: premium per MW (EUR/MWh), within their rating (``LINK_DEFAULT_MW`` where the map gives none).
+HVDC_PREMIUM = 5.0
+LINK_DEFAULT_MW = 1000.0
 #: A substation's net load may use at most this share of the rating of its 220-380 kV lines (``load-cap-v1``).
 CONNECTION_SHARE = 0.7
 #: Approximate country positions used to attach flows to countries outside the model (their nearest border substation).
@@ -336,6 +340,37 @@ def build_case(snap: Snapshot, point_loads: list[dict] | None = None) -> Case:
     return Case(snap, load, ext, g_bus, g_group, g_cc, g_cap, g_p0, diag)
 
 
+def tso(country: str, lat: float, lon: float) -> str:
+    """Operator area of a bus: Elia (BE), 50Hertz (north-east Germany and Hamburg, approximated by a box), other.
+    The box is an approximation of the 50Hertz control area (Berlin, Brandenburg, Mecklenburg-Vorpommern, Saxony,
+    Saxony-Anhalt, Thuringia, Hamburg), stated with every result."""
+    if country == "BE":
+        return "Elia"
+    if country == "DE" and ((lon >= 10.6 and lat >= 50.25) or (9.7 <= lon < 10.6 and 53.35 <= lat <= 53.75)):
+        return "50Hertz"
+    return "other"
+
+
+@lru_cache(maxsize=1)
+def _bus_tso() -> np.ndarray:
+    net = network()
+    return np.array([tso(net.buses[b].get("country") or "", net.buses[b]["lat"], net.buses[b]["lon"]) for b in net.bus_ids])
+
+
+@lru_cache(maxsize=1)
+def _links() -> list[tuple[int, int, float, str]]:
+    """Controllable HVDC links with both converters on the modelled AC grid: (from pos, to pos, MW, name)."""
+    from ..infra.network import dataset
+
+    net = network()
+    out = []
+    for lk in dataset().get("links", []):
+        if lk.get("uc") or lk.get("b0") not in net.idx or lk.get("b1") not in net.idx:
+            continue
+        out.append((net.idx[lk["b0"]], net.idx[lk["b1"]], float(lk.get("mw") or LINK_DEFAULT_MW), lk.get("name") or f"HVDC {lk['id']}"))
+    return out
+
+
 @lru_cache(maxsize=1)
 def _connection() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Per bus: total rating of its 220-380 kV lines (MW, at the whole substation), its station key, and coordinates."""
@@ -540,7 +575,10 @@ def solve(case: Case, ev: Event | None = None, month: int | None = None) -> dict
     cidx = {c: j for j, c in enumerate(countries)}
     nl = len(live)
     o_up, o_dn, o_sh, o_cp, o_cn = nth, nth + G, nth + 2 * G, nth + 2 * G + nl, nth + 2 * G + nl + C
-    ncol = o_cn + C
+    links = [lk for lk in _links() if not lost_bus[lk[0]] and not lost_bus[lk[1]]]
+    L = len(links)
+    o_lp, o_ln = o_cn + C, o_cn + C + L
+    ncol = o_ln + L
     mc = np.array([MARGINAL_COST[g] for g in case.g_group])
     res = np.isin(case.g_group, RENEWABLE)
     cost = np.zeros(ncol)
@@ -555,6 +593,12 @@ def solve(case: Case, ev: Event | None = None, month: int | None = None) -> dict
     hi[o_up:o_up + G] = up_hi
     hi[o_dn:o_dn + G] = dn_hi
     hi[o_sh:o_sh + nl] = np.maximum(0.0, load_live[live])
+    cost[o_lp:o_lp + L] = HVDC_PREMIUM
+    cost[o_ln:o_ln + L] = HVDC_PREMIUM
+    for j, (a, b, mw, _) in enumerate(links):
+        p0 = _link_base(case.snap, net.country[a], net.country[b])
+        hi[o_lp + j] = max(0.0, mw - p0)  # more flow a -> b
+        hi[o_ln + j] = max(0.0, mw + p0)  # less flow a -> b
 
     rows_i: list[int] = []
     cols_j: list[int] = []
@@ -584,6 +628,10 @@ def solve(case: Case, ev: Event | None = None, month: int | None = None) -> dict
         rows_i.append(j)
         cols_j.append(o_sh + j)
         vals.append(1.0)
+    for j, (a, b, _mw, _) in enumerate(links):
+        rows_i += [int(pos[a]), int(pos[b]), int(pos[a]), int(pos[b])]
+        cols_j += [o_lp + j, o_lp + j, o_ln + j, o_ln + j]
+        vals += [-1.0, 1.0, 1.0, -1.0]
     rlo += list(-inj0[live])
     rhi += list(-inj0[live])
     r = nl
@@ -619,6 +667,12 @@ def solve(case: Case, ev: Event | None = None, month: int | None = None) -> dict
             rows_i.append(r + cidx[c])
             cols_j.append(o_sh + j)
             vals.append(1.0)
+    for j, (a, b, _mw, _) in enumerate(links):  # a cross-border link moves energy between the two countries' balances
+        ca, cb = net.country[a], net.country[b]
+        if ca != cb and ca in cidx and cb in cidx:
+            rows_i += [r + cidx[ca], r + cidx[cb], r + cidx[ca], r + cidx[cb]]
+            cols_j += [o_lp + j, o_lp + j, o_ln + j, o_ln + j]
+            vals += [-1.0, 1.0, 1.0, -1.0]
     for c, j in cidx.items():
         rows_i += [r + j, r + j]
         cols_j += [o_cp + j, o_cn + j]
@@ -671,6 +725,8 @@ def solve(case: Case, ev: Event | None = None, month: int | None = None) -> dict
         flows[k] = bsus[k] * (theta[net.f[k]] - theta[net.t[k]])
     up, dn, shed = x[o_up:o_up + G], x[o_dn:o_dn + G], x[o_sh:o_sh + nl]
     ct = x[o_cp:o_cp + C] + x[o_cn:o_cn + C]
+    link_change = {links[j][3]: round(float(x[o_lp + j] - x[o_ln + j]), 1) for j in range(L) if abs(x[o_lp + j] - x[o_ln + j]) > 0.5}
+    g_tso = _bus_tso()[case.g_bus]
     lim_set = set(lim_rows)
     rating_now = np.array([net.rating[k] * season * ev.rating_factor.get(k, 1.0) if np.isfinite(net.rating[k]) and k in lim_set else np.nan for k in range(net.m)])
     binding = {int(k) for k in lim_rows if abs(flows[k]) >= BINDING_SHARE * rating_now[k]}
@@ -706,8 +762,19 @@ def solve(case: Case, ev: Event | None = None, month: int | None = None) -> dict
         "co2_t_h": float((final_p * ef).sum()), "market_cost_eur_h": float((p_market * mc).sum()),
         "redispatch_up_by_country_mw": by_cc(up, np.ones(G)), "redispatch_down_by_country_mw": by_cc(dn, conv), "curtailment_by_country_mw": by_cc(dn, res),
         "redispatch_eur_by_country_h": {c: float(((up * mc - dn * mc * conv + dn * res * CURTAIL_EUR_MWH) * (case.g_cc == c)).sum()) for c in countries},
+        "redispatch_eur_by_tso_h": {t: float(((up * mc - dn * mc * conv + dn * res * CURTAIL_EUR_MWH) * (g_tso == t)).sum()) for t in ("Elia", "50Hertz", "other")},
+        "redispatch_up_by_tso_mw": {t: float((up * (g_tso == t)).sum()) for t in ("Elia", "50Hertz", "other")},
+        "hvdc_change_mw": link_change,
         "shed_by_country_mw": shed_cc, "island_unserved_by_country_mw": island_cc, "market_shortfall_mw": shortfall,
     }
+
+
+def _link_base(snap: Snapshot, ca: str, cb: str) -> float:
+    """Market flow on an HVDC link from country ``ca`` to ``cb`` (MW): the observed flow into ``cb`` from ``ca`` where the
+    pair is a known link (ALEGrO), else 0."""
+    if frozenset((ca, cb)) in HVDC and cb in snap.flows:
+        return float(snap.flows[cb].get(ca, 0.0))
+    return 0.0
 
 
 def _flows_from(inj: np.ndarray, open_branches: set[int], lost_bus: np.ndarray) -> np.ndarray:
@@ -850,6 +917,8 @@ def run(params: dict, db: Session | None = None, top: int = 15, n_hours: int = 6
                                             if abs(scen["redispatch_eur_by_country_h"].get(c, 0.0) - base["redispatch_eur_by_country_h"].get(c, 0.0)) >= 1},
             "unserved_by_country_mw": {c: round(v, 1) for c, v in {**scen["island_unserved_by_country_mw"], **{k: scen["shed_by_country_mw"].get(k, 0.0) + scen["island_unserved_by_country_mw"].get(k, 0.0)
                                                                                                           for k in scen["shed_by_country_mw"]}}.items() if v > 0.05},
+            "redispatch_eur_by_tso_h": {t: scen["redispatch_eur_by_tso_h"][t] - base["redispatch_eur_by_tso_h"][t] for t in scen["redispatch_eur_by_tso_h"]},
+            "hvdc_change_mw": scen["hvdc_change_mw"],
             "base_redispatch_mw": base["redispatch_up_mw"], "base_binding_lines": len(base["binding"]), "scenario_binding_lines": len(scen["binding"]),
             "new_binding_lines": len(new_binding), "seconds": base["seconds"] + scen["seconds"],
         })
@@ -882,6 +951,7 @@ def run(params: dict, db: Session | None = None, top: int = 15, n_hours: int = 6
         "countertrade_mwh": round(max(0.0, med("countertrade_mw")) * hours, 1),
         "market_cost_change_eur": round(med("market_cost_eur_h") * hours),
         "redispatch_cost_by_country_eur": {c: round(float(np.median(v + [0.0] * (k_hours - len(v)))) * hours) for c, v in by_cc.items()},
+        "redispatch_cost_by_tso_eur": {t: round(float(np.median([h["redispatch_eur_by_tso_h"][t] for h in per_hour])) * hours) for t in ("Elia", "50Hertz", "other")},
         "unserved_by_country_mwh": {c: round(float(np.median(v + [0.0] * (k_hours - len(v)))) * hours, 1) for c, v in unserved_cc.items()},
     }
     spread = {k: _pct([h[k] for h in per_hour]) for k in ("redispatch_mw", "redispatch_eur_h", "curtailment_mw", "co2_t_h", "unserved_mw")}
@@ -893,6 +963,7 @@ def run(params: dict, db: Session | None = None, top: int = 15, n_hours: int = 6
                        "Energy and cost = the median hour x the duration; the spread over hours is P10-P50-P90 per hour."),
         "headline": _headline(totals, out_lines, hours, origin),
         "assumptions": ASSUMPTIONS, "limitations": LIMITATIONS, "notes": notes,
+        "tso_note": "Elia = plants in Belgium; 50Hertz = plants in north-east Germany and Hamburg (approximated by a box around the control area).",
     }
 
 

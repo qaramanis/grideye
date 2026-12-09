@@ -38,7 +38,16 @@ _SOLAR = r"solar surplus|negative price|curtail|incompressib|sunny|heat ?wave"
 #: these feed the delay and cost models, not the load flow.
 _NONPHYSICAL = (r"\btender|invitation to tender|call for tenders?|procurement|contract (?:award|notice)|awarded|framework (?:agreement|contract)|"
                 r"ausschreibung|vergabe|aanbesteding|appel d.offres|march[ée] public|\bted\b|supplier|supply chain|lead time|order book|"
-                r"price index|shortage of (?:transformers|cables|switchgear)|recruit|job (?:offer|opening)|vacanc")
+                r"price index|shortage of (?:transformers|cables|switchgear)|recruit|job (?:offer|opening)|vacanc|"
+                r"\bddos\b|denial.of.service|website (?:down|outage|attack|offline)|phishing")
+#: Climate blockades and occupations of power plants (Ende Gelände, Code Rood, Greenpeace, Extinction Rebellion):
+#: the plant is unavailable while they last and the system redispatches around it (v2).
+_BLOCKADE = (r"blockad|blockier|blokkade|bezett|occupation|occupy|ende gel[aä]nde|code ro(?:od|uge)|greenpeace|extinction rebellion|letzte generation|"
+             r"activists? (?:enter|storm|block|chain)")
+#: Drones over grid or plant sites (e.g. Russia-linked overflights): a precautionary stop of the site (v2).
+_DRONE = r"\bdrones?\b|unmanned aerial|\buav\b|drohne|drone-?vlucht"
+#: Plant fuels a climate blockade targets.
+_BLOCKADE_FUELS = ("Coal", "Gas", "Oil")
 #: Words that describe a physical disruption of an asset. Without one, unmatched text is not drafted as an outage (v2).
 _OUTAGE = (r"outage|trip(?:ped|s)?\b|fault|blackout|black-out|stroomuitval|stromausfall|panne|power cut|fire|brand\b|flood|"
            r"storm|gale|ice|icing|lightning|sabotag|attack|arson|vandal|explosi|drone|damag|collaps|fail|shut ?down|disconnect|"
@@ -125,7 +134,9 @@ def _site_name(bus_name: str) -> str:
 def nonphysical(text: str) -> bool:
     """True for procurement, tender and supply-chain news: no physical effect on the grid, so no load-flow scenario."""
     low = text.lower()
-    return bool(re.search(_NONPHYSICAL, low)) and not re.search(r"sabotag|attack|fire|flood|storm|outage|blackout|explosi", low)
+    if re.search(r"\bddos\b|denial.of.service|website (?:down|outage|attack|offline)|phishing", low) and not re.search(r"substation|scada|control (?:room|system)|blackout|power cut", low):
+        return True  # an attack on IT or a website: a risk entry, not a grid scenario (cyber is out of the hackathon scope)
+    return bool(re.search(_NONPHYSICAL, low)) and not re.search(r"sabotag|attack|fire|flood|storm|outage|blackout|explosi|blockad|drone", low)
 
 
 def classify(text: str) -> str:
@@ -136,6 +147,8 @@ def classify(text: str) -> str:
     low = text.lower()
     if nonphysical(text):
         return "none"
+    if re.search(_BLOCKADE, low) or re.search(_DRONE, low):
+        return "outage"  # a site made unavailable (plant blockade, drone overflight): drafted as a plant or substation outage
     if re.search(_LOAD, low):
         return "large_load"
     if any(re.search(re.escape(t.lower()), low) for p in grid_projects.PROJECTS for t in p["terms"]) and re.search(r"delay|postpon|appeal|permit|suspend|cancel|slip", low):
@@ -228,6 +241,8 @@ def _rules(text: str, ev: Event | None, db: Session | None = None) -> list[dict]
         for title, s, d in (("Sunny low-demand weekend", 1.5, 0.8), ("Record solar", 2.0, 0.85), ("Sunny weekday", 1.3, 0.95)):
             out.append({"type": "solar_surplus", "title": title, "event_id": eid, "duration_hours": 48, "conditions": "high_solar", "why": {"solar_factor": "presets"},
                         "params": {"solar_factor": s, "demand_factor": d}})
+    elif re.search(_BLOCKADE, low) or re.search(_DRONE, low):
+        out += _site_unavailable(text, low, ev, db)
     else:
         props = []
         if ev is not None and ev.lat is not None and ev.lon is not None and located(ev):
@@ -243,6 +258,44 @@ def _rules(text: str, ev: Event | None, db: Session | None = None) -> list[dict]
             for title, h, c in (("", parsed["params"]["duration_hours"], parsed["params"]["conditions"]), (", 1 week", 168, parsed["params"]["conditions"]), (", 1 week at peak demand", 168, "high_demand")):
                 out.append({"type": "outage", "title": (text[:80] if not ev else ev.title[:80]) + title, "event_id": eid, "duration_hours": h, "conditions": c,
                             "why": parsed["why"], "params": params})
+    return out
+
+
+def _site_unavailable(text: str, low: str, ev: Event | None, db: Session | None) -> list[dict]:
+    """A plant blockade or a drone overflight: the named plant (or the largest fossil plant near a located event) is out;
+    for drones with no plant, the nearest substation is out as a precaution. Durations: as reported, 2 days, 1 week."""
+    from ..risk.simulate import _plants
+
+    eid = ev.id if ev else None
+    drone = bool(re.search(_DRONE, low))
+    plant = builder._find_plant(text)
+    why_plant = "plant named in the text"
+    if plant is None and located(ev):
+        net = network()
+        near = [(p, builder._km(ev.lat, ev.lon, net.buses[p.bus]["lat"], net.buses[p.bus]["lon"])) for p in _plants()
+                if (p.fuel in _BLOCKADE_FUELS or drone)]
+        near = [(p, d) for p, d in near if d <= 30]
+        if near:
+            plant = max(near, key=lambda t: t[0].mw)[0].name
+            why_plant = "largest plant within 30 km of the event"
+    out: list[dict] = []
+    what = "Drone overflight" if drone else "Blockade"
+    if plant:
+        for label, h in (("", 12.0 if drone else 24.0), (", 2 days", 48.0), (", 1 week", 168.0)):
+            out.append({"type": "outage", "title": f"{what}: {plant} unavailable{label}", "event_id": eid, "duration_hours": h, "conditions": "normal",
+                        "why": {"plant_name": why_plant, "duration_hours": "as reported / presets 2 days, 1 week",
+                                "disruption": "site stopped (blockade of the plant or precautionary stop during a drone overflight)"},
+                        "params": {"disruption": "plant_outage", "plant_name": plant}})
+    elif drone and located(ev) and db is not None:
+        try:
+            props = [p for p in builder.exposure(db, ev.org_id, event_id=ev.id)["proposals"] if p["disruption"] == "substation_outage"]
+        except ValueError:
+            props = []
+        for p in props[:1]:
+            params = {k: v for k, v in p.items() if k not in ("label", "duration_hours", "conditions")}
+            for label, h in (("", 6.0), (", 1 day", 24.0), (", 3 days", 72.0)):
+                out.append({"type": "outage", "title": f"Drone overflight: {p['label']}{label}", "event_id": eid, "duration_hours": h, "conditions": "normal",
+                            "why": {"bus_id": "nearest substation to the overflight", "disruption": "precautionary stop of the site"}, "params": params})
     return out
 
 

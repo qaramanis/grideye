@@ -1,4 +1,9 @@
-"""Cost for Elia of a scenario (``elia-cost-v2``). Deterministic; no LLM produces these numbers.
+"""Cost for Elia of a scenario (``elia-cost-v3``). Deterministic; no LLM produces these numbers.
+
+v3 (2026-12-09): when the redispatch optimisation ran (``redispatch-v1``), the redispatch item is its cost in the Elia
+and 50Hertz areas (plants moved up x their marginal cost - plants moved down x the fuel they save + curtailed
+renewables x compensation), scenario minus base case of the same hours. The v2 proxy (MW above the rating x hours x
+101 EUR/MWh) is used only when the optimiser did not run.
 
 Items, each returned with its formula, inputs and source:
 
@@ -30,7 +35,7 @@ from sqlalchemy.orm import Session
 from ..core.models import MarketObservation
 from ..infra.network import _km, network
 
-VERSION = "elia-cost-v2"
+VERSION = "elia-cost-v3"
 
 LOSSES_MWH_YEAR = 500_000.0
 LOSSES_SOURCE = ("Elia buys some 500 GWh a year to offset losses on its 26-70 kV grid (Elia, 'Offsetting grid losses')",
@@ -67,7 +72,7 @@ def annuity(capex: float, rate: float = RETURN_RATE, years: int = ASSET_LIFE_YEA
 
 
 def compute(dc: dict | None, hours: float, db: Session | None = None, *, connections: list[dict] | None = None,
-            price_change_be: float | None = None) -> dict:
+            price_change_be: float | None = None, redispatch: dict | None = None) -> dict:
     """``dc`` is a dcflow-gridkit-v2 result (risk.simulate.run) or None when no load flow ran. ``connections``: new
     large-load sites ({name, mw}); ``price_change_be``: Belgian wholesale price change in EUR/MWh (price shocks)."""
     net = network()
@@ -80,10 +85,26 @@ def compute(dc: dict | None, hours: float, db: Session | None = None, *, connect
             continue
         rating = abs(ln["risk_mw"]) / loading
         redispatch_mwh += (abs(ln["risk_mw"]) - rating) * hours
-    if dc is not None:
+    if redispatch is not None:
+        t = redispatch["totals"]
+        by = t.get("redispatch_cost_by_tso_eur") or {}
+        for op in ("Elia", "50Hertz"):
+            items.append({"item": f"Redispatch ({op} area)", "kind": "operating", "value": round(by.get(op, 0)),
+                          "formula": f"least-cost redispatch (redispatch-v1), scenario minus base on {len(redispatch['hours'])} observed hours, median hour x {hours:g} h: "
+                                     "plants up x marginal cost - plants down x fuel saved + curtailed renewables x compensation",
+                          "source": "redispatch-v1 optimisation (marginal costs and compensation are stated assumptions)"})
+        for cc, mwh in (t.get("unserved_by_country_mwh") or {}).items():
+            from ..risk.simulate import VOLL_EUR_MWH
+
+            if cc in VOLL_EUR_MWH and mwh > 0:
+                v = VOLL_EUR_MWH[cc]
+                items.append({"item": f"Unserved energy ({cc})", "kind": "operating", "value": round(mwh * v["value"]),
+                              "formula": f"{mwh:,.0f} MWh x {v['value']:,.0f} EUR/MWh VoLL", "source": v["source"], "url": v["url"]})
+    elif dc is not None:
         items.append({"item": "Redispatch", "kind": "operating", "value": round(redispatch_mwh * REDISPATCH_EUR_MWH),
                       "formula": f"{redispatch_mwh:,.0f} MWh above typical ratings ({len(lines)} newly overloaded lines x {hours:g} h) x {REDISPATCH_EUR_MWH:,.0f} EUR/MWh",
                       "source": REDISPATCH_SOURCE[0], "url": REDISPATCH_SOURCE[1]})
+    if redispatch is None and dc is not None:
         for v in dc.get("risk", {}).get("value_of_lost_load", []):
             items.append({"item": f"Unserved energy ({v['country']})", "kind": "operating", "value": v["eur"],
                           "formula": f"{v['unserved_mwh']:,.0f} MWh x {v['voll_eur_mwh']:,.0f} EUR/MWh VoLL", "source": v["source"], "url": v["url"]})
