@@ -74,7 +74,7 @@ services:
         condition: service_healthy
 
   web:
-    build: ./apps/web
+    build: ./apps/grideye-web
     restart: unless-stopped
     environment:
       GRIDEYE_API_URL: http://api:8000

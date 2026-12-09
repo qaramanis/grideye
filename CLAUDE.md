@@ -17,7 +17,7 @@ Guidance for AI coding agents working in this repository.
 ## Layout
 
 - `apps/api` — FastAPI. Routers in `app/routers/`, domain logic in sibling packages. Models in `app/core/models.py`; every schema change needs an Alembic migration (`alembic revision --autogenerate`, then review) and `alembic check` must pass.
-- `apps/web` — Next.js App Router (Next 16, React 19, Tailwind v4). All API calls go through `/api/gx/*` (`src/app/api/gx/[...path]/route.ts`). Client data access via `useApi` / `useAction` in `src/lib/api.ts`. Shared UI primitives in `src/components/ui.tsx`; colours are tokens in `src/app/globals.css` (red = critical only).
+- `apps/grideye-web` — Next.js App Router (Next 16, React 19, Tailwind v4). All API calls go through `/api/gx/*` (`src/app/api/gx/[...path]/route.ts`). Client data access via `useApi` / `useAction` in `src/lib/api.ts`. Shared UI primitives in `src/components/ui.tsx`; colours are tokens in `src/app/globals.css` (red = critical only).
 
 ## Commands
 
@@ -30,7 +30,7 @@ cd apps/api
 .venv/bin/python -m app.seed.seed --reset     # demo tenant at replay stage 1
 .venv/bin/uvicorn app.main:app --port 8000
 
-cd apps/web
+cd apps/grideye-web
 npm run lint && npm run typecheck && npm run build
 GRIDEYE_API_URL=http://127.0.0.1:8000 npm run dev
 ```

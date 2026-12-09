@@ -57,7 +57,7 @@ revenue escalation).
 | `POST /v1/scenarios/{id}/run` (same router) | Runs a stored `Scenario.assumptions` and saves a `ScenarioResult` row |
 | [`ai/tools.py`](../ai/tools.py) `calculate_financial_metrics`, `evaluate_strategic_scenario` | The assistant calls the engine and cites the result as a calculation |
 | [`dashboards/service.py`](../dashboards/service.py) | "Scenario NPV" KPI on the Strategy & Finance dashboard |
-| Web: `apps/web/src/app/(app)/scenarios/page.tsx` | Scenario page |
+| Web: `apps/grideye-web/src/app/(app)/scenarios/page.tsx` | Scenario page |
 | Demo data: [`seed/seed.py`](../seed/seed.py) | NSL-2 interconnector scenario (synthetic) |
 
 ## Tests
