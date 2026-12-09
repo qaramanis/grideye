@@ -40,17 +40,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="bg-background text-foreground">
         {/* The dashboard layout of bloom.ai: a sidebar, and a top bar over the page. */}
         <TooltipProvider>
-          <SidebarProvider>
-            <AppSidebar />
-            <SidebarInset className="min-w-0">
-              <TopBar />
-              {/* No padding here: the map of the home page fills this area. The other pages get the
-                  page width, the padding and the footer from app/(pages)/layout.tsx. */}
-              <main className="flex min-w-0 flex-1 flex-col">
-                <Providers>{children}</Providers>
-              </main>
-            </SidebarInset>
-          </SidebarProvider>
+          <Providers>
+            <SidebarProvider>
+              <AppSidebar />
+              <SidebarInset className="min-w-0">
+                <TopBar />
+                {/* No padding here: the map of the home page fills this area. The other pages get the
+                    page width, the padding and the footer from app/(pages)/layout.tsx. */}
+                <main className="flex min-w-0 flex-1 flex-col">{children}</main>
+              </SidebarInset>
+            </SidebarProvider>
+          </Providers>
         </TooltipProvider>
       </body>
     </html>

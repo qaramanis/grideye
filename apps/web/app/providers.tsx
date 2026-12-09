@@ -1,9 +1,9 @@
 "use client";
 
-// TanStack Query provider (Next.js guide "TanStack Query"): a new client for each server render, and one
-// client for the life of the browser page.
+// TanStack Query + shared live simulation provider so Map, Signals, and Grid Balancer stay in sync.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { SimulationProvider } from "@/components/map/simulation-context";
 
 let browserQueryClient: QueryClient | undefined;
 
@@ -14,5 +14,9 @@ function getQueryClient() {
 }
 
 export function Providers({ children }: { children: ReactNode }) {
-  return <QueryClientProvider client={getQueryClient()}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={getQueryClient()}>
+      <SimulationProvider>{children}</SimulationProvider>
+    </QueryClientProvider>
+  );
 }

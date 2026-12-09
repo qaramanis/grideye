@@ -5,24 +5,18 @@ import "./map.css";
 import { useQuery } from "@tanstack/react-query";
 import { Crosshair, Globe, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 import dynamic from "next/dynamic";
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useMemo, useRef, useState } from "react";
 import { MapProvider } from "react-map-gl/maplibre";
 import { ChatWidget } from "@/components/chat/chat-widget";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
 import { eventQueries } from "@/lib/queries/events";
-import {
-  REBALANCE_OPTIONS,
-  type RebalanceOption,
-  type SimNewsPin,
-  type SimStage,
-  visibleSimPins,
-} from "./attack-simulation";
-import type { BelgiumGridData, CameraTarget, LayerToggles } from "./belgium-grid-layers";
+import type { BelgiumGridData } from "./belgium-grid-layers";
 import { groupByPoint } from "./event-groups";
 import { EventPanel } from "./event-panel";
 import { InterventionDrawer } from "./intervention-drawer";
 import { MapLegend } from "./map-legend";
+import { useSimulation } from "./simulation-context";
 
 function MapLoading() {
   return (
@@ -33,121 +27,53 @@ function MapLoading() {
 }
 
 const MapView = dynamic(() => import("./map-view"), { ssr: false, loading: MapLoading });
-const DEFAULT_REBALANCE_OPTION: RebalanceOption | null = REBALANCE_OPTIONS[0] ?? null;
 
-function useSidebarCover(): string {
-  const { state, isMobile } = useSidebar();
-  if (isMobile) return "0px";
-  return state === "expanded" ? "var(--sidebar-width)" : "var(--sidebar-width-icon)";
-}
-
+/** The home page map shell: Belgium Elia infrastructure, live attack simulation, and event pins. */
 export function MapShell() {
-  const [chatOpen, setChatOpen] = useState(false);
-  const cover = useSidebarCover();
-  const { state: sidebarState } = useSidebar();
+  const { state: sidebarState, isMobile } = useSidebar();
+  const cover = isMobile
+    ? "0px"
+    : sidebarState === "expanded"
+      ? "var(--sidebar-width)"
+      : "var(--sidebar-width-icon)";
+
+  const {
+    simStage,
+    autoPlay,
+    setAutoPlay,
+    selectedPinId,
+    previewOption,
+    setPreviewOption,
+    approvedOption,
+    approvedAt,
+    cameraTarget,
+    fly,
+    toggles,
+    setToggles,
+    visiblePins,
+    startSimulation,
+    nextStage,
+    resetSimulation,
+    selectPinAndFocus,
+    approveOption,
+  } = useSimulation();
+
   const events = useQuery(eventQueries.map());
   const gridQuery = useQuery<BelgiumGridData>({
-    queryKey: ["belgium-grid-infrastructure"],
+    queryKey: ["belgium-elia-grid"],
     queryFn: async () => {
       const res = await fetch("/api/grid/belgium");
-      if (!res.ok) throw new Error("Failed to load Belgium grid infrastructure");
+      if (!res.ok) throw new Error(`Grid API ${res.status}`);
       return (await res.json()) as BelgiumGridData;
     },
-    staleTime: Infinity,
+    staleTime: 300_000,
   });
 
   const groups = useMemo(() => groupByPoint(events.data?.items ?? []), [events.data]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const selected = groups.find((group) => group.key === selectedKey) ?? null;
+  const selected = groups.find((g) => g.key === selectedKey) ?? null;
   const panelRef = useRef<HTMLElement>(null);
-
-  // Layer visibility toggles (active lines, inactive/UC lines, plants, substations)
-  const [toggles, setToggles] = useState<LayerToggles>({
-    activeLines: true,
-    inactiveLines: true,
-    plants: true,
-    substations: true,
-  });
-
-  // Social-media power-plant attack simulation state (Drogenbos TGV)
-  const [simStage, setSimStage] = useState<SimStage>(0);
-  const [autoPlay, setAutoPlay] = useState(false);
-  const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
-  const [previewOption, setPreviewOption] = useState<RebalanceOption | null>(DEFAULT_REBALANCE_OPTION);
-  const [approvedOption, setApprovedOption] = useState<RebalanceOption | null>(null);
-  const [approvedAt, setApprovedAt] = useState<string | null>(null);
-  const [cameraTarget, setCameraTarget] = useState<CameraTarget | null>(null);
-
-  const fly = (target: Omit<CameraTarget, "seq">) =>
-    setCameraTarget((prev) => ({ ...target, seq: (prev?.seq ?? 0) + 1 }));
-
-  // Auto-advance Stage 1 -> Stage 2 -> Stage 3 (~4.5 s per stage) when autoPlay is active
-  useEffect(() => {
-    if (!autoPlay || simStage === 0 || simStage >= 3) return;
-    const timer = window.setTimeout(() => {
-      setSimStage((prev) => {
-        const next = (prev < 3 ? prev + 1 : prev) as SimStage;
-        setSelectedPinId(null);
-        if (next === 3) {
-          setAutoPlay(false);
-          setPreviewOption(DEFAULT_REBALANCE_OPTION);
-        }
-        return next;
-      });
-    }, 4500);
-    return () => window.clearTimeout(timer);
-  }, [autoPlay, simStage]);
-
-  const startSimulation = () => {
-    setSelectedKey(null);
-    setApprovedOption(null);
-    setApprovedAt(null);
-    setPreviewOption(DEFAULT_REBALANCE_OPTION);
-    setSelectedPinId(null);
-    setSimStage(1);
-    setAutoPlay(true);
-    fly({ kind: "incident" });
-  };
-
-  const nextStage = () => {
-    if (simStage === 0) {
-      startSimulation();
-      return;
-    }
-    if (simStage < 3) {
-      const next = (simStage + 1) as SimStage;
-      setSelectedPinId(null);
-      setSimStage(next);
-      if (next === 3) {
-        setAutoPlay(false);
-        setPreviewOption(DEFAULT_REBALANCE_OPTION);
-      }
-    }
-  };
-
-  const resetSimulation = () => {
-    setAutoPlay(false);
-    setSimStage(0);
-    setSelectedPinId(null);
-    setApprovedOption(null);
-    setApprovedAt(null);
-    setPreviewOption(DEFAULT_REBALANCE_OPTION);
-    fly({ kind: "belgium" });
-  };
-
-  const handleSelectPin = (pin: SimNewsPin) => {
-    setSelectedPinId(pin.id);
-    fly({ kind: "pin", lon: pin.lon, lat: pin.lat, zoom: 11.8 });
-  };
-
-  const handleApproveOption = (opt: RebalanceOption) => {
-    setAutoPlay(false);
-    setPreviewOption(opt);
-    setApprovedOption(opt);
-    setApprovedAt(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }));
-    setSimStage(4);
-    fly({ kind: "belgium" });
-  };
+  const [chatOpen, setChatOpen] = useState(false);
 
   const summary = gridQuery.data?.summary;
 
@@ -169,17 +95,24 @@ export function MapShell() {
           simStage={simStage}
           previewOption={simStage >= 3 ? (approvedOption ?? previewOption) : null}
           selectedPinId={selectedPinId}
-          onSelectPin={handleSelectPin}
+          onSelectPin={selectPinAndFocus}
           cameraTarget={cameraTarget}
         />
 
         {/* Floating Top-Left Compact Indicator Control Bar */}
         <div
           style={{ left: `calc(${cover} + 0.75rem)` }}
-          className="absolute top-3 z-10 flex max-w-[calc(100%-24rem)] flex-wrap items-center gap-1.5 rounded-xl border border-border-strong bg-card px-2.5 py-1.5 shadow-md max-md:left-3 max-md:max-w-[calc(100%-1.5rem)]"
+          className="absolute top-3 z-10 flex max-w-[calc(100%-22rem)] flex-wrap items-center gap-1.5 rounded-xl border border-border-strong bg-card px-2.5 py-1.5 shadow-md max-md:left-3 max-md:max-w-[calc(100%-1.5rem)]"
         >
           {simStage === 0 ? (
-            <Button size="sm" onClick={startSimulation} className="h-7 gap-1.5 px-2.5 text-xs">
+            <Button
+              size="sm"
+              onClick={() => {
+                setSelectedKey(null);
+                startSimulation();
+              }}
+              className="h-7 gap-1.5 px-2.5 text-xs"
+            >
               <Play className="size-3.5" />
               Simulate Attack
             </Button>
@@ -196,7 +129,7 @@ export function MapShell() {
                         : "bg-primary text-primary-foreground"
                 }`}
               >
-                <span>{visibleSimPins(simStage).length} posts</span>
+                <span>{visiblePins.length} posts</span>
               </span>
               {simStage < 3 ? (
                 <Button size="xs" variant="secondary" onClick={() => setAutoPlay((p) => !p)} className="h-7 gap-1">
@@ -272,7 +205,7 @@ export function MapShell() {
           </div>
         </div>
 
-        {/* Right slot: either the Map Legend (idle) OR the Simulation & Human Intervention Drawer */}
+        {/* Right slot: either the Map Legend (idle) OR the Compact SCADA Indicator HUD */}
         {simStage === 0 ? (
           <MapLegend
             status={events.status}
@@ -288,12 +221,12 @@ export function MapShell() {
             previewOption={previewOption}
             approvedOption={approvedOption}
             approvedAt={approvedAt}
-            onSelectPin={handleSelectPin}
+            onSelectPin={selectPinAndFocus}
             onPreviewOption={(opt) => {
               setPreviewOption(opt);
               fly({ kind: "belgium" });
             }}
-            onApproveOption={handleApproveOption}
+            onApproveOption={approveOption}
             onReset={resetSimulation}
           />
         )}

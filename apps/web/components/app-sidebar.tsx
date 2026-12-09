@@ -1,14 +1,19 @@
 "use client";
 
 // The app sidebar (the bloom.ai pattern). On desktop it collapses to icons, and only the button in the
-// top bar does that: there is no rail on its edge and no keyboard shortcut. On a phone it is a sheet. It
-// has no user menu and no role items, because the app has no accounts yet. Add the entries of the later
-// pages to NAV_ITEMS.
-import { type LucideIcon, Map as MapIcon, Newspaper } from "lucide-react";
+// top bar does that: there is no rail on its edge and no keyboard shortcut. On a phone it is a sheet.
+import {
+  type LucideIcon,
+  Map as MapIcon,
+  MessageSquareWarning,
+  Newspaper,
+  SlidersHorizontal,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
 import { Logo } from "@/components/logo";
+import { useSimulation } from "@/components/map/simulation-context";
 import {
   Sidebar,
   SidebarContent,
@@ -22,6 +27,8 @@ import {
 
 const NAV_ITEMS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/", label: "Map", icon: MapIcon },
+  { href: "/signals", label: "Signals", icon: MessageSquareWarning },
+  { href: "/balancer", label: "Grid Balancer", icon: SlidersHorizontal },
   { href: "/events", label: "Events", icon: Newspaper },
 ];
 
@@ -32,24 +39,59 @@ function isCurrent(href: string, pathname: string): boolean {
 /** The entries. `pathname` is null in the static shell: then no entry is marked. */
 function SidebarNavMenu({ pathname }: { pathname: string | null }) {
   const { isMobile, setOpenMobile } = useSidebar();
+  const { simStage, visiblePins } = useSimulation();
+
+  const stageTone =
+    simStage === 3
+      ? "bg-critical text-critical-foreground"
+      : simStage === 2
+        ? "bg-warning text-warning-foreground"
+        : simStage === 4
+          ? "bg-balanced text-balanced-foreground"
+          : "bg-primary text-primary-foreground";
 
   return (
     <SidebarMenu>
       {NAV_ITEMS.map((item) => {
         const current = pathname !== null && isCurrent(item.href, pathname);
+
+        let badgeText: string | null = null;
+        let badgeTone = stageTone;
+        if (item.href === "/signals" && simStage > 0) {
+          badgeText = String(visiblePins.length);
+        } else if (item.href === "/balancer") {
+          if (simStage === 3) {
+            badgeText = "ACT";
+            badgeTone = "bg-critical text-critical-foreground";
+          } else if (simStage === 2) {
+            badgeText = "91%";
+            badgeTone = "bg-warning text-warning-foreground";
+          } else if (simStage === 4) {
+            badgeText = "SAFE";
+            badgeTone = "bg-balanced text-balanced-foreground";
+          }
+        }
+
         return (
           <SidebarMenuItem key={item.href}>
             <SidebarMenuButton
               render={<Link href={item.href} />}
               isActive={current}
               aria-current={current ? "page" : undefined}
-              tooltip={item.label}
+              tooltip={badgeText ? `${item.label} (${badgeText})` : item.label}
               onClick={() => {
                 if (isMobile) setOpenMobile(false);
               }}
             >
               <item.icon />
-              <span>{item.label}</span>
+              <span className="flex-1 truncate">{item.label}</span>
+              {badgeText ? (
+                <span
+                  className={`ml-auto rounded px-1.5 py-0.5 font-mono text-[9.5px] font-bold leading-none group-data-[collapsible=icon]:hidden ${badgeTone}`}
+                >
+                  {badgeText}
+                </span>
+              ) : null}
             </SidebarMenuButton>
           </SidebarMenuItem>
         );
@@ -76,9 +118,6 @@ export function AppSidebar() {
           }}
           className="flex h-8 items-center rounded-md px-px whitespace-nowrap text-sidebar-foreground outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         >
-          {/* px-px puts the eye in the centre of the icon rail. The name fades with the labels of the
-              entries (SidebarMenuButton): out at once (100 ms), in when the rail has room (200 ms,
-              50 ms later). */}
           <Logo className="[&>span]:transition-opacity [&>span]:delay-50 [&>span]:duration-200 [&>span]:ease-out-strong group-data-[collapsible=icon]:[&>span]:opacity-0 group-data-[collapsible=icon]:[&>span]:delay-0 group-data-[collapsible=icon]:[&>span]:duration-100" />
         </Link>
       </SidebarHeader>
