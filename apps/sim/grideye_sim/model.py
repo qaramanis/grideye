@@ -10,7 +10,20 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from .config import CO2_BASE_EUR_T, DISPATCHABLE, EMISSIONS_T_PER_MWH, GB_CAPACITY, GB_PRICE, LINKS, MARGINAL_COST, UC_MODE, UNIT_COMMITMENT, VARIABLE, VOLL, ZONES
+from .config import (
+    CO2_BASE_EUR_T,
+    DISPATCHABLE,
+    EMISSIONS_T_PER_MWH,
+    GB_CAPACITY,
+    GB_PRICE,
+    LINKS,
+    MARGINAL_COST,
+    UC_MODE,
+    UNIT_COMMITMENT,
+    VARIABLE,
+    VOLL,
+    ZONES,
+)
 from .data import Inputs, calibrate_fleet, link_capacities
 
 logging.getLogger("pypsa").setLevel(logging.WARNING)
@@ -59,6 +72,7 @@ def _spread(base: float, rank: int, n: int) -> float:
 
 
 THERMAL = ("coal", "gas", "oil")
+UC_BLOCKS = 3
 
 
 def build(pr: Prepared, changes: list[dict], cost_scale: float = 1.0) -> pypsa.Network:
@@ -135,13 +149,24 @@ def build(pr: Prepared, changes: list[dict], cost_scale: float = 1.0) -> pypsa.N
         for fuel, ps in by_fuel.items():
             ps = sorted(ps, key=lambda p: -p["capacity_mw"])
             f = fuel_cap.get((z, fuel), 1.0)
-            for r, p in enumerate(ps):
-                if p["id"] in out_plants or f <= 0:
+            live = [(r, p) for r, p in enumerate(ps) if p["id"] not in out_plants and f > 0]
+            uc = UNIT_COMMITMENT.get(fuel) if UC_MODE != "off" else None
+            if not uc:
+                for r, p in live:
+                    n.add("Generator", f"{z} {fuel} {p['id']}", bus=z, carrier=fuel, p_nom=p["p_nom"] * f, marginal_cost=_spread(fuel_cost[fuel], r, len(ps)))
+                continue
+            # Clustered unit commitment: the units of a fuel are grouped into up to UC_BLOCKS blocks of similar cost (merit-order
+            # terciles); each block is committed continuously (online capacity between 0 and its size), the standard
+            # clustered formulation of unit commitment (Palmintier & Webster). Minimum output, up/down times and start-up costs apply per block.
+            for k in range(UC_BLOCKS):
+                blk = live[len(live) * k // UC_BLOCKS: len(live) * (k + 1) // UC_BLOCKS]
+                if not blk:
                     continue
-                uc = UNIT_COMMITMENT.get(fuel) if UC_MODE != "off" else None
-                extra = {"committable": True, "p_min_pu": uc["p_min_pu"], "min_up_time": uc["min_up_time"], "min_down_time": uc["min_down_time"],
-                         "start_up_cost": uc["start_up_cost_eur_mw"] * p["p_nom"] * f} if uc else {}
-                n.add("Generator", f"{z} {fuel} {p['id']}", bus=z, carrier=fuel, p_nom=p["p_nom"] * f, marginal_cost=_spread(fuel_cost[fuel], r, len(ps)), **extra)
+                cap = sum(p["p_nom"] * f for _, p in blk)
+                mc = sum(_spread(fuel_cost[fuel], r, len(ps)) * p["p_nom"] for r, p in blk) / sum(p["p_nom"] for _, p in blk)
+                su = 0.5 * uc["start_up_cost_eur_mw"] * cap  # half at start-up, half at shut-down: equal costs let PyPSA tighten the relaxation
+                n.add("Generator", f"{z} {fuel} block {k + 1}", bus=z, carrier=fuel, p_nom=cap, marginal_cost=mc, committable=True, p_min_pu=uc["p_min_pu"],
+                      min_up_time=uc["min_up_time"], min_down_time=uc["min_down_time"], start_up_cost=su, shut_down_cost=su)
     if "GB" in ZONES and "GB" not in pr.zones:
         n.add("Bus", "GB", carrier="AC")
         gb = GB_PRICE * cost_scale  # GB is gas-marginal too: it moves with the calibrated thermal costs
@@ -152,8 +177,9 @@ def build(pr: Prepared, changes: list[dict], cost_scale: float = 1.0) -> pypsa.N
         if a in buses and b in buses:
             lc = (pr.links or {}).get(key) or {"forward": cap, "reverse": cap}
             fwd, rev = lc["forward"] * link_f.get(key, 1.0), lc["reverse"] * link_f.get(key, 1.0)
-            p_nom = max(fwd, rev, 1.0)
-            n.add("Link", key, bus0=a, bus1=b, p_nom=p_nom, p_max_pu=fwd / p_nom, p_min_pu=-rev / p_nom, efficiency=1.0, carrier=kind, marginal_cost=0.01)
+            p_nom = max(fwd, rev)
+            n.add("Link", key, bus0=a, bus1=b, p_nom=p_nom, p_max_pu=fwd / p_nom if p_nom else 1.0, p_min_pu=-rev / p_nom if p_nom else -1.0, efficiency=1.0,
+                  carrier=kind, marginal_cost=0.01)
     return n
 
 

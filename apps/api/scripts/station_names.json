@@ -1,0 +1,3479 @@
+{
+"source": "GridKit 2022 station names (OpenStreetMap contributors, ODbL), used only to label OSM buses within 2 km",
+"stations": [
+{
+"name": "Abwinden-Asten",
+"lat": 48.2274,
+"lon": 14.5844,
+"country": "AT"
+},
+{
+"name": "Achensee",
+"lat": 47.4634,
+"lon": 11.7966,
+"country": "AT"
+},
+{
+"name": "Altenwörth",
+"lat": 48.4082,
+"lon": 15.6651,
+"country": "AT"
+},
+{
+"name": "Amlach",
+"lat": 46.7982,
+"lon": 12.6933,
+"country": "AT"
+},
+{
+"name": "Aschach",
+"lat": 48.4848,
+"lon": 13.943,
+"country": "AT"
+},
+{
+"name": "Braunau",
+"lat": 48.2567,
+"lon": 13.0806,
+"country": "AT"
+},
+{
+"name": "Donaustadt",
+"lat": 48.3234,
+"lon": 16.3998,
+"country": "AT"
+},
+{
+"name": "Dürnrohr",
+"lat": 48.2932,
+"lon": 15.6926,
+"country": "AT"
+},
+{
+"name": "Ering",
+"lat": 48.2969,
+"lon": 13.38,
+"country": "AT"
+},
+{
+"name": "Ferlach",
+"lat": 46.4634,
+"lon": 14.5074,
+"country": "AT"
+},
+{
+"name": "GDK II Mellach",
+"lat": 46.9174,
+"lon": 15.8739,
+"country": "AT"
+},
+{
+"name": "Gerlos",
+"lat": 47.3304,
+"lon": 11.8391,
+"country": "AT"
+},
+{
+"name": "Gerlos II",
+"lat": 47.2923,
+"lon": 11.9641,
+"country": "AT"
+},
+{
+"name": "Großraming",
+"lat": 47.6783,
+"lon": 14.2603,
+"country": "AT"
+},
+{
+"name": "Hintermuhr",
+"lat": 46.8715,
+"lon": 13.4404,
+"country": "AT"
+},
+{
+"name": "Häusling",
+"lat": 47.1337,
+"lon": 11.8721,
+"country": "AT"
+},
+{
+"name": "Imst",
+"lat": 47.2634,
+"lon": 10.7309,
+"country": "AT"
+},
+{
+"name": "Innsbruck",
+"lat": 47.3016,
+"lon": 11.3654,
+"country": "AT"
+},
+{
+"name": "Kaprun -Hauptstufe",
+"lat": 47.3435,
+"lon": 12.6714,
+"country": "AT"
+},
+{
+"name": "Kaprun -Oberstufe",
+"lat": 47.2447,
+"lon": 12.8032,
+"country": "AT"
+},
+{
+"name": "Kaunertal",
+"lat": 47.028,
+"lon": 10.6018,
+"country": "AT"
+},
+{
+"name": "Korneuburg",
+"lat": 48.3316,
+"lon": 16.2213,
+"country": "AT"
+},
+{
+"name": "Kühtai",
+"lat": 47.144,
+"lon": 11.0014,
+"country": "AT"
+},
+{
+"name": "Langenegg",
+"lat": 47.4244,
+"lon": 9.716,
+"country": "AT"
+},
+{
+"name": "Lenzing",
+"lat": 48.0762,
+"lon": 13.8194,
+"country": "AT"
+},
+{
+"name": "Limberg II",
+"lat": 47.1113,
+"lon": 12.8169,
+"country": "AT"
+},
+{
+"name": "Linz Süd",
+"lat": 48.1001,
+"lon": 14.09,
+"country": "AT"
+},
+{
+"name": "Lünersee",
+"lat": 47.0954,
+"lon": 9.7229,
+"country": "AT"
+},
+{
+"name": "Mayrhofen",
+"lat": 47.1888,
+"lon": 11.7114,
+"country": "AT"
+},
+{
+"name": "Moste",
+"lat": 46.488,
+"lon": 14.193,
+"country": "AT"
+},
+{
+"name": "Nußdorf",
+"lat": 47.5682,
+"lon": 11.9806,
+"country": "AT"
+},
+{
+"name": "Passau",
+"lat": 48.4939,
+"lon": 13.6546,
+"country": "AT"
+},
+{
+"name": "Riedersbach",
+"lat": 48.023,
+"lon": 13.0339,
+"country": "AT"
+},
+{
+"name": "Rodund I + II",
+"lat": 46.9831,
+"lon": 10.0319,
+"country": "AT"
+},
+{
+"name": "Rosegg",
+"lat": 46.6174,
+"lon": 13.9897,
+"country": "AT"
+},
+{
+"name": "Roßhag",
+"lat": 47.0813,
+"lon": 11.6043,
+"country": "AT"
+},
+{
+"name": "Schwabeck",
+"lat": 46.5674,
+"lon": 14.5102,
+"country": "AT"
+},
+{
+"name": "Schwechat",
+"lat": 48.1148,
+"lon": 16.6704,
+"country": "AT"
+},
+{
+"name": "Silz",
+"lat": 47.2364,
+"lon": 10.8971,
+"country": "AT"
+},
+{
+"name": "Simmering",
+"lat": 48.1331,
+"lon": 16.3573,
+"country": "AT"
+},
+{
+"name": "Sölk",
+"lat": 47.5608,
+"lon": 14.1696,
+"country": "AT"
+},
+{
+"name": "Theiß",
+"lat": 48.4301,
+"lon": 15.3575,
+"country": "AT"
+},
+{
+"name": "Voest Linz",
+"lat": 48.1184,
+"lon": 14.3825,
+"country": "AT"
+},
+{
+"name": "Ybbs-P.",
+"lat": 48.2274,
+"lon": 14.9661,
+"country": "AT"
+},
+{
+"name": "Amercoeur",
+"lat": 50.3691,
+"lon": 4.3492,
+"country": "BE"
+},
+{
+"name": "Angleur",
+"lat": 50.7295,
+"lon": 5.6882,
+"country": "BE"
+},
+{
+"name": "Bligh bank",
+"lat": 51.4968,
+"lon": 3.0391,
+"country": "BE"
+},
+{
+"name": "Borssele 1-4",
+"lat": 51.5412,
+"lon": 3.127,
+"country": "BE"
+},
+{
+"name": "Coo",
+"lat": 50.3428,
+"lon": 6.0054,
+"country": "BE"
+},
+{
+"name": "Doel",
+"lat": 51.3246,
+"lon": 4.2531,
+"country": "BE"
+},
+{
+"name": "Drogenbos",
+"lat": 50.7721,
+"lon": 4.3492,
+"country": "BE"
+},
+{
+"name": "Exxon",
+"lat": 51.2095,
+"lon": 4.6033,
+"country": "BE"
+},
+{
+"name": "Herdersbrug",
+"lat": 51.2774,
+"lon": 3.2574,
+"country": "BE"
+},
+{
+"name": "Knippegroen",
+"lat": 51.194,
+"lon": 3.5513,
+"country": "BE"
+},
+{
+"name": "Langerlo",
+"lat": 50.9039,
+"lon": 5.3943,
+"country": "BE"
+},
+{
+"name": "Namur",
+"lat": 50.4566,
+"lon": 4.8862,
+"country": "BE"
+},
+{
+"name": "Rentel bank",
+"lat": 51.4711,
+"lon": 3.1654,
+"country": "BE"
+},
+{
+"name": "Ringvaart",
+"lat": 51.0163,
+"lon": 3.5733,
+"country": "BE"
+},
+{
+"name": "Rodenhuize",
+"lat": 51.0733,
+"lon": 3.7656,
+"country": "BE"
+},
+{
+"name": "Tessenderlo",
+"lat": 51.0794,
+"lon": 5.0853,
+"country": "BE"
+},
+{
+"name": "Thornton bank",
+"lat": 51.4463,
+"lon": 3.1558,
+"country": "BE"
+},
+{
+"name": "Tihange",
+"lat": 50.5954,
+"lon": 5.1443,
+"country": "BE"
+},
+{
+"name": "Van Eyck",
+"lat": 51.094,
+"lon": 5.717,
+"country": "BE"
+},
+{
+"name": "Zandvliet",
+"lat": 51.3581,
+"lon": 4.2654,
+"country": "BE"
+},
+{
+"name": "Zandvliet",
+"lat": 51.3057,
+"lon": 4.3066,
+"country": "BE"
+},
+{
+"name": "Zeebrugge",
+"lat": 51.3306,
+"lon": 3.1805,
+"country": "BE"
+},
+{
+"name": "Zeebrugge",
+"lat": 51.2894,
+"lon": 3.1847,
+"country": "BE"
+},
+{
+"name": "Zeebrugge",
+"lat": 51.3117,
+"lon": 3.1833,
+"country": "BE"
+},
+{
+"name": "Bavona",
+"lat": 46.3175,
+"lon": 8.5707,
+"country": "CH"
+},
+{
+"name": "Beznau",
+"lat": 47.481,
+"lon": 8.2686,
+"country": "CH"
+},
+{
+"name": "Biasca",
+"lat": 46.308,
+"lon": 9.0857,
+"country": "CH"
+},
+{
+"name": "Bitsch",
+"lat": 46.3583,
+"lon": 7.9445,
+"country": "CH"
+},
+{
+"name": "Bâtiaz",
+"lat": 46.0932,
+"lon": 6.9214,
+"country": "CH"
+},
+{
+"name": "Bärenburg",
+"lat": 46.5777,
+"lon": 9.3384,
+"country": "CH"
+},
+{
+"name": "Castasegna",
+"lat": 46.3593,
+"lon": 9.5032,
+"country": "CH"
+},
+{
+"name": "Cavergno",
+"lat": 46.2834,
+"lon": 8.6435,
+"country": "CH"
+},
+{
+"name": "Chamoson",
+"lat": 46.2615,
+"lon": 7.3801,
+"country": "CH"
+},
+{
+"name": "Ferrera",
+"lat": 46.5126,
+"lon": 9.4015,
+"country": "CH"
+},
+{
+"name": "Fionnay FMM",
+"lat": 46.0637,
+"lon": 7.2839,
+"country": "CH"
+},
+{
+"name": "Fionnay GD",
+"lat": 46.0685,
+"lon": 7.4117,
+"country": "CH"
+},
+{
+"name": "Grimsel",
+"lat": 46.5825,
+"lon": 8.1409,
+"country": "CH"
+},
+{
+"name": "Göschenen",
+"lat": 46.6749,
+"lon": 8.454,
+"country": "CH"
+},
+{
+"name": "Gösgen",
+"lat": 47.3732,
+"lon": 7.9019,
+"country": "CH"
+},
+{
+"name": "Handeck",
+"lat": 46.6136,
+"lon": 8.2549,
+"country": "CH"
+},
+{
+"name": "Innertkirchen",
+"lat": 46.7173,
+"lon": 8.0736,
+"country": "CH"
+},
+{
+"name": "Laufenburg",
+"lat": 47.4959,
+"lon": 7.9692,
+"country": "CH"
+},
+{
+"name": "Leibstadt",
+"lat": 47.5237,
+"lon": 8.1697,
+"country": "CH"
+},
+{
+"name": "Limmern",
+"lat": 46.8743,
+"lon": 8.9319,
+"country": "CH"
+},
+{
+"name": "Lucerne",
+"lat": 47.0215,
+"lon": 8.2645,
+"country": "CH"
+},
+{
+"name": "Löbbia",
+"lat": 46.3981,
+"lon": 9.565,
+"country": "CH"
+},
+{
+"name": "Mapragg",
+"lat": 46.9071,
+"lon": 9.278,
+"country": "CH"
+},
+{
+"name": "Mühleberg",
+"lat": 47.0074,
+"lon": 7.2221,
+"country": "CH"
+},
+{
+"name": "Olivone",
+"lat": 46.505,
+"lon": 8.9525,
+"country": "CH"
+},
+{
+"name": "Pradella",
+"lat": 46.8095,
+"lon": 10.3629,
+"country": "CH"
+},
+{
+"name": "Riddes",
+"lat": 46.1732,
+"lon": 6.9955,
+"country": "CH"
+},
+{
+"name": "Robiei",
+"lat": 46.3924,
+"lon": 8.5446,
+"country": "CH"
+},
+{
+"name": "Rothenbrunnen",
+"lat": 46.7606,
+"lon": 9.1708,
+"country": "CH"
+},
+{
+"name": "Sedrun",
+"lat": 46.6193,
+"lon": 8.6723,
+"country": "CH"
+},
+{
+"name": "Sils",
+"lat": 46.6947,
+"lon": 9.3288,
+"country": "CH"
+},
+{
+"name": "Stalden",
+"lat": 46.2501,
+"lon": 7.8387,
+"country": "CH"
+},
+{
+"name": "Tavanasa",
+"lat": 46.7474,
+"lon": 8.8907,
+"country": "CH"
+},
+{
+"name": "Tierfehd",
+"lat": 46.9887,
+"lon": 8.9278,
+"country": "CH"
+},
+{
+"name": "Vallorcine",
+"lat": 46.0713,
+"lon": 6.9846,
+"country": "CH"
+},
+{
+"name": "Verbano",
+"lat": 46.1561,
+"lon": 8.6586,
+"country": "CH"
+},
+{
+"name": "Verbois",
+"lat": 46.2426,
+"lon": 6.0919,
+"country": "CH"
+},
+{
+"name": "Veytaux",
+"lat": 46.5107,
+"lon": 6.931,
+"country": "CH"
+},
+{
+"name": "Zurich",
+"lat": 47.3993,
+"lon": 8.524,
+"country": "CH"
+},
+{
+"name": "Zurich",
+"lat": 47.3537,
+"lon": 8.5597,
+"country": "CH"
+},
+{
+"name": "Chvaletice",
+"lat": 50.0104,
+"lon": 15.3026,
+"country": "CZ"
+},
+{
+"name": "Dalešice",
+"lat": 49.1242,
+"lon": 16.0661,
+"country": "CZ"
+},
+{
+"name": "Dlouhé Stránĕ",
+"lat": 50.1575,
+"lon": 17.0467,
+"country": "CZ"
+},
+{
+"name": "Dukovany",
+"lat": 48.9955,
+"lon": 16.1623,
+"country": "CZ"
+},
+{
+"name": "Hradec Východ",
+"lat": 50.2323,
+"lon": 13.4363,
+"country": "CZ"
+},
+{
+"name": "Kamýk",
+"lat": 49.5395,
+"lon": 14.2767,
+"country": "CZ"
+},
+{
+"name": "Kuřivody",
+"lat": 50.5911,
+"lon": 14.458,
+"country": "CZ"
+},
+{
+"name": "Ledvice",
+"lat": 50.5614,
+"lon": 13.689,
+"country": "CZ"
+},
+{
+"name": "Mĕlník",
+"lat": 50.4304,
+"lon": 14.5514,
+"country": "CZ"
+},
+{
+"name": "Měděnec",
+"lat": 50.342,
+"lon": 13.1918,
+"country": "CZ"
+},
+{
+"name": "Plzeň",
+"lat": 49.7946,
+"lon": 13.3676,
+"country": "CZ"
+},
+{
+"name": "Počerady 1",
+"lat": 50.4435,
+"lon": 13.6807,
+"country": "CZ"
+},
+{
+"name": "Počerady 2",
+"lat": 50.4391,
+"lon": 13.8071,
+"country": "CZ"
+},
+{
+"name": "Prunéřov 1",
+"lat": 50.3481,
+"lon": 13.0339,
+"country": "CZ"
+},
+{
+"name": "Prunéřov 2",
+"lat": 50.2806,
+"lon": 13.0449,
+"country": "CZ"
+},
+{
+"name": "Slapy",
+"lat": 49.976,
+"lon": 14.5116,
+"country": "CZ"
+},
+{
+"name": "Temelín",
+"lat": 49.343,
+"lon": 14.3866,
+"country": "CZ"
+},
+{
+"name": "Tisová",
+"lat": 50.0651,
+"lon": 12.6013,
+"country": "CZ"
+},
+{
+"name": "Tušimice",
+"lat": 50.4234,
+"lon": 13.428,
+"country": "CZ"
+},
+{
+"name": "Třebovice",
+"lat": 49.7768,
+"lon": 18.3403,
+"country": "CZ"
+},
+{
+"name": "Vřesová PPC",
+"lat": 50.234,
+"lon": 12.6398,
+"country": "CZ"
+},
+{
+"name": "Aachen",
+"lat": 50.8172,
+"lon": 6.0425,
+"country": "DE"
+},
+{
+"name": "Altbach",
+"lat": 48.671,
+"lon": 9.2999,
+"country": "DE"
+},
+{
+"name": "Arkona-Becken Südost",
+"lat": 54.5705,
+"lon": 14.1614,
+"country": "DE"
+},
+{
+"name": "BASF",
+"lat": 49.4833,
+"lon": 8.4059,
+"country": "DE"
+},
+{
+"name": "Bentwisch CGS",
+"lat": 54.0683,
+"lon": 12.2717,
+"country": "DE"
+},
+{
+"name": "Bergkamen",
+"lat": 51.6393,
+"lon": 7.6959,
+"country": "DE"
+},
+{
+"name": "Bexbach",
+"lat": 49.4226,
+"lon": 7.2578,
+"country": "DE"
+},
+{
+"name": "Bielefeld",
+"lat": 52.0263,
+"lon": 8.6078,
+"country": "DE"
+},
+{
+"name": "BorWin alpha",
+"lat": 54.3229,
+"lon": 6.8513,
+"country": "DE"
+},
+{
+"name": "BorWin beta",
+"lat": 54.3822,
+"lon": 6.8596,
+"country": "DE"
+},
+{
+"name": "BorWin gamma",
+"lat": 54.4445,
+"lon": 7.0944,
+"country": "DE"
+},
+{
+"name": "Boxberg",
+"lat": 51.2937,
+"lon": 14.6722,
+"country": "DE"
+},
+{
+"name": "Brokdorf",
+"lat": 53.829,
+"lon": 9.381,
+"country": "DE"
+},
+{
+"name": "Brunswick",
+"lat": 52.2589,
+"lon": 10.4521,
+"country": "DE"
+},
+{
+"name": "Buschhaus",
+"lat": 52.1697,
+"lon": 10.9685,
+"country": "DE"
+},
+{
+"name": "Datteln",
+"lat": 51.6666,
+"lon": 7.4089,
+"country": "DE"
+},
+{
+"name": "DolWin alpha",
+"lat": 53.8809,
+"lon": 6.8445,
+"country": "DE"
+},
+{
+"name": "DolWin beta",
+"lat": 53.9634,
+"lon": 7.1109,
+"country": "DE"
+},
+{
+"name": "DolWin gamma",
+"lat": 53.8136,
+"lon": 6.8445,
+"country": "DE"
+},
+{
+"name": "Dortmund",
+"lat": 51.5993,
+"lon": 7.4899,
+"country": "DE"
+},
+{
+"name": "Dresden Nossener Brücke",
+"lat": 51.0146,
+"lon": 13.8153,
+"country": "DE"
+},
+{
+"name": "Elverlingsen",
+"lat": 51.3486,
+"lon": 7.6946,
+"country": "DE"
+},
+{
+"name": "Emden",
+"lat": 53.3743,
+"lon": 7.2359,
+"country": "DE"
+},
+{
+"name": "Emden",
+"lat": 53.3743,
+"lon": 7.2565,
+"country": "DE"
+},
+{
+"name": "Emden",
+"lat": 53.4027,
+"lon": 7.1546,
+"country": "DE"
+},
+{
+"name": "Emsland",
+"lat": 52.4644,
+"lon": 7.2675,
+"country": "DE"
+},
+{
+"name": "Ensdorf",
+"lat": 49.2938,
+"lon": 6.6975,
+"country": "DE"
+},
+{
+"name": "Ering",
+"lat": 51.3512,
+"lon": 7.4721,
+"country": "DE"
+},
+{
+"name": "Erzhausen",
+"lat": 51.8146,
+"lon": 9.9289,
+"country": "DE"
+},
+{
+"name": "Farge",
+"lat": 53.1039,
+"lon": 8.557,
+"country": "DE"
+},
+{
+"name": "Flensburg",
+"lat": 54.7429,
+"lon": 9.4084,
+"country": "DE"
+},
+{
+"name": "Frankfurt",
+"lat": 50.1171,
+"lon": 8.7506,
+"country": "DE"
+},
+{
+"name": "Frimmersdorf",
+"lat": 51.1139,
+"lon": 6.6289,
+"country": "DE"
+},
+{
+"name": "GKM",
+"lat": 49.283,
+"lon": 8.4787,
+"country": "DE"
+},
+{
+"name": "GKM",
+"lat": 49.3824,
+"lon": 8.5446,
+"country": "DE"
+},
+{
+"name": "GKM 9",
+"lat": 49.4333,
+"lon": 8.4993,
+"country": "DE"
+},
+{
+"name": "GKN 2",
+"lat": 49.1053,
+"lon": 9.3288,
+"country": "DE"
+},
+{
+"name": "Goldenberg",
+"lat": 50.8554,
+"lon": 6.7305,
+"country": "DE"
+},
+{
+"name": "Goldisthal",
+"lat": 50.4068,
+"lon": 11.0468,
+"country": "DE"
+},
+{
+"name": "Grohnde",
+"lat": 51.9409,
+"lon": 9.4208,
+"country": "DE"
+},
+{
+"name": "Gundremmingen C",
+"lat": 48.5648,
+"lon": 10.4205,
+"country": "DE"
+},
+{
+"name": "Hallendorf",
+"lat": 52.1183,
+"lon": 10.4439,
+"country": "DE"
+},
+{
+"name": "Happurg",
+"lat": 49.4547,
+"lon": 11.3063,
+"country": "DE"
+},
+{
+"name": "Heilbronn 5",
+"lat": 49.1575,
+"lon": 9.2972,
+"country": "DE"
+},
+{
+"name": "Heilbronn 7",
+"lat": 49.2633,
+"lon": 9.5457,
+"country": "DE"
+},
+{
+"name": "HelWin alpha",
+"lat": 54.2516,
+"lon": 8.0571,
+"country": "DE"
+},
+{
+"name": "HelWin beta",
+"lat": 54.3109,
+"lon": 8.1258,
+"country": "DE"
+},
+{
+"name": "Heyden",
+"lat": 52.3907,
+"lon": 8.8921,
+"country": "DE"
+},
+{
+"name": "Hohenwarte II",
+"lat": 50.6817,
+"lon": 11.57,
+"country": "DE"
+},
+{
+"name": "Huntorf",
+"lat": 53.1097,
+"lon": 8.3235,
+"country": "DE"
+},
+{
+"name": "Häusern",
+"lat": 47.707,
+"lon": 8.1491,
+"country": "DE"
+},
+{
+"name": "Hütte",
+"lat": 49.352,
+"lon": 6.6756,
+"country": "DE"
+},
+{
+"name": "Ibbenbüren",
+"lat": 52.3152,
+"lon": 7.7014,
+"country": "DE"
+},
+{
+"name": "Iffezheim",
+"lat": 48.7634,
+"lon": 8.2439,
+"country": "DE"
+},
+{
+"name": "Ingolstadt",
+"lat": 48.8521,
+"lon": 11.3626,
+"country": "DE"
+},
+{
+"name": "Irsching",
+"lat": 48.7933,
+"lon": 11.5013,
+"country": "DE"
+},
+{
+"name": "Isar II",
+"lat": 48.6592,
+"lon": 12.2923,
+"country": "DE"
+},
+{
+"name": "Jänschwalde",
+"lat": 51.7304,
+"lon": 14.5953,
+"country": "DE"
+},
+{
+"name": "Karlsruhe",
+"lat": 48.9964,
+"lon": 8.3716,
+"country": "DE"
+},
+{
+"name": "Karlsruhe",
+"lat": 48.9973,
+"lon": 8.4581,
+"country": "DE"
+},
+{
+"name": "Karlsruhe RDK 4",
+"lat": 49.01,
+"lon": 8.3263,
+"country": "DE"
+},
+{
+"name": "Kassel",
+"lat": 51.3074,
+"lon": 9.5512,
+"country": "DE"
+},
+{
+"name": "Kiel",
+"lat": 54.3582,
+"lon": 10.1514,
+"country": "DE"
+},
+{
+"name": "Kiel",
+"lat": 54.3838,
+"lon": 10.3244,
+"country": "DE"
+},
+{
+"name": "Koblenz",
+"lat": 50.3227,
+"lon": 7.5833,
+"country": "DE"
+},
+{
+"name": "Kusenhorst",
+"lat": 51.6606,
+"lon": 7.0642,
+"country": "DE"
+},
+{
+"name": "LUBIECHNIA WIELKA",
+"lat": 52.1251,
+"lon": 14.6159,
+"country": "DE"
+},
+{
+"name": "Landesbergen",
+"lat": 52.5313,
+"lon": 9.1667,
+"country": "DE"
+},
+{
+"name": "Langenprozelten",
+"lat": 49.9883,
+"lon": 9.9234,
+"country": "DE"
+},
+{
+"name": "Leitzachwerk",
+"lat": 47.9412,
+"lon": 11.9792,
+"country": "DE"
+},
+{
+"name": "Lichterfelde",
+"lat": 52.5037,
+"lon": 13.369,
+"country": "DE"
+},
+{
+"name": "Lippborg",
+"lat": 51.6538,
+"lon": 8.0681,
+"country": "DE"
+},
+{
+"name": "Lippe",
+"lat": 51.6248,
+"lon": 7.3828,
+"country": "DE"
+},
+{
+"name": "Lippendorf",
+"lat": 51.3169,
+"lon": 12.4846,
+"country": "DE"
+},
+{
+"name": "Lübeck",
+"lat": 53.872,
+"lon": 10.7556,
+"country": "DE"
+},
+{
+"name": "Magdeburg",
+"lat": 52.1411,
+"lon": 11.6524,
+"country": "DE"
+},
+{
+"name": "Mainz",
+"lat": 50.0395,
+"lon": 8.3524,
+"country": "DE"
+},
+{
+"name": "Marbach DT 3",
+"lat": 48.8213,
+"lon": 9.1338,
+"country": "DE"
+},
+{
+"name": "Markersbach",
+"lat": 50.5789,
+"lon": 12.979,
+"country": "DE"
+},
+{
+"name": "Mehrum",
+"lat": 52.2455,
+"lon": 10.1788,
+"country": "DE"
+},
+{
+"name": "Moorburg",
+"lat": 53.497,
+"lon": 9.9989,
+"country": "DE"
+},
+{
+"name": "Münster",
+"lat": 51.9756,
+"lon": 7.6753,
+"country": "DE"
+},
+{
+"name": "NAM Schoonebeek",
+"lat": 52.7005,
+"lon": 7.2427,
+"country": "DE"
+},
+{
+"name": "Neurath",
+"lat": 51.0612,
+"lon": 6.5506,
+"country": "DE"
+},
+{
+"name": "Niederaußem",
+"lat": 50.9965,
+"lon": 6.5451,
+"country": "DE"
+},
+{
+"name": "Oberbrunn",
+"lat": 48.0781,
+"lon": 11.1827,
+"country": "DE"
+},
+{
+"name": "PCK Schwedt",
+"lat": 53.1006,
+"lon": 14.274,
+"country": "DE"
+},
+{
+"name": "Philippsburg II",
+"lat": 49.2041,
+"lon": 8.4114,
+"country": "DE"
+},
+{
+"name": "Pleinting",
+"lat": 48.6774,
+"lon": 13.0353,
+"country": "DE"
+},
+{
+"name": "Regensburg",
+"lat": 48.9928,
+"lon": 12.0341,
+"country": "DE"
+},
+{
+"name": "Reisach",
+"lat": 49.689,
+"lon": 12.0493,
+"country": "DE"
+},
+{
+"name": "Reuter West",
+"lat": 52.553,
+"lon": 13.2687,
+"country": "DE"
+},
+{
+"name": "Röhrsdorf",
+"lat": 50.851,
+"lon": 12.8018,
+"country": "DE"
+},
+{
+"name": "Rönkhausen",
+"lat": 51.0587,
+"lon": 7.9994,
+"country": "DE"
+},
+{
+"name": "Schkopau",
+"lat": 51.3958,
+"lon": 11.9421,
+"country": "DE"
+},
+{
+"name": "Scholven",
+"lat": 51.4959,
+"lon": 7.023,
+"country": "DE"
+},
+{
+"name": "Schwarze Pumpe",
+"lat": 51.501,
+"lon": 14.2053,
+"country": "DE"
+},
+{
+"name": "Selbeck",
+"lat": 51.3306,
+"lon": 6.817,
+"country": "DE"
+},
+{
+"name": "Staudinger",
+"lat": 50.0959,
+"lon": 8.9717,
+"country": "DE"
+},
+{
+"name": "Stralsund",
+"lat": 54.2596,
+"lon": 13.0669,
+"country": "DE"
+},
+{
+"name": "Stuttgart",
+"lat": 48.7725,
+"lon": 9.2285,
+"country": "DE"
+},
+{
+"name": "Stöcken",
+"lat": 52.3311,
+"lon": 9.5828,
+"country": "DE"
+},
+{
+"name": "SylWin alpha",
+"lat": 54.9224,
+"lon": 7.7879,
+"country": "DE"
+},
+{
+"name": "Säckingen",
+"lat": 47.5988,
+"lon": 7.9335,
+"country": "DE"
+},
+{
+"name": "Thyrow",
+"lat": 52.2286,
+"lon": 13.3072,
+"country": "DE"
+},
+{
+"name": "Töging",
+"lat": 48.2009,
+"lon": 12.6274,
+"country": "DE"
+},
+{
+"name": "Veltheim",
+"lat": 52.1731,
+"lon": 8.9236,
+"country": "DE"
+},
+{
+"name": "Voerde",
+"lat": 51.5506,
+"lon": 6.7126,
+"country": "DE"
+},
+{
+"name": "Walchenseewerk",
+"lat": 47.5283,
+"lon": 11.1223,
+"country": "DE"
+},
+{
+"name": "Waldeck",
+"lat": 51.0854,
+"lon": 9.0239,
+"country": "DE"
+},
+{
+"name": "Waldshut",
+"lat": 47.6497,
+"lon": 8.2054,
+"country": "DE"
+},
+{
+"name": "Walheim",
+"lat": 49.1557,
+"lon": 9.0623,
+"country": "DE"
+},
+{
+"name": "Wedel",
+"lat": 53.691,
+"lon": 9.7339,
+"country": "DE"
+},
+{
+"name": "Wehr",
+"lat": 47.6515,
+"lon": 7.9349,
+"country": "DE"
+},
+{
+"name": "Weiher",
+"lat": 49.3403,
+"lon": 7.0285,
+"country": "DE"
+},
+{
+"name": "Weisweiler",
+"lat": 50.8311,
+"lon": 6.4655,
+"country": "DE"
+},
+{
+"name": "Werne-Stockum",
+"lat": 51.7151,
+"lon": 7.8305,
+"country": "DE"
+},
+{
+"name": "Wikinger",
+"lat": 54.6444,
+"lon": 14.0227,
+"country": "DE"
+},
+{
+"name": "Wilhelmshaven",
+"lat": 53.5215,
+"lon": 8.1244,
+"country": "DE"
+},
+{
+"name": "Wilmersdorf",
+"lat": 52.5229,
+"lon": 13.3127,
+"country": "DE"
+},
+{
+"name": "Wolfsburg",
+"lat": 52.3387,
+"lon": 10.8298,
+"country": "DE"
+},
+{
+"name": "Zolling",
+"lat": 48.5466,
+"lon": 11.7787,
+"country": "DE"
+},
+{
+"name": "Anholt",
+"lat": 56.6577,
+"lon": 11.1649,
+"country": "DK"
+},
+{
+"name": "Asnæsværket",
+"lat": 55.6613,
+"lon": 11.0893,
+"country": "DK"
+},
+{
+"name": "Avedøreværket",
+"lat": 55.6094,
+"lon": 12.4928,
+"country": "DK"
+},
+{
+"name": "Ensted",
+"lat": 55.0178,
+"lon": 9.5155,
+"country": "DK"
+},
+{
+"name": "Fynsværket",
+"lat": 55.4454,
+"lon": 10.4288,
+"country": "DK"
+},
+{
+"name": "Gørløse",
+"lat": 55.8992,
+"lon": 12.2621,
+"country": "DK"
+},
+{
+"name": "Horns Rev 3",
+"lat": 55.8005,
+"lon": 7.5833,
+"country": "DK"
+},
+{
+"name": "Kassø",
+"lat": 55.0752,
+"lon": 9.2958,
+"country": "DK"
+},
+{
+"name": "Kriegers Flak",
+"lat": 54.991,
+"lon": 13.0064,
+"country": "DK"
+},
+{
+"name": "Kyndbyværket",
+"lat": 55.8175,
+"lon": 11.8858,
+"country": "DK"
+},
+{
+"name": "København",
+"lat": 55.6629,
+"lon": 12.5835,
+"country": "DK"
+},
+{
+"name": "Nordjyllandsværket",
+"lat": 57.1355,
+"lon": 9.9866,
+"country": "DK"
+},
+{
+"name": "Skærbækværket",
+"lat": 55.5201,
+"lon": 9.6172,
+"country": "DK"
+},
+{
+"name": "Studstrupværket",
+"lat": 56.2594,
+"lon": 10.356,
+"country": "DK"
+},
+{
+"name": "Amfard",
+"lat": 49.4779,
+"lon": 0.3735,
+"country": "FR"
+},
+{
+"name": "Amiens",
+"lat": 49.8725,
+"lon": 2.3703,
+"country": "FR"
+},
+{
+"name": "Aramon",
+"lat": 43.8464,
+"lon": 4.8134,
+"country": "FR"
+},
+{
+"name": "Arrighi",
+"lat": 48.7245,
+"lon": 2.509,
+"country": "FR"
+},
+{
+"name": "Aston",
+"lat": 42.7883,
+"lon": 1.5999,
+"country": "FR"
+},
+{
+"name": "Aussois",
+"lat": 45.2536,
+"lon": 6.6907,
+"country": "FR"
+},
+{
+"name": "Avignon",
+"lat": 44.0037,
+"lon": 4.8917,
+"country": "FR"
+},
+{
+"name": "Beaucaire",
+"lat": 43.8127,
+"lon": 4.7008,
+"country": "FR"
+},
+{
+"name": "Beauchastel",
+"lat": 44.8111,
+"lon": 4.845,
+"country": "FR"
+},
+{
+"name": "Belleville",
+"lat": 47.5571,
+"lon": 3.2011,
+"country": "FR"
+},
+{
+"name": "Besançon",
+"lat": 47.2811,
+"lon": 6.0411,
+"country": "FR"
+},
+{
+"name": "Bollene",
+"lat": 44.315,
+"lon": 4.8257,
+"country": "FR"
+},
+{
+"name": "Bordeaux",
+"lat": 44.8549,
+"lon": -0.5836,
+"country": "FR"
+},
+{
+"name": "Bort",
+"lat": 45.4544,
+"lon": 2.5049,
+"country": "FR"
+},
+{
+"name": "Bouchain",
+"lat": 50.3165,
+"lon": 3.3522,
+"country": "FR"
+},
+{
+"name": "Bourg-les-Valence",
+"lat": 44.8899,
+"lon": 4.8724,
+"country": "FR"
+},
+{
+"name": "Braek",
+"lat": 51.0241,
+"lon": 2.4719,
+"country": "FR"
+},
+{
+"name": "Brennilis",
+"lat": 48.369,
+"lon": -3.8274,
+"country": "FR"
+},
+{
+"name": "Brens",
+"lat": 45.6726,
+"lon": 5.7005,
+"country": "FR"
+},
+{
+"name": "Brommat",
+"lat": 44.7458,
+"lon": 2.7219,
+"country": "FR"
+},
+{
+"name": "Bugey",
+"lat": 45.7378,
+"lon": 5.4424,
+"country": "FR"
+},
+{
+"name": "Caen",
+"lat": 49.1682,
+"lon": -0.3172,
+"country": "FR"
+},
+{
+"name": "Cattenom",
+"lat": 49.4074,
+"lon": 6.2553,
+"country": "FR"
+},
+{
+"name": "Chapelle d'Arblay",
+"lat": 49.4074,
+"lon": 1.225,
+"country": "FR"
+},
+{
+"name": "Chateauneuf-du-Rhone",
+"lat": 44.4759,
+"lon": 4.7859,
+"country": "FR"
+},
+{
+"name": "Chautagne",
+"lat": 45.9168,
+"lon": 5.7005,
+"country": "FR"
+},
+{
+"name": "Chinon",
+"lat": 47.3379,
+"lon": 0.2554,
+"country": "FR"
+},
+{
+"name": "Chooz B",
+"lat": 50.1012,
+"lon": 4.8051,
+"country": "FR"
+},
+{
+"name": "Civaux",
+"lat": 46.4464,
+"lon": 0.7484,
+"country": "FR"
+},
+{
+"name": "Constantin",
+"lat": 44.5631,
+"lon": -0.5479,
+"country": "FR"
+},
+{
+"name": "Cordemais Poste",
+"lat": 47.1468,
+"lon": -1.7509,
+"country": "FR"
+},
+{
+"name": "Couesque",
+"lat": 44.5729,
+"lon": 2.5722,
+"country": "FR"
+},
+{
+"name": "Croix-de- Metz",
+"lat": 48.6919,
+"lon": 5.923,
+"country": "FR"
+},
+{
+"name": "Cruas",
+"lat": 44.5826,
+"lon": 4.7928,
+"country": "FR"
+},
+{
+"name": "Curban",
+"lat": 44.2442,
+"lon": 5.9587,
+"country": "FR"
+},
+{
+"name": "Dampierre",
+"lat": 47.7698,
+"lon": 2.6285,
+"country": "FR"
+},
+{
+"name": "Dijon",
+"lat": 47.2727,
+"lon": 5.007,
+"country": "FR"
+},
+{
+"name": "Dirinon",
+"lat": 48.4438,
+"lon": -4.4508,
+"country": "FR"
+},
+{
+"name": "Dunkirk",
+"lat": 51.0163,
+"lon": 2.3181,
+"country": "FR"
+},
+{
+"name": "Emile- Huchet",
+"lat": 49.1323,
+"lon": 6.6742,
+"country": "FR"
+},
+{
+"name": "Epizon",
+"lat": 48.3161,
+"lon": 5.3188,
+"country": "FR"
+},
+{
+"name": "Fessenheim",
+"lat": 47.8915,
+"lon": 7.5037,
+"country": "FR"
+},
+{
+"name": "Fessenheim",
+"lat": 47.8436,
+"lon": 7.5256,
+"country": "FR"
+},
+{
+"name": "Flamanville",
+"lat": 49.5199,
+"lon": -1.7235,
+"country": "FR"
+},
+{
+"name": "Gambsheim",
+"lat": 48.6801,
+"lon": 7.8223,
+"country": "FR"
+},
+{
+"name": "Genissiat",
+"lat": 46.0647,
+"lon": 5.7898,
+"country": "FR"
+},
+{
+"name": "Gertsheim",
+"lat": 48.3854,
+"lon": 7.663,
+"country": "FR"
+},
+{
+"name": "Gervans",
+"lat": 45.0803,
+"lon": 4.8244,
+"country": "FR"
+},
+{
+"name": "Golfech",
+"lat": 44.1024,
+"lon": 0.9847,
+"country": "FR"
+},
+{
+"name": "Grand Maison",
+"lat": 45.1414,
+"lon": 6.0754,
+"country": "FR"
+},
+{
+"name": "Grandes-Rivières",
+"lat": 47.336,
+"lon": -2.1959,
+"country": "FR"
+},
+{
+"name": "Gravelines",
+"lat": 50.9904,
+"lon": 2.1478,
+"country": "FR"
+},
+{
+"name": "Grenoble",
+"lat": 45.183,
+"lon": 5.6717,
+"country": "FR"
+},
+{
+"name": "Grenoble",
+"lat": 45.1665,
+"lon": 5.7651,
+"country": "FR"
+},
+{
+"name": "Hermillon",
+"lat": 45.2749,
+"lon": 6.3515,
+"country": "FR"
+},
+{
+"name": "Kembs",
+"lat": 47.6423,
+"lon": 7.4103,
+"country": "FR"
+},
+{
+"name": "L' Hospitalet",
+"lat": 42.6097,
+"lon": 1.7729,
+"country": "FR"
+},
+{
+"name": "L'Aigle",
+"lat": 45.2701,
+"lon": 2.1918,
+"country": "FR"
+},
+{
+"name": "La Bathie",
+"lat": 45.7532,
+"lon": 6.4545,
+"country": "FR"
+},
+{
+"name": "La Coche",
+"lat": 45.5121,
+"lon": 6.5437,
+"country": "FR"
+},
+{
+"name": "La Gracieuse",
+"lat": 43.439,
+"lon": 4.823,
+"country": "FR"
+},
+{
+"name": "La Saussaz II",
+"lat": 45.1888,
+"lon": 6.4751,
+"country": "FR"
+},
+{
+"name": "Laval de Cere II",
+"lat": 44.9687,
+"lon": 2.2096,
+"country": "FR"
+},
+{
+"name": "Le Blayais",
+"lat": 45.2072,
+"lon": -0.6166,
+"country": "FR"
+},
+{
+"name": "Le Chastang",
+"lat": 45.1685,
+"lon": 2.0146,
+"country": "FR"
+},
+{
+"name": "Le Cheylas",
+"lat": 45.3801,
+"lon": 5.9573,
+"country": "FR"
+},
+{
+"name": "Le Havre",
+"lat": 49.5181,
+"lon": 0.2774,
+"country": "FR"
+},
+{
+"name": "Le Pouget",
+"lat": 44.0718,
+"lon": 2.7425,
+"country": "FR"
+},
+{
+"name": "Les Brevieres",
+"lat": 45.4948,
+"lon": 6.9104,
+"country": "FR"
+},
+{
+"name": "Les Morandes",
+"lat": 46.3479,
+"lon": 3.4277,
+"country": "FR"
+},
+{
+"name": "Lille",
+"lat": 50.6207,
+"lon": 3.1421,
+"country": "FR"
+},
+{
+"name": "Logis- Neuf",
+"lat": 44.7009,
+"lon": 4.9617,
+"country": "FR"
+},
+{
+"name": "Lyon",
+"lat": 45.734,
+"lon": 4.7873,
+"country": "FR"
+},
+{
+"name": "Malgovert",
+"lat": 45.6227,
+"lon": 6.7909,
+"country": "FR"
+},
+{
+"name": "Mallemort",
+"lat": 43.7443,
+"lon": 5.2817,
+"country": "FR"
+},
+{
+"name": "Marckolsheim",
+"lat": 48.1413,
+"lon": 7.5119,
+"country": "FR"
+},
+{
+"name": "Marseille",
+"lat": 43.3482,
+"lon": 5.397,
+"country": "FR"
+},
+{
+"name": "Marseille",
+"lat": 43.2902,
+"lon": 5.419,
+"country": "FR"
+},
+{
+"name": "Martigues-Ponteau",
+"lat": 43.3771,
+"lon": 5.1471,
+"country": "FR"
+},
+{
+"name": "Montahut",
+"lat": 43.5903,
+"lon": 2.9402,
+"country": "FR"
+},
+{
+"name": "Montereau",
+"lat": 48.359,
+"lon": 2.9265,
+"country": "FR"
+},
+{
+"name": "Monteynard",
+"lat": 44.9541,
+"lon": 5.6058,
+"country": "FR"
+},
+{
+"name": "Montezic poste et centrale",
+"lat": 44.7594,
+"lon": 2.818,
+"country": "FR"
+},
+{
+"name": "Montpellier",
+"lat": 43.641,
+"lon": 3.9207,
+"country": "FR"
+},
+{
+"name": "Montpellier",
+"lat": 43.5675,
+"lon": 3.8727,
+"country": "FR"
+},
+{
+"name": "Montpezat",
+"lat": 44.6745,
+"lon": 4.205,
+"country": "FR"
+},
+{
+"name": "Nantes",
+"lat": 47.2643,
+"lon": -1.5134,
+"country": "FR"
+},
+{
+"name": "Nantes",
+"lat": 47.2158,
+"lon": -1.4873,
+"country": "FR"
+},
+{
+"name": "Nice",
+"lat": 43.7493,
+"lon": 7.2798,
+"country": "FR"
+},
+{
+"name": "Nogent-sur-Seine",
+"lat": 48.5048,
+"lon": 3.5568,
+"country": "FR"
+},
+{
+"name": "Oraison",
+"lat": 43.9157,
+"lon": 5.9724,
+"country": "FR"
+},
+{
+"name": "Orlu",
+"lat": 42.6885,
+"lon": 1.7798,
+"country": "FR"
+},
+{
+"name": "Ottmarsheim",
+"lat": 47.7919,
+"lon": 7.4515,
+"country": "FR"
+},
+{
+"name": "Paluel",
+"lat": 49.8371,
+"lon": 0.7965,
+"country": "FR"
+},
+{
+"name": "Passy",
+"lat": 45.9053,
+"lon": 6.736,
+"country": "FR"
+},
+{
+"name": "Penly Poste",
+"lat": 49.9821,
+"lon": 1.3774,
+"country": "FR"
+},
+{
+"name": "Perpignan",
+"lat": 42.6915,
+"lon": 2.8908,
+"country": "FR"
+},
+{
+"name": "Pezilla-la-Rivière",
+"lat": 42.6188,
+"lon": 2.6765,
+"country": "FR"
+},
+{
+"name": "Pied-de-Borne",
+"lat": 44.5024,
+"lon": 4.0237,
+"country": "FR"
+},
+{
+"name": "Pierre Benite",
+"lat": 45.7158,
+"lon": 4.709,
+"country": "FR"
+},
+{
+"name": "Pont de Claix",
+"lat": 45.121,
+"lon": 5.6717,
+"country": "FR"
+},
+{
+"name": "Porcheville",
+"lat": 48.9658,
+"lon": 1.7551,
+"country": "FR"
+},
+{
+"name": "Pragneres",
+"lat": 42.8246,
+"lon": -0.0536,
+"country": "FR"
+},
+{
+"name": "Provence",
+"lat": 43.5097,
+"lon": 5.7747,
+"country": "FR"
+},
+{
+"name": "Provence",
+"lat": 43.4998,
+"lon": 5.5275,
+"country": "FR"
+},
+{
+"name": "Quartes",
+"lat": 50.2147,
+"lon": 3.907,
+"country": "FR"
+},
+{
+"name": "Rance",
+"lat": 48.6002,
+"lon": -2.0503,
+"country": "FR"
+},
+{
+"name": "Randens",
+"lat": 45.5217,
+"lon": 6.3185,
+"country": "FR"
+},
+{
+"name": "Reims",
+"lat": 49.3045,
+"lon": 4.0759,
+"country": "FR"
+},
+{
+"name": "Rennes",
+"lat": 48.0643,
+"lon": -1.6452,
+"country": "FR"
+},
+{
+"name": "Revin",
+"lat": 49.9282,
+"lon": 4.5676,
+"country": "FR"
+},
+{
+"name": "Rhinau",
+"lat": 48.2622,
+"lon": 7.5943,
+"country": "FR"
+},
+{
+"name": "Richier",
+"lat": 43.5047,
+"lon": 4.9617,
+"country": "FR"
+},
+{
+"name": "Rouen",
+"lat": 49.4351,
+"lon": 1.1398,
+"country": "FR"
+},
+{
+"name": "S.Bissorte",
+"lat": 45.1385,
+"lon": 6.644,
+"country": "FR"
+},
+{
+"name": "Sablons",
+"lat": 45.299,
+"lon": 4.8642,
+"country": "FR"
+},
+{
+"name": "Salles Curan",
+"lat": 44.1428,
+"lon": 2.748,
+"country": "FR"
+},
+{
+"name": "Salon",
+"lat": 43.648,
+"lon": 5.1663,
+"country": "FR"
+},
+{
+"name": "Sarrans",
+"lat": 44.8247,
+"lon": 2.7068,
+"country": "FR"
+},
+{
+"name": "Serre-Poncon",
+"lat": 44.4495,
+"lon": 6.2402,
+"country": "FR"
+},
+{
+"name": "St-Ghislain",
+"lat": 50.3069,
+"lon": 3.8658,
+"country": "FR"
+},
+{
+"name": "St-Pierre-Cognet",
+"lat": 44.8023,
+"lon": 5.8832,
+"country": "FR"
+},
+{
+"name": "St. Alban",
+"lat": 45.3579,
+"lon": 4.7214,
+"country": "FR"
+},
+{
+"name": "St. Chamas",
+"lat": 43.5396,
+"lon": 5.1279,
+"country": "FR"
+},
+{
+"name": "St. Croix",
+"lat": 43.7493,
+"lon": 6.1963,
+"country": "FR"
+},
+{
+"name": "St. Esteve",
+"lat": 43.6987,
+"lon": 5.452,
+"country": "FR"
+},
+{
+"name": "St. Guillerme",
+"lat": 44.9638,
+"lon": 6.0095,
+"country": "FR"
+},
+{
+"name": "St. Laurent",
+"lat": 47.5756,
+"lon": 1.6754,
+"country": "FR"
+},
+{
+"name": "St. Tulle",
+"lat": 43.7998,
+"lon": 5.7719,
+"country": "FR"
+},
+{
+"name": "Strasbourg",
+"lat": 48.553,
+"lon": 7.7522,
+"country": "FR"
+},
+{
+"name": "Toulouse",
+"lat": 43.6132,
+"lon": 1.4461,
+"country": "FR"
+},
+{
+"name": "Toulouse",
+"lat": 43.5694,
+"lon": 1.4612,
+"country": "FR"
+},
+{
+"name": "Tricastin",
+"lat": 44.369,
+"lon": 4.731,
+"country": "FR"
+},
+{
+"name": "Vaires",
+"lat": 48.8774,
+"lon": 2.7013,
+"country": "FR"
+},
+{
+"name": "Villarodin",
+"lat": 45.1762,
+"lon": 6.7346,
+"country": "FR"
+},
+{
+"name": "Vogelgrun",
+"lat": 48.0395,
+"lon": 7.4748,
+"country": "FR"
+},
+{
+"name": "Vouglans",
+"lat": 46.3896,
+"lon": 5.6319,
+"country": "FR"
+},
+{
+"name": "Aberthaw",
+"lat": 51.4206,
+"lon": -3.5184,
+"country": "GB"
+},
+{
+"name": "Aikengall",
+"lat": 55.943,
+"lon": -2.3936,
+"country": "GB"
+},
+{
+"name": "Andershaw",
+"lat": 55.4524,
+"lon": -3.7779,
+"country": "GB"
+},
+{
+"name": "Baglan Bay",
+"lat": 51.6078,
+"lon": -3.9729,
+"country": "GB"
+},
+{
+"name": "Ballylumford",
+"lat": 54.826,
+"lon": -5.8832,
+"country": "GB"
+},
+{
+"name": "Barking",
+"lat": 51.5361,
+"lon": 0.0316,
+"country": "GB"
+},
+{
+"name": "Barry",
+"lat": 51.4198,
+"lon": -3.2753,
+"country": "GB"
+},
+{
+"name": "Birmingham",
+"lat": 52.4535,
+"lon": -1.8649,
+"country": "GB"
+},
+{
+"name": "Birmingham",
+"lat": 52.5338,
+"lon": -1.8677,
+"country": "GB"
+},
+{
+"name": "Bowbeat",
+"lat": 55.883,
+"lon": -3.1311,
+"country": "GB"
+},
+{
+"name": "Braes of Doune",
+"lat": 56.0782,
+"lon": -3.9221,
+"country": "GB"
+},
+{
+"name": "Brimsdown",
+"lat": 51.6572,
+"lon": -0.0742,
+"country": "GB"
+},
+{
+"name": "Burbo Bank",
+"lat": 53.3735,
+"lon": -3.0473,
+"country": "GB"
+},
+{
+"name": "Calder Water",
+"lat": 55.7062,
+"lon": -4.3053,
+"country": "GB"
+},
+{
+"name": "Caledonian Paper Mill",
+"lat": 55.5255,
+"lon": -4.5319,
+"country": "GB"
+},
+{
+"name": "Cardiff",
+"lat": 51.4985,
+"lon": -3.1929,
+"country": "GB"
+},
+{
+"name": "Carraig Gheal",
+"lat": 56.3675,
+"lon": -5.2213,
+"country": "GB"
+},
+{
+"name": "Carrington",
+"lat": 53.4202,
+"lon": -2.3895,
+"country": "GB"
+},
+{
+"name": "Clyde North",
+"lat": 55.4228,
+"lon": -3.5252,
+"country": "GB"
+},
+{
+"name": "Clyde South",
+"lat": 55.3752,
+"lon": -3.4937,
+"country": "GB"
+},
+{
+"name": "Connah's Quay",
+"lat": 53.2323,
+"lon": -3.1091,
+"country": "GB"
+},
+{
+"name": "Corby",
+"lat": 52.2665,
+"lon": -0.7429,
+"country": "GB"
+},
+{
+"name": "Coryton",
+"lat": 51.5199,
+"lon": 0.482,
+"country": "GB"
+},
+{
+"name": "Cottam",
+"lat": 53.2718,
+"lon": -0.7127,
+"country": "GB"
+},
+{
+"name": "Cour",
+"lat": 55.7263,
+"lon": -5.4657,
+"country": "GB"
+},
+{
+"name": "Cruach Mhor",
+"lat": 55.9223,
+"lon": -4.7324,
+"country": "GB"
+},
+{
+"name": "Culligran",
+"lat": 57.3332,
+"lon": -4.8079,
+"country": "GB"
+},
+{
+"name": "Dalswinton",
+"lat": 55.2157,
+"lon": -3.4401,
+"country": "GB"
+},
+{
+"name": "Damhead Creek",
+"lat": 51.4309,
+"lon": 0.5754,
+"country": "GB"
+},
+{
+"name": "Dersalloch",
+"lat": 55.3807,
+"lon": -4.4028,
+"country": "GB"
+},
+{
+"name": "Didcot B",
+"lat": 51.5839,
+"lon": -1.236,
+"country": "GB"
+},
+{
+"name": "Dinorwig",
+"lat": 53.1113,
+"lon": -4.1103,
+"country": "GB"
+},
+{
+"name": "Drax",
+"lat": 53.7187,
+"lon": -0.8981,
+"country": "GB"
+},
+{
+"name": "Drumderg",
+"lat": 56.5678,
+"lon": -2.9883,
+"country": "GB"
+},
+{
+"name": "Dungeness",
+"lat": 50.929,
+"lon": 0.9146,
+"country": "GB"
+},
+{
+"name": "Edinburgh",
+"lat": 55.9138,
+"lon": -3.2492,
+"country": "GB"
+},
+{
+"name": "Edinburgh",
+"lat": 55.9523,
+"lon": -3.1284,
+"country": "GB"
+},
+{
+"name": "Eggborough",
+"lat": 53.691,
+"lon": -1.1302,
+"country": "GB"
+},
+{
+"name": "Exxon Mossmorran",
+"lat": 56.0912,
+"lon": -3.3247,
+"country": "GB"
+},
+{
+"name": "Fawley CHP",
+"lat": 50.8285,
+"lon": -1.3664,
+"country": "GB"
+},
+{
+"name": "Ferrybridge",
+"lat": 53.7243,
+"lon": -1.2854,
+"country": "GB"
+},
+{
+"name": "Ffestiniog",
+"lat": 53.0371,
+"lon": -4.0251,
+"country": "GB"
+},
+{
+"name": "Fiddlers Ferry",
+"lat": 53.3833,
+"lon": -2.682,
+"country": "GB"
+},
+{
+"name": "Galawhistle",
+"lat": 55.6249,
+"lon": -3.9455,
+"country": "GB"
+},
+{
+"name": "Glasgow",
+"lat": 55.9015,
+"lon": -4.2503,
+"country": "GB"
+},
+{
+"name": "Glasgow",
+"lat": 55.8468,
+"lon": -4.2545,
+"country": "GB"
+},
+{
+"name": "Glasgow",
+"lat": 55.8638,
+"lon": -4.2091,
+"country": "GB"
+},
+{
+"name": "Glen App",
+"lat": 55.0729,
+"lon": -4.9466,
+"country": "GB"
+},
+{
+"name": "Glens of Foudland",
+"lat": 57.2137,
+"lon": -2.3909,
+"country": "GB"
+},
+{
+"name": "Grangemouth",
+"lat": 56.026,
+"lon": -3.6955,
+"country": "GB"
+},
+{
+"name": "Gunfleet Sands I",
+"lat": 52.0415,
+"lon": 1.0245,
+"country": "GB"
+},
+{
+"name": "Hadyard Hill",
+"lat": 55.4087,
+"lon": -4.5937,
+"country": "GB"
+},
+{
+"name": "Harestanes",
+"lat": 55.3018,
+"lon": -3.5582,
+"country": "GB"
+},
+{
+"name": "Hartlepool",
+"lat": 54.6778,
+"lon": -1.2346,
+"country": "GB"
+},
+{
+"name": "Hinkley Point",
+"lat": 51.1354,
+"lon": -3.2108,
+"country": "GB"
+},
+{
+"name": "Hull",
+"lat": 53.7731,
+"lon": -0.3378,
+"country": "GB"
+},
+{
+"name": "Hunterston",
+"lat": 55.7047,
+"lon": -4.8807,
+"country": "GB"
+},
+{
+"name": "Immingham",
+"lat": 53.652,
+"lon": -0.2541,
+"country": "GB"
+},
+{
+"name": "Indian Queens",
+"lat": 50.3682,
+"lon": -4.926,
+"country": "GB"
+},
+{
+"name": "Inner Dowsing",
+"lat": 53.0354,
+"lon": -0.1112,
+"country": "GB"
+},
+{
+"name": "Keadby",
+"lat": 53.6243,
+"lon": -0.5891,
+"country": "GB"
+},
+{
+"name": "Keith Hill",
+"lat": 55.9554,
+"lon": -2.9498,
+"country": "GB"
+},
+{
+"name": "Killingholme",
+"lat": 53.6813,
+"lon": -0.3351,
+"country": "GB"
+},
+{
+"name": "Kilroot",
+"lat": 54.7262,
+"lon": -5.809,
+"country": "GB"
+},
+{
+"name": "Kinlochleven",
+"lat": 56.4154,
+"lon": -4.9782,
+"country": "GB"
+},
+{
+"name": "Langage",
+"lat": 50.4898,
+"lon": -3.9674,
+"country": "GB"
+},
+{
+"name": "Leeds",
+"lat": 53.8039,
+"lon": -1.4873,
+"country": "GB"
+},
+{
+"name": "Little Barford",
+"lat": 52.2581,
+"lon": -0.3571,
+"country": "GB"
+},
+{
+"name": "Liverpool",
+"lat": 53.4365,
+"lon": -2.9485,
+"country": "GB"
+},
+{
+"name": "London Array",
+"lat": 51.2516,
+"lon": 1.0602,
+"country": "GB"
+},
+{
+"name": "Long Park",
+"lat": 55.8853,
+"lon": -2.5529,
+"country": "GB"
+},
+{
+"name": "Longannet",
+"lat": 56.0636,
+"lon": -3.6324,
+"country": "GB"
+},
+{
+"name": "Lynemouth",
+"lat": 55.1789,
+"lon": -1.6081,
+"country": "GB"
+},
+{
+"name": "Manchester",
+"lat": 53.5191,
+"lon": -2.2165,
+"country": "GB"
+},
+{
+"name": "Marchwood",
+"lat": 50.8909,
+"lon": -1.4612,
+"country": "GB"
+},
+{
+"name": "Markinch",
+"lat": 56.2159,
+"lon": -3.2053,
+"country": "GB"
+},
+{
+"name": "Medway",
+"lat": 51.4035,
+"lon": 0.7635,
+"country": "GB"
+},
+{
+"name": "Moy",
+"lat": 57.422,
+"lon": -4.2641,
+"country": "GB"
+},
+{
+"name": "Ormonde",
+"lat": 54.0433,
+"lon": -2.8578,
+"country": "GB"
+},
+{
+"name": "Paul's Hill",
+"lat": 57.4228,
+"lon": -3.0116,
+"country": "GB"
+},
+{
+"name": "Pembroke",
+"lat": 51.7287,
+"lon": -4.8505,
+"country": "GB"
+},
+{
+"name": "Peterhead",
+"lat": 57.4848,
+"lon": -1.8155,
+"country": "GB"
+},
+{
+"name": "Pogbie",
+"lat": 55.9146,
+"lon": -3.0295,
+"country": "GB"
+},
+{
+"name": "Quoich",
+"lat": 57.1288,
+"lon": -4.7131,
+"country": "GB"
+},
+{
+"name": "Ratcliffe-on-Soar",
+"lat": 52.8584,
+"lon": -1.2181,
+"country": "GB"
+},
+{
+"name": "Rhyl Flats",
+"lat": 53.2685,
+"lon": -3.5568,
+"country": "GB"
+},
+{
+"name": "Robin Rigg",
+"lat": 55.0603,
+"lon": -3.2176,
+"country": "GB"
+},
+{
+"name": "Rocksavage",
+"lat": 53.2972,
+"lon": -2.6999,
+"country": "GB"
+},
+{
+"name": "Rosehall",
+"lat": 57.4523,
+"lon": -4.4041,
+"country": "GB"
+},
+{
+"name": "Rothes I",
+"lat": 57.5217,
+"lon": -2.9567,
+"country": "GB"
+},
+{
+"name": "Rugeley",
+"lat": 52.6805,
+"lon": -1.8498,
+"country": "GB"
+},
+{
+"name": "Rye House",
+"lat": 51.7415,
+"lon": -0.0275,
+"country": "GB"
+},
+{
+"name": "Saltend South",
+"lat": 53.7219,
+"lon": -0.1991,
+"country": "GB"
+},
+{
+"name": "Seabank",
+"lat": 51.5335,
+"lon": -2.634,
+"country": "GB"
+},
+{
+"name": "Sellafield CHP",
+"lat": 54.3037,
+"lon": -2.7356,
+"country": "GB"
+},
+{
+"name": "Severn Power",
+"lat": 51.5984,
+"lon": -3.0116,
+"country": "GB"
+},
+{
+"name": "Sheffield",
+"lat": 53.4005,
+"lon": -1.5161,
+"country": "GB"
+},
+{
+"name": "Sheffield",
+"lat": 53.4153,
+"lon": -1.4516,
+"country": "GB"
+},
+{
+"name": "Sheringham Shoal",
+"lat": 52.593,
+"lon": 1.3074,
+"country": "GB"
+},
+{
+"name": "Shoreham",
+"lat": 50.948,
+"lon": -0.1964,
+"country": "GB"
+},
+{
+"name": "Sizewell",
+"lat": 52.1748,
+"lon": 1.5697,
+"country": "GB"
+},
+{
+"name": "Sloy",
+"lat": 56.3653,
+"lon": -4.6843,
+"country": "GB"
+},
+{
+"name": "Sneddon Law",
+"lat": 55.7511,
+"lon": -4.4577,
+"country": "GB"
+},
+{
+"name": "South Humber Bank",
+"lat": 53.5998,
+"lon": -0.1648,
+"country": "GB"
+},
+{
+"name": "Spalding North",
+"lat": 52.7953,
+"lon": -0.1291,
+"country": "GB"
+},
+{
+"name": "Staythorpe",
+"lat": 53.0577,
+"lon": -0.8638,
+"country": "GB"
+},
+{
+"name": "Stoneywood",
+"lat": 57.1936,
+"lon": -2.1588,
+"country": "GB"
+},
+{
+"name": "Sutton Bridge",
+"lat": 52.708,
+"lon": 0.2678,
+"country": "GB"
+},
+{
+"name": "Taylors Lane",
+"lat": 51.5258,
+"lon": -0.1552,
+"country": "GB"
+},
+{
+"name": "Teesside",
+"lat": 54.5665,
+"lon": -1.0341,
+"country": "GB"
+},
+{
+"name": "Tormywheel",
+"lat": 55.7186,
+"lon": -3.7477,
+"country": "GB"
+},
+{
+"name": "Walney II",
+"lat": 53.8962,
+"lon": -2.9279,
+"country": "GB"
+},
+{
+"name": "West Browncastle",
+"lat": 55.6923,
+"lon": -4.091,
+"country": "GB"
+},
+{
+"name": "West Burton",
+"lat": 53.3661,
+"lon": -0.71,
+"country": "GB"
+},
+{
+"name": "Westermost Rough",
+"lat": 53.7909,
+"lon": -0.1497,
+"country": "GB"
+},
+{
+"name": "Whitelee",
+"lat": 55.7681,
+"lon": -4.1968,
+"country": "GB"
+},
+{
+"name": "Wilton",
+"lat": 54.5872,
+"lon": -1.1288,
+"country": "GB"
+},
+{
+"name": "Wylfa",
+"lat": 53.3694,
+"lon": -4.4055,
+"country": "GB"
+},
+{
+"name": "Esch",
+"lat": 49.5626,
+"lon": 6.162,
+"country": "LU"
+},
+{
+"name": "Luxembourg",
+"lat": 49.6481,
+"lon": 6.1757,
+"country": "LU"
+},
+{
+"name": "Vianden",
+"lat": 49.991,
+"lon": 6.0562,
+"country": "LU"
+},
+{
+"name": "Bergum",
+"lat": 53.2167,
+"lon": 6.0205,
+"country": "NL"
+},
+{
+"name": "Centrale Diemen",
+"lat": 52.3337,
+"lon": 4.9617,
+"country": "NL"
+},
+{
+"name": "Centrale Maasvlakte",
+"lat": 51.9426,
+"lon": 4.0512,
+"country": "NL"
+},
+{
+"name": "Centrale Rotterdam",
+"lat": 51.9764,
+"lon": 4.2091,
+"country": "NL"
+},
+{
+"name": "Claus A",
+"lat": 51.1406,
+"lon": 5.8969,
+"country": "NL"
+},
+{
+"name": "Delesto",
+"lat": 53.3095,
+"lon": 6.9791,
+"country": "NL"
+},
+{
+"name": "Delfzijl Noord",
+"lat": 53.28,
+"lon": 6.9914,
+"country": "NL"
+},
+{
+"name": "Den Haag",
+"lat": 52.0179,
+"lon": 4.308,
+"country": "NL"
+},
+{
+"name": "ELSTA",
+"lat": 51.43,
+"lon": 3.815,
+"country": "NL"
+},
+{
+"name": "Eemshaven",
+"lat": 53.4374,
+"lon": 6.8307,
+"country": "NL"
+},
+{
+"name": "Eemshaven",
+"lat": 53.4185,
+"lon": 6.8637,
+"country": "NL"
+},
+{
+"name": "Eindhoven",
+"lat": 51.4223,
+"lon": 5.463,
+"country": "NL"
+},
+{
+"name": "Fryslan",
+"lat": 52.9768,
+"lon": 5.8598,
+"country": "NL"
+},
+{
+"name": "Hemweg 8",
+"lat": 52.4342,
+"lon": 4.8875,
+"country": "NL"
+},
+{
+"name": "Hollandse kust zuid",
+"lat": 52.3521,
+"lon": 4.6788,
+"country": "NL"
+},
+{
+"name": "Magnum",
+"lat": 53.2167,
+"lon": 6.4737,
+"country": "NL"
+},
+{
+"name": "Maxima Centrale",
+"lat": 52.5763,
+"lon": 5.5357,
+"country": "NL"
+},
+{
+"name": "Moerdijk",
+"lat": 51.7041,
+"lon": 4.834,
+"country": "NL"
+},
+{
+"name": "Noordoostpolder buitendijks",
+"lat": 52.6197,
+"lon": 5.7637,
+"country": "NL"
+},
+{
+"name": "ROCA",
+"lat": 51.9163,
+"lon": 4.5923,
+"country": "NL"
+},
+{
+"name": "Rijnmond",
+"lat": 51.8281,
+"lon": 4.2723,
+"country": "NL"
+},
+{
+"name": "Velsen 24/25",
+"lat": 52.4903,
+"lon": 4.6651,
+"country": "NL"
+},
+{
+"name": "Westereems",
+"lat": 53.4259,
+"lon": 6.7772,
+"country": "NL"
+},
+{
+"name": "Zwolle",
+"lat": 52.5221,
+"lon": 6.1441,
+"country": "NL"
+},
+{
+"name": "Zwolle",
+"lat": 52.502,
+"lon": 6.1331,
+"country": "NL"
+},
+{
+"name": "ADAMÓW",
+"lat": 52.0407,
+"lon": 18.4804,
+"country": "PL"
+},
+{
+"name": "CHORZÓW 2 CHP",
+"lat": 50.405,
+"lon": 18.8319,
+"country": "PL"
+},
+{
+"name": "DARŁOWO",
+"lat": 54.5107,
+"lon": 16.8901,
+"country": "PL"
+},
+{
+"name": "DOLNA ODRA",
+"lat": 53.1657,
+"lon": 14.4402,
+"country": "PL"
+},
+{
+"name": "Dětmarovice",
+"lat": 49.9388,
+"lon": 18.6259,
+"country": "PL"
+},
+{
+"name": "GDAŃSK 2 CHP",
+"lat": 54.355,
+"lon": 18.4735,
+"country": "PL"
+},
+{
+"name": "JAWORZNO III",
+"lat": 50.0889,
+"lon": 19.3195,
+"country": "PL"
+},
+{
+"name": "KARCINO",
+"lat": 53.872,
+"lon": 14.6915,
+"country": "PL"
+},
+{
+"name": "KISIELICE",
+"lat": 53.475,
+"lon": 18.7701,
+"country": "PL"
+},
+{
+"name": "KONIN",
+"lat": 52.227,
+"lon": 18.2607,
+"country": "PL"
+},
+{
+"name": "KROBIA",
+"lat": 51.7942,
+"lon": 16.6196,
+"country": "PL"
+},
+{
+"name": "Katowice",
+"lat": 50.2692,
+"lon": 19.0215,
+"country": "PL"
+},
+{
+"name": "MARGONIN",
+"lat": 53.1657,
+"lon": 16.8585,
+"country": "PL"
+},
+{
+"name": "Mikułowa",
+"lat": 51.069,
+"lon": 15.087,
+"country": "PL"
+},
+{
+"name": "OPOLE",
+"lat": 50.7434,
+"lon": 17.9214,
+"country": "PL"
+},
+{
+"name": "ORŁOWO",
+"lat": 54.266,
+"lon": 18.685,
+"country": "PL"
+},
+{
+"name": "OSIEKI",
+"lat": 54.7143,
+"lon": 18.1041,
+"country": "PL"
+},
+{
+"name": "PORĄBKA ŻAR",
+"lat": 49.8079,
+"lon": 19.3044,
+"country": "PL"
+},
+{
+"name": "POZNAŃ-KAROLIN CHP",
+"lat": 52.2967,
+"lon": 16.9038,
+"country": "PL"
+},
+{
+"name": "Poznań",
+"lat": 52.4375,
+"lon": 16.9325,
+"country": "PL"
+},
+{
+"name": "PĄGÓW",
+"lat": 51.1793,
+"lon": 17.0631,
+"country": "PL"
+},
+{
+"name": "PĄTNÓW II",
+"lat": 52.3462,
+"lon": 18.2195,
+"country": "PL"
+},
+{
+"name": "RYBNIK",
+"lat": 50.1347,
+"lon": 18.5339,
+"country": "PL"
+},
+{
+"name": "SIERSZA",
+"lat": 50.1813,
+"lon": 19.4843,
+"country": "PL"
+},
+{
+"name": "SZCZECIN CHP",
+"lat": 53.3448,
+"lon": 14.5294,
+"country": "PL"
+},
+{
+"name": "Szczecin",
+"lat": 53.4692,
+"lon": 14.4951,
+"country": "PL"
+},
+{
+"name": "TYMIEŃ",
+"lat": 54.1327,
+"lon": 16.1156,
+"country": "PL"
+},
+{
+"name": "WROCŁAW CHP",
+"lat": 50.9307,
+"lon": 16.8983,
+"country": "PL"
+},
+{
+"name": "WŁOCŁAWEK CHP",
+"lat": 52.6947,
+"lon": 18.9308,
+"country": "PL"
+},
+{
+"name": "ŁAGISZA",
+"lat": 50.3507,
+"lon": 19.1505,
+"country": "PL"
+},
+{
+"name": "ŁAZISKA",
+"lat": 50.1109,
+"lon": 18.8663,
+"country": "PL"
+}
+]
+}

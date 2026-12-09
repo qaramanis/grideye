@@ -62,6 +62,6 @@ UNIT_COMMITMENT = {
 }
 #: "linearized" (default): PyPSA's tight linear relaxation of unit commitment, fast enough for the nightly library;
 #: "milp": exact binary commitment (minutes per run on a 2-CPU runner); "off": plain economic dispatch (v1).
-import os as _os  # noqa: E402
+import os as _os
 
 UC_MODE = _os.environ.get("GRIDEYE_UC_MODE", "linearized")

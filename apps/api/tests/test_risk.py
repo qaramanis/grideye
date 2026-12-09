@@ -130,7 +130,8 @@ def test_simulation_uses_load_allocation():
     from app.risk.simulate import run
 
     net = network()
-    bus = next(b for b in net.bus_ids if net.buses[b]["name"] == "Drogenbos")
+    # The OSM network has no station names in Brussels: take the 380 kV bus nearest Drogenbos (50.796 N, 4.316 E).
+    bus = min((b for b in net.bus_ids if net.buses[b].get("country") == "BE"), key=lambda b: (net.buses[b]["lat"] - 50.796) ** 2 + (net.buses[b]["lon"] - 4.316) ** 2)
     out = run({"disruption": "substation_outage", "bus_id": bus, "duration_hours": 1})
     assert out["load_model"]["version"] == la.VERSION and out["baseline"]["countries"]["BE"]["load_allocation"] == la.VERSION
     # Brussels' substation carries far more than an equal share of Belgian demand, so its outage cuts off more than an equal split would.

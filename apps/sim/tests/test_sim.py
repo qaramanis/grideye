@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 import numpy as np
 import pandas as pd
+
 from grideye_sim import news
 from grideye_sim.data import Inputs, calibrate_fleet, hourly_frame, load_plants
 from grideye_sim.run import simulate
@@ -76,7 +77,7 @@ def test_simulate_end_to_end_with_news_scenario():
     assert news_sc["summary"]["links"]["BE-DE"]["capacity_mw"] == 0 and "vs_base" in news_sc["summary"]
     off = next(s for s in res["scenarios"] if s["key"] == "be-nuclear-off")["summary"]
     assert off["zones"]["BE"]["mix_gwh"].get("nuclear", 0) == 0 and off["vs_base"]["system_cost_meur"] >= 0
-    assert res["inputs"]["fleet"]["DE"]["nuclear"]["model_mw"] == 0  # German nuclear: no output, treated as retired
+    assert res["inputs"]["fleet"]["DE"].get("nuclear", {"model_mw": 0})["model_mw"] == 0  # German nuclear: retired (not in the plant list, or no output)
 
 
 class _FakeConn:

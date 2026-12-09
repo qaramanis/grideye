@@ -89,6 +89,44 @@ def _coords(wkt: str) -> list[list[float]]:
     return out
 
 
+STATIONS_FILE = Path(__file__).with_name("station_names.json")
+#: A named station within this distance gives a bus its name.
+STATION_KM = 2.0
+
+
+def _stations() -> list[dict]:
+    return json.loads(STATIONS_FILE.read_text())["stations"] if STATIONS_FILE.exists() else []
+
+
+_STATIONS: list[dict] | None = None
+
+
+def _label(lat: float, lon: float) -> str:
+    """The name of a known substation within 2 km, else "near <town> (km)"."""
+    global _STATIONS
+    if _STATIONS is None:
+        _STATIONS = _stations()
+    near = [(s, _km(lat, lon, s["lat"], s["lon"])) for s in _STATIONS if abs(s["lat"] - lat) < 0.05 and abs(s["lon"] - lon) < 0.08]
+    if near:
+        s, d = min(near, key=lambda t: t[1])
+        if d <= STATION_KM:
+            return s["name"]
+    name, plat, plon = min(PLACES, key=lambda p: _km(lat, lon, p[1], p[2]))
+    dist = _km(lat, lon, plat, plon)
+    # Always "near ...", so a town name is never read as the name of a substation.
+    return f"near {name} ({dist:.0f} km)"
+
+
+def rename() -> None:
+    """Relabel the buses of the existing grid.json (no download needed)."""
+    g = json.loads(OUT.read_text())
+    for b in g["buses"]:
+        b["name"] = _label(b["lat"], b["lon"])
+    OUT.write_text(json.dumps(g, separators=(",", ":"), ensure_ascii=False))
+    named = sum(1 for b in g["buses"] if not b["name"].startswith("near "))
+    print(f"relabelled {len(g['buses'])} buses, {named} with a station or town name")
+
+
 def main(src: str) -> None:
     d = Path(src)
     buses_p, lines_p = _find(d, "buses"), _find(d, "lines")
@@ -131,9 +169,7 @@ def main(src: str) -> None:
         st_of.setdefault(key, len(st_of) + 1)
         b["station"] = st_of[key]
     for b in keep.values():
-        name, lat, lon = min(PLACES, key=lambda p: _km(b["lat"], b["lon"], p[1], p[2]))
-        dist = _km(b["lat"], b["lon"], lat, lon)
-        b["name"] = f"{name}" if dist < 6 else f"near {name} ({dist:.0f} km)"
+        b["name"] = _label(b["lat"], b["lon"])
 
     out_lines = []
     for i, ln in enumerate(lines):
@@ -239,4 +275,4 @@ def main(src: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    rename() if sys.argv[1] == "--rename" else main(sys.argv[1])
