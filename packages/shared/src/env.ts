@@ -5,6 +5,12 @@ import { notifyModeSchema } from "./enums";
 
 const port = z.coerce.number().int().min(1).max(65535);
 
+/** An optional secret. An empty value in .env means "not set". The value never goes into an error text. */
+const optionalSecret = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  z.string().min(1).optional(),
+);
+
 export const baseEnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
@@ -24,11 +30,44 @@ export const embeddingsEnvSchema = z.object({
   EMBED_MODEL: z.string().min(1).default("voyage-4-nano:q8_0"),
 });
 
+/** Ingestion limits (CLAUDE.md §4, §8). The defaults give a small demo set: about one day of news. */
+export const ingestEnvSchema = z.object({
+  /** Sent with every request to a source. Clear, and with no personal data (CLAUDE.md §8). */
+  INGEST_USER_AGENT: z
+    .string()
+    .min(8)
+    .default("grid-risk-research-bot/0.1 (research prototype; respects robots.txt)"),
+  /** Items older than this are not stored. */
+  INGEST_LOOKBACK_HOURS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(24 * 30)
+    .default(24),
+  /** The newest items of one source run that are stored. A source can set its own value in its config. */
+  INGEST_MAX_ITEMS_PER_SOURCE: z.coerce.number().int().min(1).max(250).default(40),
+  /** true: each enabled source runs on its interval. false: sources run only on "run now". */
+  INGEST_SCHEDULES_ENABLED: z.stringbool().default(false),
+  /** Article text and raw payloads are deleted after this time (CLAUDE.md §8). */
+  RAW_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
+});
+
+/** Claude (CLAUDE.md §6). With no key, events keep their rule-based categories and get no summary. */
+export const llmEnvSchema = z.object({
+  ANTHROPIC_API_KEY: optionalSecret,
+  LLM_MODEL_CLASSIFY: z.string().min(1).default("claude-sonnet-5-5"),
+  LLM_EFFORT_CLASSIFY: z.enum(["low", "medium", "high"]).default("low"),
+  /** All tokens (input, output, cache write, cache read) for one UTC day. 0 stops all classification calls. */
+  LLM_DAILY_TOKEN_BUDGET_CLASSIFY: z.coerce.number().int().min(0).default(1_000_000),
+});
+
 /** apps/worker */
 export const workerEnvSchema = baseEnvSchema
   .extend(databaseEnvSchema.shape)
   .extend(redisEnvSchema.shape)
   .extend(embeddingsEnvSchema.shape)
+  .extend(ingestEnvSchema.shape)
+  .extend(llmEnvSchema.shape)
   .extend({
     WORKER_PORT: port.default(3001),
     /** Protects Bull Board and the admin actions. At least 16 characters. */

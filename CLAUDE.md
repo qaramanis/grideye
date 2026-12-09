@@ -96,7 +96,7 @@ grideye/
 | `postgres` | `docker/postgres` (official `postgres:18` base + PostGIS and pgvector packages, pinned; `postgis/postgis` has no arm64 images) | Registry, events, vectors, time series, risk, simulation runs | 5432 |
 | `redis` | `redis:7` | BullMQ queues, schedules, rate limits | 6379 |
 | `embeddings` | `ollama/ollama` (pinned version) | Serves `voyage-4-nano`. Loads the model on demand and unloads it when idle | 11435 → 11434 |
-| `migrate` | `packages/db` | Applies the Drizzle migrations once, then stops | — |
+| `migrate` | `packages/db` | Applies the Drizzle migrations and the reference seeds (the `source` rows) once, then stops | — |
 | `worker` | `apps/worker` | All queues and schedules, plus Bull Board | 3001 |
 | `engine` | `apps/engine` | Stateless simulations over HTTP | 8000 |
 | `web` | `apps/web` (standalone output) | UI, read API, chat | 3000 |
@@ -284,6 +284,7 @@ Initial sources. Check the terms of each one before you enable it.
 | Source | What it gives |
 |---|---|
 | GDELT DOC 2.0 | Global news in many languages. You must cite GDELT and link to it. Themes: grid security, project permits, protests in Brussels and Berlin, hybrid threats, geopolitics, global grid threats, outages and weather (port the queries from troullos `seed.py`). GDELT answers HTTP 429 to fast clients: send at most 1 query every 5 s, with backoff. |
+| GDELT 2.0 GKG files (`data.gdeltproject.org/gdeltv2`) | The second GDELT path, with no request limit: one file for each 15 minutes, with the URL, the page title, the themes and the places of each article. The adapter keeps only the rows with a grid signal (EN, NL, FR, DE). Use it when the DOC API answers HTTP 429 (it did on the event network on 2026-12-09). The same citation rule applies. |
 | Press RSS | The Brussels Times, POLITICO Europe, VRT NWS, rbb24; trade press (Energy-Storage.news, pv magazine, offshoreWIND.biz, Clean Energy Wire) |
 | Regulators and TSOs | CREG, VREG, CWaPE (RSS), Brugel, 50Hertz newsroom, EU DG Energy and ACER (RSS). The Elia and Elia Group newsrooms refuse clients (HTTP 403): record them as gaps. |
 | Berlin police assembly list (berlin.de, Versammlungsbehörde) | Official list of registered demonstrations in Berlin |
@@ -307,6 +308,7 @@ Initial sources. Check the terms of each one before you enable it.
 - **Idempotency:** use content hashes and upserts. A job that runs two times gives the same result.
 - **Versioned logic:** each of these has a version:
   - taxonomy (`taxonomy-v1`), risk rules (`risk-v1`), emerging factors (`emerging-v1`);
+  - pre-filter (`prefilter-v1`), clustering (`cluster-v1`), evidence status (`evidence-v1`), classification prompt (`classify-v1`);
   - brief (`brief-v1`), alert rules (`alert-v1`), cases (`cases-v1`), demonstration relevance (`assembly-v1`), actions (`actions-v1`);
   - prompts and engine models.
   - Each score stores its explanation JSON next to its value.
@@ -356,6 +358,7 @@ Initial sources. Check the terms of each one before you enable it.
 pnpm install
 docker compose up -d postgres redis embeddings      # infrastructure (set WEB_PORT, DB_PORT, ... if a port is busy)
 pnpm db:migrate                                     # Drizzle migrations
+pnpm db:seed                                        # reference seeds (the `source` rows); idempotent
 pnpm dev                                            # web + worker (Turborepo)
 cd apps/engine && uv run fastapi dev                # engine
 docker compose up --build                           # full stack

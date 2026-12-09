@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="https://www.brusselstimes.com/sitemap-stylesheet.xsl?template=google-news"?>
+<!--sitemap-generator-url="https://wpgrim.com" sitemap-generator-version="2.1.12"-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
+  <url>
+    <loc>https://www.brusselstimes.com/belgium/2442249/belgium-delays-mandatory-mobility-budget-for-company-cars-until-mid-2027/</loc>
+    <news:news>
+      <news:publication>
+        <news:name>The Brussels Times</news:name>
+        <news:language>en</news:language>
+      </news:publication>
+      <news:publication_date>2026-12-09T10:22:16+00:00</news:publication_date>
+      <news:title>Mandatory mobility budget will not take effect at the start of 2027</news:title>
+      <news:keywords/>
+      <news:stock_tickers/>
+    </news:news>
+  </url>
+<url>
+    <loc>https://www.brusselstimes.com/belgium/2441116/the-most-daring-and-notorious-prison-escapes-in-belgian-history-tbtb/</loc>
+    <news:news>
+      <news:publication>
+        <news:name>The Brussels Times</news:name>
+        <news:language>en</news:language>
+      </news:publication>
+      <news:publication_date>2026-12-09T16:00:28+00:00</news:publication_date>
+      <news:title>The most daring and notorious prison escapes in Belgian history</news:title>
+      <news:keywords/>
+      <news:stock_tickers/>
+    </news:news>
+  </url>
+<url>
+    <loc>https://www.brusselstimes.com/belgium/2442802/wallonia-rejects-building-permit-google-data-centre-hainaut/</loc>
+    <news:news>
+      <news:publication>
+        <news:name>The Brussels Times</news:name>
+        <news:language>en</news:language>
+      </news:publication>
+      <news:publication_date>2026-12-09T15:45:41+00:00</news:publication_date>
+      <news:title>Wallonia rejects building permit Google data centre Hainaut</news:title>
+      <news:keywords/>
+      <news:stock_tickers/>
+    </news:news>
+  </url>
+</urlset>

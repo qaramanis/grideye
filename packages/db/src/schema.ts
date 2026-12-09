@@ -11,6 +11,7 @@ import {
   NOTIFY_MODES,
   PERMIT_STAGES,
   SOURCE_KINDS,
+  type SourceConfig,
   TSOS,
 } from "@grideye/shared";
 import { sql } from "drizzle-orm";
@@ -131,6 +132,8 @@ export const source = pgTable(
     /** Why the source is a gap (HTTP 403, needs JavaScript, paywall). Null when it is not a gap. */
     gapReason: text("gap_reason"),
     notes: text("notes"),
+    /** Which adapter reads the source, and its settings (`sourceConfigSchema` in packages/shared). */
+    config: jsonb("config").$type<SourceConfig>().notNull().default({ adapter: "none" }),
     ...timestamps,
   },
   (t) => [
@@ -205,6 +208,13 @@ export const article = pgTable(
     fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
     enrichStatus: enrichStatus("enrich_status").notNull().default("pending"),
     skipReason: text("skip_reason"),
+    /**
+     * What the rule pre-filter found: categories with the matched words, grid words, tracked names,
+     * places, anchor similarity and the rule that decided. The reason of a pass or a skip.
+     */
+    signals: jsonb("signals"),
+    /** prefilter-v1 */
+    prefilterVersion: text("prefilter_version"),
     /** Set when the MinHash check finds that this article is a syndicated copy of another. */
     syndicatedFromId: uuid("syndicated_from_id"),
     embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
@@ -264,6 +274,10 @@ export const event = pgTable(
     evidenceStatus: evidenceStatus("evidence_status").notNull().default("unverified"),
     /** 0–1, from code rules (the LLM does no arithmetic). */
     confidence: real("confidence"),
+    /** Why the event has its evidence status and confidence: publishers, best tier, copies that do not count. */
+    evidenceExplanation: jsonb("evidence_explanation"),
+    /** evidence-v1 */
+    evidenceVersion: text("evidence_version"),
     /** taxonomy-v1 keys. */
     categories: text("categories")
       .array()
@@ -295,6 +309,11 @@ export const event = pgTable(
     }),
     classifiedAt: timestamp("classified_at", { withTimezone: true }),
     classifyVersion: text("classify_version"),
+    /**
+     * The full Claude classification after the checks of the code (`classificationSchema` in packages/ai):
+     * organizations, project mentions, demonstration announcement and quoted amounts. Null: not classified.
+     */
+    classification: jsonb("classification"),
     embedding: vector("embedding", { dimensions: EMBEDDING_DIMENSIONS }),
     embeddingModel: text("embedding_model"),
     dataOrigin: dataOrigin("data_origin").notNull().default("live"),

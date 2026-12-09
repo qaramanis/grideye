@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-# `migrate` container (CLAUDE.md §3, TASKS.md T0.6): applies the Drizzle migrations once, then stops.
+# `migrate` container (CLAUDE.md §3, TASKS.md T0.6, T1.1): applies the Drizzle migrations and the
+# reference seeds (the `source` rows) once, then stops. Both steps are idempotent.
 # Build context: the repo root (compose.yaml).
 # Node 24 LTS: its image has corepack, which installs the pnpm version of package.json (no npm).
 FROM node:24.23.0-trixie-slim
@@ -19,4 +20,4 @@ COPY packages/db packages/db
 USER node
 WORKDIR /repo/packages/db
 # tsx directly, not `pnpm run`: pnpm checks and installs dependencies before each script.
-CMD ["node_modules/.bin/tsx", "src/migrate.ts"]
+CMD ["sh", "-c", "node_modules/.bin/tsx src/migrate.ts && node_modules/.bin/tsx src/seed.ts"]

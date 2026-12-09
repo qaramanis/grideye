@@ -13,6 +13,7 @@
     "test:integration": "INTEGRATION=1 vitest run test/integration"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.18.0",
     "@grideye/shared": "workspace:*",
     "zod": "4.6.7"
   },

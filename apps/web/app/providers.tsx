@@ -1,0 +1,18 @@
+"use client";
+
+// TanStack Query provider (Next.js guide "TanStack Query"): a new client for each server render, and one
+// client for the life of the browser page.
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+
+let browserQueryClient: QueryClient | undefined;
+
+function getQueryClient() {
+  if (typeof window === "undefined") return new QueryClient();
+  browserQueryClient ??= new QueryClient();
+  return browserQueryClient;
+}
+
+export function Providers({ children }: { children: ReactNode }) {
+  return <QueryClientProvider client={getQueryClient()}>{children}</QueryClientProvider>;
+}
