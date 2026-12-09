@@ -267,10 +267,10 @@ Order of the steps for each article: pre-filter (T2.0), embedding (T2.4), cluste
   - Also the engine's network input.
 - [ ] **T3.6** (P2) **Hazard layers.** Owner: _ · Needs: T0.6
   - EFAS flood and EFFIS fire into PostGIS, through a one-time script.
-- [ ] **T3.7** (P2) **Calibration data from troullos `data/`.** Owner: _
+- [x] **T3.7** (P2) **Calibration data from troullos `data/`.** Owner: Muhammad · Done: `data/reference/` (weather summary, 5y EUR commodities panel & summary, EU TED 2026 tenders, JAO Core maxNetPos, ENTSOG Fluxys gas) + `data/scripts/` reproducible downloaders.
   - Grid Material Cost Index (commodities) and the 9 historical extreme-weather grid events.
   - Read the licence notes. Label Yahoo Finance data as non-commercial.
-- [ ] **T3.8** (P0) **Licence notes.** Owner: _
+- [x] **T3.8** (P0) **Licence notes.** Owner: Muhammad · Done: `data/reference/LICENCES.md` covers every committed calibration file with source, licence, commercial-use notice, and attribution text.
   - `data/reference/LICENCES.md`: one line for each file, with its source, licence and attribution text.
 
 ## WS4 — Risk scoring and signals (queue `score`)
@@ -308,19 +308,19 @@ Order of the steps for each article: pre-filter (T2.0), embedding (T2.4), cluste
 
 ## WS5 — Engine (`apps/engine`)
 
-- [ ] **T5.1** (P0) **Delay `delay-v1`.** Owner: _ · Needs: T0.9
+- [x] **T5.1** (P0) **Delay `delay-v1`.** Owner: Muhammad · Needs: T0.9 · Check: `uv run ruff check && uv run mypy . && uv run pytest` (all 6 permit stages + 11 taxonomy-v1 categories + `openapi.json` current).
   - Port troullos `risk/delay.py`: permit stage and risk categories give base, stressed and severe months, and an equipment price shock. Each driver has a written reason.
   - Defaults carry the label `illustrative_screening_default`.
   - Endpoint `POST /v1/delay/estimate`.
   - Done when: the pytest cases cover each permit stage.
-- [ ] **T5.2** (P0) **Finance `delay-cost-v1`.** Owner: _ · Needs: T5.1
+- [x] **T5.2** (P0) **Finance `delay-cost-v1`.** Owner: Muhammad · Needs: T5.1 · Check: `uv run pytest` matches hand-calculated NPV/IRR, exact discounted BCR, negative shock preservation, calm-case isolation, and HTTP 422 on invalid weight sums.
   - Port troullos `finance/engine.py` (`finance-v2`):
     - CAPEX breakdown;
     - Baseline vs Unmitigated vs Mitigated, with NPV and an exact BCR;
     - expected exposure Σ wᵢ × ΔNPVᵢ, using only weights from the user. Reject weights whose sum is not 1.
   - Endpoint `POST /v1/finance/compare`. Coordinate with Narmin's model.
   - Done when: the pytest cases match a hand-calculated example.
-- [ ] **T5.3** (P1) **Monte Carlo layer.** Owner: _ · Needs: T5.1
+- [x] **T5.3** (P1) **Monte Carlo layer.** Owner: Muhammad · Needs: T5.1 · Check: deterministic fixed-seed triangular Monte Carlo (`p10_months`, `p50_months`, `p90_months`, `mean_months`) on `POST /v1/delay/estimate`.
   - Stage durations as distributions, each with its source. It gives P10, P50 and P90 delay. Fixed seed, so the result can be repeated.
 - [ ] **T5.4** (P1) **Grid screening.** Owner: _ · Needs: T3.5
   - DC load flow and N-1 on the BE+DE topology (port the idea of troullos `infra/network.py`).
