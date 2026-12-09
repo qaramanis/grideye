@@ -82,31 +82,31 @@ export function MapCameraController({
     const map = current?.getMap();
     if (!map) return;
 
-    const rightPad = hasDrawer ? 390 : 32;
+    const rightPad = hasDrawer ? 360 : 32;
     if (cameraTarget.kind === "belgium") {
       map.fitBounds(
         [BELGIUM_BOUNDS[0], BELGIUM_BOUNDS[1], BELGIUM_BOUNDS[2], BELGIUM_BOUNDS[3]],
-        { padding: { top: 76, bottom: 36, left: 32, right: rightPad }, duration: 900 },
+        { padding: { top: 72, bottom: 36, left: 32, right: rightPad }, duration: 900 },
       );
     } else if (cameraTarget.kind === "elia_group") {
       map.fitBounds(
         [ELIA_GROUP_BOUNDS[0], ELIA_GROUP_BOUNDS[1], ELIA_GROUP_BOUNDS[2], ELIA_GROUP_BOUNDS[3]],
-        { padding: { top: 76, bottom: 36, left: 32, right: rightPad }, duration: 900 },
+        { padding: { top: 72, bottom: 36, left: 32, right: rightPad }, duration: 900 },
       );
     } else if (cameraTarget.kind === "incident") {
       map.flyTo({
         center: DROGENBOS_TARGET.zoomCenter,
         zoom: DROGENBOS_TARGET.zoomLevel,
-        padding: { top: 76, bottom: 36, left: 32, right: rightPad },
-        duration: 1300,
+        padding: { top: 72, bottom: 36, left: 32, right: rightPad },
+        duration: 1200,
         essential: true,
       });
     } else if (cameraTarget.kind === "pin" && cameraTarget.lon != null && cameraTarget.lat != null) {
       map.flyTo({
         center: [cameraTarget.lon, cameraTarget.lat],
-        zoom: cameraTarget.zoom ?? 11.6,
-        padding: { top: 76, bottom: 36, left: 32, right: rightPad },
-        duration: 850,
+        zoom: cameraTarget.zoom ?? 12.2,
+        padding: { top: 72, bottom: 36, left: 32, right: rightPad },
+        duration: 750,
         essential: true,
       });
     }
@@ -121,14 +121,12 @@ export function BelgiumGridLayers({
   simStage,
   previewOption,
   selectedPinId,
-  onSelectPin,
 }: {
   grid: BelgiumGridData | undefined;
   toggles: LayerToggles;
   simStage: SimStage;
   previewOption: RebalanceOption | null;
   selectedPinId: string | null;
-  onSelectPin: (pin: SimNewsPin) => void;
 }) {
   // Compute dynamic visual state for each Belgian line based on simulation stage & rebalancing option
   const styledLines = useMemo<{ type: "FeatureCollection"; features: GeoLineFeature[] } | null>(() => {
@@ -165,14 +163,13 @@ export function BelgiumGridLayers({
         else if (rerouted.has(id)) visualState = "rerouted";
         else if (overloaded.has(id)) visualState = "overloaded";
       } else if (simStage === 4) {
-        if (isolated.has(id) || tripped.has(id)) visualState = "isolated";
+        if (isolated.has(id)) visualState = "isolated";
         else if (rerouted.has(id)) visualState = "rerouted";
       }
 
-      const isInactiveKind =
-        visualState === "inactive" || visualState === "tripped" || visualState === "isolated";
-      if (isInactiveKind && !toggles.inactiveLines && simStage === 0) continue;
-      if (!isInactiveKind && !toggles.activeLines && simStage === 0) continue;
+      const isInactiveKind = visualState === "inactive" || visualState === "isolated";
+      if (isInactiveKind && !toggles.inactiveLines) continue;
+      if (!isInactiveKind && !toggles.activeLines && visualState.startsWith("active_")) continue;
 
       features.push({
         ...f,
@@ -182,35 +179,74 @@ export function BelgiumGridLayers({
     return { type: "FeatureCollection", features };
   }, [grid, toggles.activeLines, toggles.inactiveLines, simStage, previewOption]);
 
-  const simPins = useMemo(() => visibleSimPins(simStage), [simStage]);
+  const simPins = useMemo<SimNewsPin[]>(() => visibleSimPins(simStage), [simStage]);
   const pinSev = stagePinSeverity(simStage);
+
+  // Render all 34-72 signal posts natively via WebGL GeoJSON for buttery 60fps performance
+  const simPinsGeoJson = useMemo<{ type: "FeatureCollection"; features: GeoPointFeature[] } | null>(() => {
+    if (simPins.length === 0) return null;
+    return {
+      type: "FeatureCollection",
+      features: simPins.map((pin) => ({
+        type: "Feature",
+        id: pin.index,
+        geometry: { type: "Point", coordinates: [pin.lon, pin.lat] },
+        properties: {
+          id: pin.id,
+          index: pin.index,
+          sourceType: pin.sourceType,
+          evidenceStatus: pin.evidenceStatus,
+          selected: pin.id === selectedPinId ? 1 : 0,
+        },
+      })),
+    };
+  }, [simPins, selectedPinId]);
+
+  const selectedPin = useMemo(
+    () => simPins.find((p) => p.id === selectedPinId) ?? null,
+    [simPins, selectedPinId],
+  );
+
+  const pinHex =
+    pinSev === "red"
+      ? "#c92a28"
+      : pinSev === "orange"
+        ? "#d97706"
+        : pinSev === "resolved"
+          ? "#15803d"
+          : "#1660ca";
 
   return (
     <>
+      {/* Elia Belgium 220-380 kV & HVDC Transmission Infrastructure */}
       {styledLines ? (
-        <Source id="belgium-grid-lines" type="geojson" data={styledLines}>
-          {/* Soft halo under highlighted rerouted / critical lines */}
+        <Source id="belgium-elia-grid" type="geojson" data={styledLines}>
+          {/* Outer glow for highlighted simulation lines */}
           <Layer
-            id="be-lines-halo"
+            id="be-lines-sim-halo"
             type="line"
-            filter={["in", ["get", "visual_state"], ["literal", ["tripped", "overloaded", "rerouted", "stressed"]]]}
+            filter={[
+              "in",
+              ["get", "visual_state"],
+              ["literal", ["stressed", "tripped", "overloaded", "rerouted"]],
+            ]}
             layout={{ "line-cap": "round", "line-join": "round" }}
             paint={{
               "line-color": [
                 "match",
                 ["get", "visual_state"],
-                "tripped",
-                "#f4b5ad",
-                "overloaded",
-                "#f4b5ad",
                 "stressed",
-                "#fdba74",
+                "#f59e0b",
+                "tripped",
+                "#ef4444",
+                "overloaded",
+                "#ef4444",
                 "rerouted",
-                "#86efac",
-                "#a0c0ee",
+                "#22c55e",
+                "#1660ca",
               ],
-              "line-width": 10,
-              "line-opacity": 0.75,
+              "line-width": 12,
+              "line-opacity": 0.28,
             }}
           />
 
@@ -223,7 +259,7 @@ export function BelgiumGridLayers({
             paint={{
               "line-color": "#1660ca",
               "line-width": ["interpolate", ["linear"], ["zoom"], 6, 2.2, 11, 3.6],
-              "line-opacity": simStage > 0 ? 0.5 : 0.9,
+              "line-opacity": simStage >= 2 ? 0.55 : 0.88,
             }}
           />
 
@@ -234,18 +270,18 @@ export function BelgiumGridLayers({
             filter={["==", ["get", "visual_state"], "active_220"]}
             layout={{ "line-cap": "round", "line-join": "round" }}
             paint={{
-              "line-color": "#4b86dc",
+              "line-color": "#3d7bd9",
               "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.4, 11, 2.4],
-              "line-opacity": simStage > 0 ? 0.4 : 0.8,
+              "line-opacity": simStage >= 2 ? 0.45 : 0.78,
             }}
           />
 
-          {/* Active HVDC Interconnectors (Nemo Link & ALEGrO) */}
+          {/* Active HVDC interconnectors */}
           <Layer
-            id="be-lines-active-hvdc"
+            id="be-lines-hvdc"
             type="line"
             filter={["==", ["get", "visual_state"], "active_hvdc"]}
-            layout={{ "line-cap": "round", "line-join": "round" }}
+            layout={{ "line-cap": "butt", "line-join": "round" }}
             paint={{
               "line-color": "#694daf",
               "line-width": ["interpolate", ["linear"], ["zoom"], 6, 2.4, 11, 3.6],
@@ -274,11 +310,7 @@ export function BelgiumGridLayers({
             type="line"
             filter={["==", ["get", "visual_state"], "stressed"]}
             layout={{ "line-cap": "round", "line-join": "round" }}
-            paint={{
-              "line-color": "#d97706",
-              "line-width": 4.5,
-              "line-opacity": 1,
-            }}
+            paint={{ "line-color": "#d97706", "line-width": 4.5, "line-opacity": 1 }}
           />
 
           {/* Stage 3: Tripped inactive feeder (dashed crimson red) */}
@@ -301,11 +333,7 @@ export function BelgiumGridLayers({
             type="line"
             filter={["==", ["get", "visual_state"], "overloaded"]}
             layout={{ "line-cap": "round", "line-join": "round" }}
-            paint={{
-              "line-color": "#c92a28",
-              "line-width": 4.5,
-              "line-opacity": 0.95,
-            }}
+            paint={{ "line-color": "#c92a28", "line-width": 4.5, "line-opacity": 0.95 }}
           />
 
           {/* Stage 3 preview / Stage 4 active: Rerouted balanced corridor (solid emerald green) */}
@@ -314,11 +342,7 @@ export function BelgiumGridLayers({
             type="line"
             filter={["==", ["get", "visual_state"], "rerouted"]}
             layout={{ "line-cap": "round", "line-join": "round" }}
-            paint={{
-              "line-color": "#15803d",
-              "line-width": 5,
-              "line-opacity": 1,
-            }}
+            paint={{ "line-color": "#15803d", "line-width": 5.2, "line-opacity": 1 }}
           />
         </Source>
       ) : null}
@@ -330,7 +354,7 @@ export function BelgiumGridLayers({
             id="be-substations-dots"
             type="circle"
             paint={{
-              "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 3, 11, 5.5],
+              "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 3, 11, 5],
               "circle-color": [
                 "case",
                 ["==", ["get", "id"], DROGENBOS_TARGET.substationId],
@@ -346,25 +370,123 @@ export function BelgiumGridLayers({
         </Source>
       ) : null}
 
-      {/* Belgian Power Plants (highlight Drogenbos TGV target during simulation) */}
+      {/* 34–72 Geo-Located Signal Pins rendered smoothly on WebGL (Blue -> Orange -> Red -> Green) */}
+      {simPinsGeoJson ? (
+        <Source id="sim-signal-pins" type="geojson" data={simPinsGeoJson}>
+          <Layer
+            id="sim-pins-glow"
+            type="circle"
+            paint={{
+              "circle-radius": ["interpolate", ["linear"], ["zoom"], 7, 9, 12, 16],
+              "circle-color": pinHex,
+              "circle-opacity": simStage === 3 ? 0.24 : 0.16,
+              "circle-blur": 0.75,
+            }}
+          />
+          <Layer
+            id="sim-pins-core"
+            type="circle"
+            paint={{
+              "circle-radius": [
+                "case",
+                ["==", ["get", "selected"], 1],
+                8.5,
+                ["==", ["get", "sourceType"], "grid_telemetry"],
+                7.5,
+                ["!=", ["get", "sourceType"], "social"],
+                6.5,
+                5,
+              ],
+              "circle-color": pinHex,
+              "circle-stroke-color": "#ffffff",
+              "circle-stroke-width": ["case", ["==", ["get", "selected"], 1], 2.5, 1.5],
+              "circle-opacity": 0.96,
+            }}
+          />
+        </Source>
+      ) : null}
+
+      {/* Selected Signal Reticle Callout on Map */}
+      {selectedPin ? (
+        <Marker longitude={selectedPin.lon} latitude={selectedPin.lat} anchor="bottom">
+          <div className="pointer-events-none flex flex-col items-center">
+            <div className="mb-1.5 flex items-center gap-1.5 rounded-md border border-border-strong bg-card px-2 py-1 text-[10.5px] font-semibold text-foreground shadow-md whitespace-nowrap">
+              <span
+                className={`size-2 rounded-full ${
+                  pinSev === "red"
+                    ? "bg-critical"
+                    : pinSev === "orange"
+                      ? "bg-warning"
+                      : pinSev === "resolved"
+                        ? "bg-balanced"
+                        : "bg-primary"
+                }`}
+              />
+              <span>#{selectedPin.index}</span>
+              <span>{selectedPin.shortTag}</span>
+              <span className="font-mono text-[9.5px] text-muted-foreground">
+                {selectedPin.timestampOffset}
+              </span>
+            </div>
+          </div>
+        </Marker>
+      ) : null}
+
+      {/* On-Map Live Corridor Telemetry Badges (Eyes stay on the map!) */}
+      {simStage === 3 ? (
+        <>
+          <Marker
+            longitude={DROGENBOS_TARGET.trippedMarkerCoord[0]}
+            latitude={DROGENBOS_TARGET.trippedMarkerCoord[1]}
+            anchor="center"
+          >
+            <div className="pointer-events-none rounded border-2 border-card bg-critical px-1.5 py-0.5 font-mono text-[10px] font-bold text-critical-foreground shadow-md">
+              ✕ 5384 TRIP
+            </div>
+          </Marker>
+          <Marker
+            longitude={DROGENBOS_TARGET.overloadMarkerCoord[0]}
+            latitude={DROGENBOS_TARGET.overloadMarkerCoord[1]}
+            anchor="center"
+          >
+            <div className="pointer-events-none rounded border-2 border-card bg-critical px-1.5 py-0.5 font-mono text-[10px] font-bold text-critical-foreground shadow-md">
+              ▲ 112% LOAD
+            </div>
+          </Marker>
+        </>
+      ) : null}
+
+      {(simStage === 3 || simStage === 4) && previewOption ? (
+        <Marker
+          longitude={previewOption.rerouteMarkerCoord[0]}
+          latitude={previewOption.rerouteMarkerCoord[1]}
+          anchor="center"
+        >
+          <div className="pointer-events-none rounded border-2 border-card bg-balanced px-1.5 py-0.5 font-mono text-[10px] font-bold text-balanced-foreground shadow-md">
+            {simStage === 4 ? "✓" : "→"} {previewOption.code} · {previewOption.maxLoadingAfterPct}%
+          </div>
+        </Marker>
+      ) : null}
+
+      {/* Belgian Power Plants (highlight Drogenbos TGV target with crisp visual HUD badge) */}
       {grid && toggles.plants
         ? grid.plants.map((p) => {
             const isTarget = p.name.toUpperCase().includes("DROGENBOS");
-            if (!isTarget && simStage > 0) return null; // keep zoomed incident area clean
+            if (!isTarget && simStage > 0) return null;
             return (
               <Marker key={p.id} longitude={p.lon} latitude={p.lat} anchor="center">
                 {isTarget ? (
-                  <div className="relative flex items-center gap-1.5">
+                  <div className="relative flex items-center">
                     {(simStage === 2 || simStage === 3) && (
                       <span
-                        className={`absolute -inset-2 rounded-full animate-ping ${
+                        className={`absolute -inset-2.5 rounded-full animate-ping ${
                           simStage === 3 ? "bg-critical-border" : "bg-warning-border"
                         }`}
                       />
                     )}
                     <div
                       title={`${p.name} (${p.capacity_mw} MW ${p.fuel})`}
-                      className={`relative flex items-center gap-1 rounded-md border-2 px-2 py-0.5 text-[11px] font-semibold shadow-sm whitespace-nowrap ${
+                      className={`relative flex items-center gap-1.5 rounded-md border-2 px-2 py-0.5 text-[11px] font-bold shadow-md whitespace-nowrap ${
                         simStage === 3
                           ? "border-card bg-critical text-critical-foreground"
                           : simStage === 2
@@ -374,13 +496,15 @@ export function BelgiumGridLayers({
                               : "border-card bg-foreground text-card"
                       }`}
                     >
-                      <span>⚡ {p.name}</span>
+                      <span>⚡ DROGENBOS</span>
                       <span className="font-mono text-[10px]">
                         {simStage === 3
-                          ? "OFFLINE (-465 MW)"
-                          : simStage === 4
-                            ? "ISOLATED"
-                            : `${p.capacity_mw} MW`}
+                          ? "-465 MW"
+                          : simStage === 2
+                            ? "91%"
+                            : simStage === 4
+                              ? "ISOLATED"
+                              : `${p.capacity_mw} MW`}
                       </span>
                     </div>
                   </div>
@@ -394,56 +518,6 @@ export function BelgiumGridLayers({
             );
           })
         : null}
-
-      {/* Escalating Social & News Simulation Pins (Blue -> Orange -> Red -> Resolved) */}
-      {simPins.map((pin, idx) => {
-        const isSel = selectedPinId === pin.id;
-        const pinColors =
-          pinSev === "red"
-            ? "bg-critical text-critical-foreground border-card"
-            : pinSev === "orange"
-              ? "bg-warning text-warning-foreground border-card"
-              : pinSev === "resolved"
-                ? "bg-balanced text-balanced-foreground border-card"
-                : "bg-primary text-primary-foreground border-card";
-
-        return (
-          <Marker key={pin.id} longitude={pin.lon} latitude={pin.lat} anchor="bottom">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onSelectPin(pin);
-              }}
-              aria-label={pin.headline}
-              className="group relative flex flex-col items-center focus:outline-none cursor-pointer"
-            >
-              {(pinSev === "orange" || pinSev === "red") && (
-                <span
-                  className={`absolute -inset-1.5 rounded-full animate-ping ${
-                    pinSev === "red" ? "bg-critical-border" : "bg-warning-border"
-                  }`}
-                />
-              )}
-              <span
-                className={`relative flex size-7 items-center justify-center rounded-full border-2 text-xs font-bold shadow-md transition-transform ${pinColors} ${
-                  isSel ? "scale-125 ring-2 ring-ring" : "group-hover:scale-110"
-                }`}
-              >
-                {idx + 1}
-              </span>
-              <span className="mt-0.5 max-w-[175px] truncate rounded border border-border bg-card px-1.5 py-0.5 text-[10.5px] font-medium text-foreground shadow-xs">
-                {pin.sourceType === "social"
-                  ? "Social"
-                  : pin.sourceType === "grid_telemetry"
-                    ? "PLANT TRIP"
-                    : "News"}{" "}
-                · {pin.timestampOffset}
-              </span>
-            </button>
-          </Marker>
-        );
-      })}
     </>
   );
 }

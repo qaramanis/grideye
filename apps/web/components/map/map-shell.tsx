@@ -16,6 +16,7 @@ import {
   type RebalanceOption,
   type SimNewsPin,
   type SimStage,
+  visibleSimPins,
 } from "./attack-simulation";
 import type { BelgiumGridData, CameraTarget, LayerToggles } from "./belgium-grid-layers";
 import { groupByPoint } from "./event-groups";
@@ -86,6 +87,7 @@ export function MapShell() {
     const timer = window.setTimeout(() => {
       setSimStage((prev) => {
         const next = (prev < 3 ? prev + 1 : prev) as SimStage;
+        setSelectedPinId(null);
         if (next === 3) {
           setAutoPlay(false);
           setPreviewOption(DEFAULT_REBALANCE_OPTION);
@@ -101,7 +103,7 @@ export function MapShell() {
     setApprovedOption(null);
     setApprovedAt(null);
     setPreviewOption(DEFAULT_REBALANCE_OPTION);
-    setSelectedPinId("sim-social-1");
+    setSelectedPinId(null);
     setSimStage(1);
     setAutoPlay(true);
     fly({ kind: "incident" });
@@ -114,6 +116,7 @@ export function MapShell() {
     }
     if (simStage < 3) {
       const next = (simStage + 1) as SimStage;
+      setSelectedPinId(null);
       setSimStage(next);
       if (next === 3) {
         setAutoPlay(false);
@@ -170,42 +173,54 @@ export function MapShell() {
           cameraTarget={cameraTarget}
         />
 
-        {/* Floating Top-Left Simulation & Elia Infrastructure Control Bar */}
+        {/* Floating Top-Left Compact Indicator Control Bar */}
         <div
           style={{ left: `calc(${cover} + 0.75rem)` }}
-          className="absolute top-3 z-10 flex max-w-[calc(100%-25rem)] flex-wrap items-center gap-2 rounded-xl border border-border-strong bg-card px-3 py-2 shadow-md max-md:left-3 max-md:max-w-[calc(100%-1.5rem)]"
+          className="absolute top-3 z-10 flex max-w-[calc(100%-24rem)] flex-wrap items-center gap-1.5 rounded-xl border border-border-strong bg-card px-2.5 py-1.5 shadow-md max-md:left-3 max-md:max-w-[calc(100%-1.5rem)]"
         >
           {simStage === 0 ? (
-            <Button size="sm" onClick={startSimulation} className="gap-1.5">
+            <Button size="sm" onClick={startSimulation} className="h-7 gap-1.5 px-2.5 text-xs">
               <Play className="size-3.5" />
-              Start Attack Simulation (Drogenbos TGV)
+              Simulate Attack
             </Button>
           ) : (
             <>
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[10.5px] font-bold ${
+                  simStage === 3
+                    ? "bg-critical text-critical-foreground"
+                    : simStage === 2
+                      ? "bg-warning text-warning-foreground"
+                      : simStage === 4
+                        ? "bg-balanced text-balanced-foreground"
+                        : "bg-primary text-primary-foreground"
+                }`}
+              >
+                <span>{visibleSimPins(simStage).length} posts</span>
+              </span>
               {simStage < 3 ? (
-                <Button size="sm" variant="secondary" onClick={() => setAutoPlay((p) => !p)} className="gap-1">
-                  {autoPlay ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-                  {autoPlay ? "Pause" : "Resume"}
+                <Button size="xs" variant="secondary" onClick={() => setAutoPlay((p) => !p)} className="h-7 gap-1">
+                  {autoPlay ? <Pause className="size-3" /> : <Play className="size-3" />}
+                  {autoPlay ? "Pause" : "Play"}
                 </Button>
               ) : null}
               {simStage < 3 ? (
-                <Button size="sm" onClick={nextStage} className="gap-1">
-                  <SkipForward className="size-3.5" />
-                  Escalate Stage ({simStage + 1}/3)
+                <Button size="xs" onClick={nextStage} className="h-7 gap-1">
+                  <SkipForward className="size-3" />
+                  Stage {simStage + 1}/3
                 </Button>
               ) : null}
-              <Button size="sm" variant="outline" onClick={() => fly({ kind: "incident" })} className="gap-1">
-                <Crosshair className="size-3.5" />
-                Zoom Incident
+              <Button size="xs" variant="outline" onClick={() => fly({ kind: "incident" })} className="h-7 gap-1">
+                <Crosshair className="size-3" />
+                Target
               </Button>
-              <Button size="sm" variant="ghost" onClick={resetSimulation} className="gap-1">
+              <Button size="xs" variant="ghost" onClick={resetSimulation} className="h-7 px-1.5" title="Reset">
                 <RotateCcw className="size-3.5" />
-                Reset
               </Button>
             </>
           )}
 
-          <span className="h-5 w-px bg-border max-sm:hidden" />
+          <span className="h-4 w-px bg-border max-sm:hidden" />
 
           {/* Region View Switcher */}
           <div className="flex items-center gap-1">
@@ -213,43 +228,44 @@ export function MapShell() {
               size="xs"
               variant="outline"
               onClick={() => fly({ kind: "belgium" })}
-              className="gap-1 text-xs"
+              className="h-7 gap-1 text-[11px]"
             >
               <Globe className="size-3" />
-              Belgium
+              BE
             </Button>
             <Button
               size="xs"
               variant="ghost"
               onClick={() => fly({ kind: "elia_group" })}
-              className="text-xs"
+              className="h-7 text-[11px]"
             >
-              BE + 50Hertz
+              BE+DE
             </Button>
           </div>
 
-          <span className="h-5 w-px bg-border max-lg:hidden" />
+          <span className="h-4 w-px bg-border max-lg:hidden" />
 
-          {/* Infrastructure Layer Toggles */}
+          {/* Color-Swatched Infrastructure Layer Toggles */}
           <div className="flex flex-wrap items-center gap-1 text-xs max-lg:hidden">
             {(
               [
-                ["activeLines", `Active (${summary?.active_lines ?? "…"})`],
-                ["inactiveLines", `Inactive (${summary?.inactive_lines ?? "…"})`],
-                ["plants", `Plants (${summary?.plants ?? "…"})`],
-                ["substations", "Substations"],
+                ["activeLines", `Active ${summary?.active_lines ?? ""}`, "bg-primary"],
+                ["inactiveLines", `Inactive ${summary?.inactive_lines ?? ""}`, "bg-muted-foreground"],
+                ["plants", `Plants ${summary?.plants ?? ""}`, "bg-foreground"],
+                ["substations", "Nodes", "border border-foreground bg-card"],
               ] as const
-            ).map(([key, label]) => (
+            ).map(([key, label, swatch]) => (
               <button
                 key={key}
                 type="button"
                 onClick={() => setToggles((t) => ({ ...t, [key]: !t[key] }))}
-                className={`rounded-md border px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors ${
                   toggles[key]
                     ? "border-primary-border bg-primary-subtle text-primary"
                     : "border-border bg-background text-muted-foreground hover:text-foreground"
                 }`}
               >
+                <span className={`size-2 rounded-full ${swatch}`} />
                 {label}
               </button>
             ))}

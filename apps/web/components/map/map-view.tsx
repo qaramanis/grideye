@@ -13,7 +13,7 @@ import Map, {
   type MapProps,
   useMap,
 } from "react-map-gl/maplibre";
-import type { RebalanceOption, SimNewsPin, SimStage } from "./attack-simulation";
+import { findSimPinById, type RebalanceOption, type SimNewsPin, type SimStage } from "./attack-simulation";
 import {
   type BelgiumGridData,
   BelgiumGridLayers,
@@ -106,7 +106,19 @@ export default function MapView({
       maxPitch={0}
       attributionControl={false}
       onLoad={(event) => event.target.touchZoomRotate.disableRotation()}
-      onClick={() => onSelect(null)}
+      interactiveLayerIds={simStage > 0 ? ["sim-pins-core"] : undefined}
+      onClick={(event) => {
+        const hit = event.features?.find((f) => f.layer?.id === "sim-pins-core");
+        const pinId = hit?.properties?.id;
+        if (typeof pinId === "string") {
+          const found = findSimPinById(pinId);
+          if (found) {
+            onSelectPin(found);
+            return;
+          }
+        }
+        onSelect(null);
+      }}
       style={{ position: "absolute", inset: 0 }}
     >
       <SidebarPadding cover={cover} />
@@ -117,7 +129,6 @@ export default function MapView({
         simStage={simStage}
         previewOption={previewOption}
         selectedPinId={selectedPinId}
-        onSelectPin={onSelectPin}
       />
       <EventPins groups={groups} selectedKey={selected?.key ?? null} onSelect={onSelect} />
       <KeepSelectionVisible point={selected} cover={cover} panelRef={panelRef} />
