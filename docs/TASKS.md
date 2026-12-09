@@ -11,8 +11,8 @@ The architecture and the rules are in [../CLAUDE.md](../CLAUDE.md). Read it befo
 
 **Claim and finish a task:**
 1. Write your name in the task's `Owner` field.
-2. Do the task on the branch that is open now. Do not make a new branch for a task, and do not open a PR.
-3. Make small, focused commits. Put the task ID at the start of each commit message, for example `T1.4: add GDELT adapter`.
+2. All work goes on the `develop` branch. Do not make task branches, and never work on `main`.
+3. Only the core technical member (qaramanis) commits. Leave your changes uncommitted on `develop`, and tell qaramanis which tasks they belong to. qaramanis puts the task ID at the start of each commit message, for example `T1.4: add GDELT adapter`.
 4. Tick the task when its "Done when" check passes.
 
 **Dependencies:** a task starts only when the tasks in its `Needs` field are done. A task with no `Needs` field can start at any time.
@@ -108,12 +108,12 @@ What can run in parallel after G1: WS1, WS3, WS5 and WS7. WS7 works with fixture
 
 ## WS1 — Sources and ingestion (`apps/worker`, queue `ingest`)
 
-- [ ] **T1.1** (P0) **Source registry seed.** Owner: _ · Needs: T0.6
+- [x] **T1.1** (P0) **Source registry seed.** Owner: qaramanis (Claude) · Needs: T0.6 · Done: 41 rows (`pnpm db:seed`, and the `migrate` container): 22 on, 19 off with a reason. Amprion is on: its press page is plain HTML. Open: a person decides on POLITICO Europe, pv magazine, Energy-Storage.news, 50Hertz, netzausbau.de, Meteoalarm, Elia Open Data, ENTSO-E and Reddit.
   - One row for each source: kind, URL, licence, terms URL, robots.txt decision, tier, interval, enabled.
   - Port the list from troullos `seed/seed.py` (`git show origin/main:apps/api/app/seed/seed.py`).
   - Record the Elia and Elia Group newsrooms (HTTP 403) and Amprion (needs JavaScript) as gaps.
   - Done when: `/admin/sources` (T7.9) or a SQL query lists all sources with their terms status.
-- [ ] **T1.2** (P0) **Fetch helper.** Owner: _ · Needs: T0.8
+- [ ] **T1.2** (P0) **Fetch helper.** Owner: qaramanis (Claude) · Needs: T0.8 · Done: all bullets; the rate limit is one Redis request slot for each group, not the BullMQ limiter. Unit tests: retry, 429, 304, robots.txt refusal. Open: a test for an unchanged payload (needs a database).
   - Timeout; retry with backoff and jitter; obey `Retry-After`.
   - A clear User-Agent with no personal data.
   - robots.txt check with a cache.
@@ -121,19 +121,19 @@ What can run in parallel after G1: WS1, WS3, WS5 and WS7. WS7 works with fixture
   - A BullMQ limiter for each source.
   - Write `raw_payload` (gzip, `expires_at` for article text) and the content hash.
   - Done when: unit tests cover retry, 429, robots.txt refusal and an unchanged payload (no new row).
-- [ ] **T1.3** (P0) **RSS/Atom adapter.** Owner: _ · Needs: T1.2
+- [ ] **T1.3** (P0) **RSS/Atom adapter.** Owner: qaramanis (Claude) · Needs: T1.2 · Done: the adapter (feedsmith reads RSS, Atom and RDF), canonical URLs, the upsert and the enrich job. Open: the Brussels Times has no feed (it uses the news sitemap adapter), and no enabled source is an Atom feed.
   - Use a real feed parser that reads both formats.
   - Make each URL canonical (remove tracking parameters).
   - Upsert into `article` by canonical URL. A changed content hash adds a new `enrich` job; an unchanged hash does nothing.
   - Done when: the Brussels Times (RSS) and one Atom feed give articles.
-- [ ] **T1.4** (P0) **GDELT DOC 2.0 adapter.** Owner: _ · Needs: T1.2
+- [ ] **T1.4** (P0) **GDELT DOC 2.0 adapter.** Owner: qaramanis (Claude) · Needs: T1.2 · Done: the adapter, the 11 queries, one shared request slot with longer pauses after each HTTP 429. A second path, the GDELT file adapter (`gdelt_gkg`, GKG files), gave 784 articles on 2026-12-09. Open: the DOC API answered HTTP 429 to each request from the event network on 2026-12-09, so no query gave articles.
   - Port the troullos queries: grid security, project permits, protests in Brussels and Berlin, direct action, hybrid threats, geopolitics, global grid threats, outages and weather.
   - Languages EN, NL, FR, DE. At most 1 query every 5 s; backoff on HTTP 429.
   - Done when: each query runs and gives articles, and a 429 does not stop the other sources.
-- [ ] **T1.5** (P0) **Press and trade feeds.** Owner: _ · Needs: T1.3
+- [ ] **T1.5** (P0) **Press and trade feeds.** Owner: qaramanis (Claude) · Needs: T1.3 · Done: The Brussels Times (news sitemap) and Clean Energy Wire give articles. Gaps: VRT NWS and rbb24 (text-and-data-mining reservation), offshoreWIND.biz (bot challenge). Open: POLITICO Europe, pv magazine and Energy-Storage.news are off until a person decides on their terms.
   - The Brussels Times, POLITICO Europe, VRT NWS, rbb24, Energy-Storage.news, pv magazine, offshoreWIND.biz, Clean Energy Wire.
   - Done when: all 8 feeds give articles, or are recorded as gaps with a reason.
-- [ ] **T1.6** (P0) **Regulators and TSOs.** Owner: _ · Needs: T1.3
+- [ ] **T1.6** (P0) **Regulators and TSOs.** Owner: qaramanis (Claude) · Needs: T1.3 · Done: ACER, EU DG Energy (news and publications), CWaPE, CREG, Brugel and Amprion give items. Gap: VREG (time-out). Open: 50Hertz is off until a person decides (its imprint and its robots.txt do not agree).
   - RSS: ACER, EU DG Energy (news and publications), CWaPE.
   - Plain HTTP page adapter (port the idea of the troullos press-page adapter; robots.txt aware): CREG, VREG, Brugel, 50Hertz.
   - Done when: each one gives items, or is recorded as a gap.
@@ -156,19 +156,19 @@ What can run in parallel after G1: WS1, WS3, WS5 and WS7. WS7 works with fixture
   - Elia Open Data (load, wind, solar) and JAO Core into `series` / `observation`.
 - [ ] **T1.12** (P2) **Reddit.** Owner: _ · Needs: T1.2
   - Needs credentials. Social items never corroborate. Store no usernames.
-- [ ] **T1.13** (P0) **Schedules and admin.** Owner: _ · Needs: T1.2
+- [x] **T1.13** (P0) **Schedules and admin.** Owner: qaramanis (Claude) · Needs: T1.2 · Check: with the pipeline paused, "run now" started no run; after the resume the run succeeded. Schedules start only with `INGEST_SCHEDULES_ENABLED=true`. "Run now" also takes a backfill body (`files`, `maxItems`).
   - A BullMQ schedule for each enabled source.
   - Admin endpoints: run a source now, pause and resume the pipeline (`ADMIN_TOKEN`).
   - `ingest_run` rows.
   - Done when: a paused pipeline starts no jobs, and "run now" starts one.
-- [ ] **T1.14** (P1) **Parser tests.** Owner: _ · Needs: T1.3–T1.7
+- [ ] **T1.14** (P1) **Parser tests.** Owner: qaramanis (Claude) · Needs: T1.3–T1.7 · Done: recorded payloads and tests for the RSS, HTML listing, news sitemap and GDELT file adapters. Open: the GDELT DOC sample is hand-made (the API gave no answer to record); the Berlin assembly adapter (T1.7).
   - Record one real payload for each adapter in `apps/worker/test/fixtures/`. Write a test for each.
 
 ## WS2 — AI enrichment (`packages/ai`, queue `enrich`)
 
 Order of the steps for each article: pre-filter (T2.0), embedding (T2.4), clustering (T2.6), then Claude for each new event (T2.2). This order saves tokens (CLAUDE.md §6, "Token budget").
 
-- [ ] **T2.0** (P0) **Rule pre-filter `prefilter-v1`.** Owner: _ · Needs: T0.7, T2.3
+- [ ] **T2.0** (P0) **Rule pre-filter `prefilter-v1`.** Owner: qaramanis (Claude) · Needs: T0.7, T2.3 · Done: rules, anchors, skip reasons, config. On 2026-12-09 it skipped 523 of 851 articles (61%); the GDELT file adapter selects rows before this step. Open: the hand check of 30 skipped articles (T10.6), and the anchor threshold (0.43) with the eval set.
   - No LLM. It checks:
     - multilingual taxonomy patterns (port the troullos `risk/taxonomy.py` regexes);
     - gazetteer hits in BE, DE and the neighbours;
@@ -177,7 +177,7 @@ Order of the steps for each article: pre-filter (T2.0), embedding (T2.4), cluste
   - After embedding: similarity to topic anchor vectors (one short text for each category).
   - Store `skipped` with its reason. The thresholds are in config, with a version.
   - Done when: on one day of real articles, at least 70% are skipped, and a hand check of 30 skipped articles finds no relevant one.
-- [ ] **T2.1** (P0) **Claude client.** Owner: _ · Needs: T0.7
+- [ ] **T2.1** (P0) **Claude client.** Owner: qaramanis (Claude) · Needs: T0.7 · Done: all bullets, with tests on a fake SDK client. It calls `client.beta.messages.create` with `betaZodOutputFormat`, not `messages.parse`: server-side fallbacks are only in the beta API, and `parse` loses the usage of a cut output. Open: a call to the live API (no `ANTHROPIC_API_KEY` in `.env` yet).
   - `@anthropic-ai/sdk` only. Model ID and effort for each task come from config (default `claude-sonnet-5-5`; `low` for classification, `medium` for synthesis).
   - Structured output: `client.messages.parse` with `zodOutputFormat`.
   - Check `stop_reason` (refusal, max_tokens) and `parsed_output === null`.
@@ -185,7 +185,7 @@ Order of the steps for each article: pre-filter (T2.0), embedding (T2.4), cluste
   - `cache_control` on the fixed system prompt; typed SDK errors; usage log.
   - `llm_result` cache keyed by input hash, task, prompt version and model.
   - Done when: a second call with the same input reads the cache, and the tests mock the SDK.
-- [ ] **T2.2** (P0) **Classification `classify-v1`.** Owner: _ · Needs: T2.1, T2.6
+- [ ] **T2.2** (P0) **Classification `classify-v1`.** Owner: qaramanis (Claude) · Needs: T2.1, T2.6 · Done: the prompt, the schema, the job (up to 10 events in one request) and unit tests. Open: no run on the live API yet (no key), channels and asset mentions, the check with 20 sample articles.
   - One call for each new event: send its representative article (the best tier, then the earliest).
   - Classify again only when a tier-1 source joins the event.
   - Input: the title and the lead, at most 1,500 characters. Up to 10 events in one request.
@@ -215,13 +215,13 @@ Order of the steps for each article: pre-filter (T2.0), embedding (T2.4), cluste
   - Done when: the vectors are stored, and the similarity of 2 near-duplicate articles is higher than that of 2 unrelated ones.
 - [ ] **T2.5** (P1) **Embedding reference check.** Owner: _ · Needs: T2.4
   - A script compares 5 local vectors with vectors from the model-card code (sentence-transformers). Record the cosine distances.
-- [ ] **T2.6** (P0) **Clustering into events.** Owner: _ · Needs: T2.0, T2.4
+- [x] **T2.6** (P0) **Clustering into events.** Owner: qaramanis (Claude) · Needs: T2.0, T2.4 · Check: on 2026-12-09, 18 articles of one storm from 5 independent publishers made 1 event, and EN and NL articles joined one event. Open: the thresholds (0.72 and 0.86) are initial values; check them with the duplicate pairs of T10.7.
   - It runs before Claude, so it uses no LLM fields.
   - Candidates come from the HNSW search inside a 72-hour window.
   - Join an event when the cosine similarity passes its threshold, and the article is a MinHash copy or shares a gazetteer place or a project name. The thresholds are in config, with a version.
   - The event centroid is the mean vector, normalized.
   - Done when: copies of one story from 3 outlets make 1 event.
-- [ ] **T2.7** (P0) **Syndication and evidence.** Owner: _ · Needs: T2.6
+- [ ] **T2.7** (P0) **Syndication and evidence.** Owner: qaramanis (Claude) · Needs: T2.6 · Done: MinHash copies and `evidence-v1`, with a unit test for each status. Open: the brief labels (with T6.1).
   - MinHash ≥ 0.55 marks a copy (port troullos `intel/text.py`).
   - Evidence status:
     - confirmed: a tier-1 official source;
@@ -239,7 +239,7 @@ Order of the steps for each article: pre-filter (T2.0), embedding (T2.4), cluste
   - `pnpm eval`; results in `eval_snapshot`.
 - [ ] **T2.10** (P2) **Batch mode for backfills.** Owner: _ · Needs: T2.1
   - Batch API for more than 200 articles. No `fallbacks` in a batch.
-- [ ] **T2.11** (P0) **Token budget guard.** Owner: _ · Needs: T2.1
+- [ ] **T2.11** (P0) **Token budget guard.** Owner: qaramanis (Claude) · Needs: T2.1 · Done: `llm_usage`, the check before each call, a test with a tiny budget, the values in `GET /admin/status` of the worker. Open: a test that the waiting jobs run after the reset, and the admin page (T7.9).
   - `llm_usage` counts the tokens for each day, task and model (from `response.usage`, cached tokens included).
   - Before each call, check `LLM_DAILY_TOKEN_BUDGET_<TASK>`. When the budget is used up, the job waits until the next day and logs a warning.
   - The admin page shows the use and the budget of each task.
@@ -366,10 +366,10 @@ Order of the steps for each article: pre-filter (T2.0), embedding (T2.4), cluste
 
 ## WS7 — Web (`apps/web`)
 
-- [ ] **T7.1** (P0) **App shell.** Owner: _ · Needs: T0.2
+- [ ] **T7.1** (P0) **App shell.** Owner: qaramanis (Claude) · Needs: T0.2 · Done: shadcn/ui, TanStack Query provider, query-key factory, `data_origin` badge, evidence badge, and the home page with the event list (loading, empty and error states). Open: the theme switch, and the navigation entries of the later pages.
   - Navigation, shadcn/ui, theme, TanStack Query provider, query-key factory, `data_origin` badge.
   - A loading state, an empty state and an error state on each view.
-- [ ] **T7.2** (P0) **Read API.** Owner: _ · Needs: T0.6
+- [ ] **T7.2** (P0) **Read API.** Owner: qaramanis (Claude) · Needs: T0.6 · Done: `GET /api/events` (cursor, filters, Zod DTO) and the server read for the home page. Open: the endpoints of the later pages.
   - Route handlers or server components that read through `packages/db`. Each response has a Zod DTO.
   - Admin actions need `ADMIN_TOKEN`.
 - [ ] **T7.3** (P0) **`/brief`.** Owner: _ · Needs: T6.1

@@ -23,7 +23,19 @@ export const ingestJobSchema = z.discriminatedUnion("kind", [
     kind: z.literal("source"),
     sourceId: id,
     trigger: z.enum(["schedule", "manual"]),
+    /**
+     * A backfill: larger limits for this run only. `files` applies to the GDELT file sources (one file
+     * is 15 minutes of news).
+     */
+    backfill: z
+      .object({
+        files: z.number().int().min(1).max(96).optional(),
+        maxItems: z.number().int().min(1).max(500).optional(),
+      })
+      .optional(),
   }),
+  /** Deletes raw payloads and article text that are older than RAW_RETENTION_DAYS. */
+  z.object({ kind: z.literal("retention") }),
 ]);
 export type IngestJob = z.infer<typeof ingestJobSchema>;
 
@@ -36,6 +48,8 @@ export const enrichJobSchema = z.discriminatedUnion("kind", [
     /** Content hash at the time the job was added. A newer hash makes this job a no-op. */
     contentHash: z.string().min(1),
   }),
+  /** Claude classification of the events that wait for it: up to 10 events in one request. */
+  z.object({ kind: z.literal("classify") }),
 ]);
 export type EnrichJob = z.infer<typeof enrichJobSchema>;
 

@@ -46,7 +46,7 @@ services:
     restart: unless-stopped
 
   migrate:
-    # Applies the Drizzle migrations once, then stops (packages/db).
+    # Applies the Drizzle migrations and the reference seeds once, then stops (packages/db).
     build:
       context: .
       dockerfile: packages/db/Dockerfile
@@ -102,10 +102,23 @@ services:
       ENGINE_URL: http://engine:8000
       ADMIN_TOKEN: ${ADMIN_TOKEN:?set ADMIN_TOKEN in .env}
       NOTIFY_MODE: ${NOTIFY_MODE:-sandbox}
+      # Ingestion (CLAUDE.md §4, §8). Empty values use the defaults of packages/shared/src/env.ts.
+      INGEST_USER_AGENT: ${INGEST_USER_AGENT:-grid-risk-research-bot/0.1 (research prototype; respects robots.txt)}
+      INGEST_LOOKBACK_HOURS: ${INGEST_LOOKBACK_HOURS:-24}
+      INGEST_MAX_ITEMS_PER_SOURCE: ${INGEST_MAX_ITEMS_PER_SOURCE:-40}
+      INGEST_SCHEDULES_ENABLED: ${INGEST_SCHEDULES_ENABLED:-false}
+      RAW_RETENTION_DAYS: ${RAW_RETENTION_DAYS:-30}
+      # Claude (CLAUDE.md §6). With no key, the classification is off and events keep their rule categories.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_MODEL_CLASSIFY: ${LLM_MODEL_CLASSIFY:-claude-sonnet-5-5}
+      LLM_EFFORT_CLASSIFY: ${LLM_EFFORT_CLASSIFY:-low}
+      LLM_DAILY_TOKEN_BUDGET_CLASSIFY: ${LLM_DAILY_TOKEN_BUDGET_CLASSIFY:-1000000}
     ports:
       - "127.0.0.1:${WORKER_PORT:-3001}:3001"
     depends_on:
       redis:
+        condition: service_healthy
+      embeddings:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully

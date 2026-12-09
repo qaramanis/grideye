@@ -1,20 +1,56 @@
-// Worker entry point (CLAUDE.md §4): all queues, Bull Board, /health and graceful shutdown.
+// Worker entry point (CLAUDE.md §4): all queues, the stage handlers, schedules, Bull Board, /health and
+// graceful shutdown.
+import { createClassifier, createClaudeClient, createEmbeddingsClient } from "@grideye/ai";
 import { createDb } from "@grideye/db";
 import { parseEnv, workerEnvSchema } from "@grideye/shared";
+import { Redis } from "ioredis";
+import type { AppContext } from "./context";
+import { createEnrichHandler } from "./enrich";
+import { createLlmStore } from "./enrich/llm-store";
 import { createHttpApp } from "./http";
+import { createIngestHandler } from "./ingest";
+import { syncSchedules } from "./ingest/schedule";
+import { applyPipelinePaused, isPipelinePaused } from "./ingest/settings";
 import { createLogger } from "./logger";
 import { createQueues, createWorkers } from "./queues";
 
 const env = parseEnv(workerEnvSchema);
 const logger = createLogger(env.LOG_LEVEL);
 
-const { ping: pingDb, close: closeDb } = createDb(env.DATABASE_URL, { max: 5 });
+const { db, ping: pingDb, close: closeDb } = createDb(env.DATABASE_URL, { max: 8 });
+const redis = new Redis(env.REDIS_URL, { maxRetriesPerRequest: null });
+redis.on("error", (error) => logger.error({ err: error }, "redis error"));
 const queues = createQueues(env.REDIS_URL);
-const workers = createWorkers(env.REDIS_URL, queues, logger);
+
+const context: AppContext = {
+  env,
+  db,
+  redis,
+  queues,
+  logger,
+  embeddings: createEmbeddingsClient({ url: env.EMBED_URL, model: env.EMBED_MODEL }),
+  // With no key the pipeline still runs: events keep their rule-based categories.
+  classifier: env.ANTHROPIC_API_KEY
+    ? createClassifier({
+        claude: createClaudeClient({ apiKey: env.ANTHROPIC_API_KEY }),
+        store: createLlmStore(db),
+        model: env.LLM_MODEL_CLASSIFY,
+        effort: env.LLM_EFFORT_CLASSIFY,
+        dailyTokenBudget: env.LLM_DAILY_TOKEN_BUDGET_CLASSIFY,
+      })
+    : null,
+};
+
+const workers = createWorkers(
+  env.REDIS_URL,
+  queues,
+  { ingest: createIngestHandler(context), enrich: createEnrichHandler(context) },
+  logger,
+);
 
 for (const worker of workers) {
   worker.on("completed", (job) =>
-    logger.info({ queue: worker.name, jobId: job.id }, "job completed"),
+    logger.debug({ queue: worker.name, jobId: job.id }, "job completed"),
   );
   worker.on("failed", (job, error) =>
     logger.error({ queue: worker.name, jobId: job?.id, err: error }, "job failed"),
@@ -22,21 +58,34 @@ for (const worker of workers) {
   worker.on("error", (error) => logger.error({ queue: worker.name, err: error }, "worker error"));
 }
 
-const app = createHttpApp({
-  adminToken: env.ADMIN_TOKEN,
-  queues,
-  logger,
-  health: {
-    db: pingDb,
-    redis: async () => {
-      await queues.ingest.getJobCounts("waiting");
-    },
+const app = createHttpApp(context, {
+  db: pingDb,
+  redis: async () => {
+    await redis.ping();
   },
 });
 
 const server = app.listen(env.WORKER_PORT, () => {
-  logger.info({ port: env.WORKER_PORT, notifyMode: env.NOTIFY_MODE }, "worker started");
+  logger.info(
+    {
+      port: env.WORKER_PORT,
+      notifyMode: env.NOTIFY_MODE,
+      schedules: env.INGEST_SCHEDULES_ENABLED,
+      classifier: context.classifier ? context.classifier.model : "off (no ANTHROPIC_API_KEY)",
+    },
+    "worker started",
+  );
 });
+
+// Make the queues and the schedules match the database. A failure here must not stop /health.
+void (async () => {
+  try {
+    await applyPipelinePaused(queues, await isPipelinePaused(db));
+    await syncSchedules(db, queues, { enabled: env.INGEST_SCHEDULES_ENABLED, logger });
+  } catch (error) {
+    logger.error({ err: error }, "could not sync the pipeline state at start-up");
+  }
+})();
 
 let stopping = false;
 async function shutdown(signal: string) {
@@ -47,6 +96,7 @@ async function shutdown(signal: string) {
   // Workers finish their current job first.
   await Promise.allSettled(workers.map((worker) => worker.close()));
   await Promise.allSettled(Object.values(queues).map((queue) => queue.close()));
+  redis.disconnect();
   await closeDb();
   logger.info("stopped");
   process.exit(0);
