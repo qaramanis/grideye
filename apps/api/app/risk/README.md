@@ -12,6 +12,7 @@ Steps 2-5 of the GRIDEYE workflow: tag risk news, rank project delay risk, pick 
 | [`radar.py`](radar.py) | `risk-radar-v1` project delay radar (risk index 0-100, not a probability) and `siting-v1` corridor screen |
 | [`builder.py`](builder.py) | `scenario-builder-v2`: exposure around an event and plain-language scenario parsing |
 | [`simulate.py`](simulate.py) | `dcflow-gridkit-v2`: instant baseline vs risk DC load flow on the real grid |
+| [`redispatch.py`](redispatch.py) | `redispatch-v1`: market dispatch on observed hours, then least-cost redispatch within line ratings (HiGHS LP); cost by TSO area; validation against observed border flows |
 | [`zonal.py`](zonal.py) | `zonal-map-v1`: translate a node-level scenario for the PyPSA zonal model in `apps/sim` |
 
 ## API endpoints

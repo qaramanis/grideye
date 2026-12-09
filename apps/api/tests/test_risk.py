@@ -227,3 +227,14 @@ def test_social_pulse_tracks_opposition_chatter_without_corroborating(db, client
     rad = client.get("/v1/risk/radar?days=90", headers=h).json()
     rv = next(p for p in rad["projects"] if p["key"] == "ventilus")
     assert rv["social_pulse"]["corroborates"] is False and rv["social_pulse"]["post_count"] >= 2
+
+
+def test_redispatch_and_grid_validation_endpoints(db, client, as_user):
+    h = as_user("pieter.claes")
+    r = client.post("/v1/risk/scenario/redispatch", json={"disruption": "generation_trip", "country": "BE", "mw": 1000, "duration_hours": 24}, headers=h)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["engine"] == "redispatch-v1" and body["data_origin"] == "model" and body["headline"] and body["assumptions"]
+    v = client.get("/v1/risk/grid-model/validation?hours=1", headers=h).json()
+    assert v["data_origin"] == "model" and v["hours"] and "lines_over_rating_after_redispatch" in v["hours"][0]
+    assert client.get("/v1/risk/grid-model/validation").status_code == 401
