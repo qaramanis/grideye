@@ -11,7 +11,7 @@ from app.infra import network
 
 def test_engine_is_physically_consistent():
     net = network.network()
-    assert len(net.bus_ids) > 1500 and net.m > 2000
+    assert len(net.bus_ids) > 1400 and net.m > 2000  # PyPSA-Eur OSM network: full core (BE, NL, LU, DE), reduced ring
     # Injecting at a bus and withdrawing at the same bus moves nothing; KCL holds at every bus for a transfer.
     b = net.nearest_bus(51.27, 4.30, 220)
     tp = net.transfer_ptdf(b, "area")
@@ -45,7 +45,7 @@ def test_outage_redistribution():
 def test_infra_endpoints(client, as_user):
     h = as_user("pieter.claes")
     g = client.get("/v1/infra/grid", headers=h).json()
-    assert g["lines"]["features"] and g["substations"]["features"] and g["source"]["license"] == "CC BY 4.0"
+    assert g["lines"]["features"] and g["substations"]["features"] and g["source"]["license"].startswith("ODbL")
     s = client.get("/v1/infra/summary", headers=h).json()
     be = next(r for r in s["countries"] if r["country"] == "BE")
     assert be["total_circuit_km"] > 1000 and be["tso"] == "Elia"

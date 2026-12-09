@@ -124,10 +124,12 @@ def _type_changes(spec: S.ScenarioSpec) -> tuple[list[dict], str]:
         return changes, "; ".join(parts) + ". Thermal costs move with the calibrated base case; GB stays an external market."
     if t == "winter_stress":
         names = set(p.plants_out)
-        ids = [pl.id for pl in _plants() if pl.name in names]
+        pls = [pl for pl in _plants() if pl.name in names]
+        ids = [pl.id for pl in pls]
         changes = [{"type": "load", "factor": p.demand_factor}, {"type": "renewables", "groups": ["wind_onshore", "wind_offshore"], "factor": p.wind_factor}]
         if ids:
-            changes.append({"type": "plant_outage", "plant_ids": ids, "names": sorted(names)})
+            changes.append({"type": "plant_outage", "plant_ids": ids, "names": sorted(names), "mw": [pl.mw for pl in pls], "fuels": [pl.fuel for pl in pls],
+                            "zones_of": [pl.country for pl in pls]})
         return changes, f"Demand x{p.demand_factor:g}, wind output x{p.wind_factor:g}" + (f", {len(ids)} plant(s) out" if ids else "") + " over the modelled week."
     if t == "solar_surplus":
         changes = [{"type": "renewables", "groups": ["solar"], "factor": p.solar_factor}, {"type": "load", "factor": p.demand_factor}]

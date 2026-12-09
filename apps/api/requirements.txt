@@ -6,6 +6,7 @@ fastapi==0.115.0
 feedparser==6.0.14
 httpx==0.29.0
 numpy==2.5.5
+highspy==1.16.0
 pgvector==0.5.1
 psycopg[binary]==3.3.9
 pydantic==2.14.4

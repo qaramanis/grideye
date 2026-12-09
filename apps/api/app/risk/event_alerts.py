@@ -17,7 +17,7 @@ email to the same parties. Actions depend on the time left before the event. Eve
 recorded as ``simulated`` in an outbox and never contacts anyone (no live call or email adapter exists here).
 
 Grid impact: the worst case is modelled, i.e. the substation nearest to the event is forced out of service (zero flow
-through it), on the DC load-flow model (``dcflow-gridkit-v1``) of the public GridKit 220-380 kV network. Mitigation
+through it), on the DC load-flow model (``dcflow-gridkit-v2``) of the public GridKit 220-380 kV network. Mitigation
 re-runs the same outage with wind and solar availability from the Open-Meteo forecast for the next hour and the next
 day at the site. Results are model outputs for screening, never Elia measurements.
 
@@ -607,7 +607,7 @@ def grid_impact(alert: dict, db: Session | None = None, duration_hours: float = 
             "definition": "Demand = modelled country load (live latest hour where stored); substation load = net load allocated to the lost substation "
                           "(load-allocation-v1, model estimate); unserved = load on substations cut off from the grid."}
     return {
-        "available": True, "engine": simulate.ENGINE, "load": load, "affected_substations": list(affected.values())[:30], "affected_lines": lines[:30], "data_origin": "model", "label": "Model output (dcflow-gridkit-v1), not an Elia measurement",
+        "available": True, "engine": simulate.ENGINE, "load": load, "affected_substations": list(affected.values())[:30], "affected_lines": lines[:30], "data_origin": "model", "label": "Model output (dcflow-gridkit-v2), not an Elia measurement",
         "scenario": (f"{hzd['label']}: line {line['name']} ({line['kv']} kV) trips for {duration_hours:g} h: zero flow through it." if line else
                      f"Worst case: {site['name']} ({site['kv']} kV) forced out of service for {duration_hours:g} h: zero flow through it."),
         "substation": site, "duration_hours": duration_hours,
@@ -776,7 +776,7 @@ def paper(rep: dict) -> str:
     L += ["## 3. Evidence", ""] + [f"- [{e['label'].upper()}] {e['text']}" for e in rep["evidence"]] + [""]
     if grid.get("available"):
         ld = grid["load"]
-        L += ["## 4. Grid scenario (model output, dcflow-gridkit-v1)", "", grid["scenario"], "", grid["result"]["headline"], "",
+        L += ["## 4. Grid scenario (model output, dcflow-gridkit-v2)", "", grid["scenario"], "", grid["result"]["headline"], "",
               "### Load and consumption", "",
               f"- {ld['country']} demand in the model: {_mw(ld['demand_mw'])} ({ld['load_source']})",
               f"- Load at the lost substation: {_mw(ld['substation_load_mw'])}",

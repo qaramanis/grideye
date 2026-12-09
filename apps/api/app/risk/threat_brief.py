@@ -252,7 +252,8 @@ def _nearest_site(lat: float, lon: float) -> dict:
     sites = [{"name": o["name"], "kind": "office", "lat": o["lat"], "lon": o["lon"]} for o in OFFICES]
     sites += [{"name": g["name"], "kind": "site", "lat": g["lat"], "lon": g["lon"]} for g in GROUP_SITES]
     sites += [{"name": p["name"], "kind": "project", "lat": p["lat"], "lon": p["lon"]} for p in grid_projects.PROJECTS]
-    sites += [{"name": b["name"], "kind": "substation", "lat": b["lat"], "lon": b["lon"]} for b in _substations()]
+    # Unnamed grid buses ("near <town>") tell Security nothing: only named substations count as sites.
+    sites += [{"name": b["name"], "kind": "substation", "lat": b["lat"], "lon": b["lon"]} for b in _substations() if not b["name"].startswith("near ")]
     best = min(sites, key=lambda s: _km(lat, lon, s["lat"], s["lon"]))
     return {"name": best["name"], "kind": best["kind"], "distance_km": round(_km(lat, lon, best["lat"], best["lon"]), 1)}
 

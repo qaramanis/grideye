@@ -1,4 +1,4 @@
-"""Baseline vs risk-scenario network simulation on the real 220-380 kV grid (``dcflow-gridkit-v1``).
+"""Baseline vs risk-scenario network simulation on the real 220-380 kV grid (``dcflow-gridkit-v2``).
 
 Step 5 of the GRIDEYE workflow, fast path: two DC load flows on the GridKit model of the continental core
 (Elia, 50Hertz and neighbours), one without and one with the chosen disruption. It answers in about a second,
@@ -36,7 +36,7 @@ from ..infra import load_allocation
 from ..infra.network import BASE_MVA, LIMITATIONS, _km, network, station_buses
 from ..reference.plants import dataset as plant_dataset
 
-ENGINE = "dcflow-gridkit-v1"
+ENGINE = "dcflow-gridkit-v2"
 
 #: Typical share of installed capacity producing in an average hour (assumption, per fuel).
 AVAILABILITY = {"Nuclear": 0.85, "Coal": 0.45, "Gas": 0.40, "Oil": 0.05, "Hydro": 0.35, "Wind": 0.30, "Solar": 0.10, "Biomass": 0.60, "Waste": 0.60,
@@ -52,6 +52,12 @@ CONDITIONS = {
 LIVE_LOAD = ("BE", "DE", "NL", "FR")
 PLANT_MAX_KM = 60.0
 OVERLOAD_PCT = 100.0
+#: Materiality of a *new* overload (v2). A line counts as newly overloaded only when the scenario takes it to at least
+#: 105% of its typical rating, at least 5 points above its baseline loading and at least 10 MW above its baseline flow.
+#: Below that, the change is inside the error of typical ratings and a stylised base case (v1 counted 99.9 -> 100.1%).
+NEW_OVERLOAD_PCT = 105.0
+NEW_OVERLOAD_MIN_POINTS = 5.0
+NEW_OVERLOAD_MIN_MW = 10.0
 #: Value of lost load (EUR/MWh) where an official figure exists: Belgium's VoLL in the draft Royal Decree assessed in
 #: Commission Decision (EU) 2022/639 (https://eur-lex.europa.eu/eli/dec/2022/639/oj). Other countries: not set, no value shown.
 VOLL_EUR_MWH = {"BE": {"value": 16033.0, "source": "Belgian VoLL, Commission Decision (EU) 2022/639", "url": "https://eur-lex.europa.eu/eli/dec/2022/639/oj"}}
@@ -301,7 +307,9 @@ def run(params: dict, db: Session | None = None, top: int = 15) -> dict:
 
     over0 = {int(k) for k in lines if load0[k] > OVERLOAD_PCT}
     over1 = {int(k) for k in lines if k not in opened and load1[k] > OVERLOAD_PCT}
-    new_over = sorted(over1 - over0, key=lambda k: -load1[k])
+    material = {int(k) for k in over1 if load1[k] >= NEW_OVERLOAD_PCT and load1[k] - load0[k] >= NEW_OVERLOAD_MIN_POINTS
+                and abs(f1[k]) - abs(f0[k]) >= NEW_OVERLOAD_MIN_MW}
+    new_over = sorted(material - over0, key=lambda k: -load1[k])
     by_cc_delta: dict[str, float] = {}
     for k in lines:
         for cc in net.branch_info(int(k))["countries"]:
@@ -316,6 +324,8 @@ def run(params: dict, db: Session | None = None, top: int = 15) -> dict:
                                              "net_load_mw": round(float(-inj0[net.idx[b]]), 1)} for b in lost_buses],
                        "derated": [net.branch_info(k) | {"remaining_rating_pct": round(s * 100)} for k, s in derate.items()]},
         "baseline": {"overloaded_lines": len(over0), "countries": summ0},
+        "materiality": {"new_overload_pct": NEW_OVERLOAD_PCT, "min_points_above_baseline": NEW_OVERLOAD_MIN_POINTS, "min_mw_above_baseline": NEW_OVERLOAD_MIN_MW,
+                        "definition": "A line is newly overloaded only if the scenario takes it to at least 105% of its typical rating, 5 points and 10 MW above its baseline."},
         "generation_trip": trip,
         "risk": {"overloaded_lines": len(over1), "countries": summ1, "islanded_substations": int(island.sum()),
                  "islanded": [{"bus_id": int(net.bus_ids[i]), "name": net.buses[net.bus_ids[i]]["name"], "kv": net.buses[net.bus_ids[i]]["kv"],

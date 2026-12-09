@@ -329,3 +329,14 @@ Scenarios no longer spread each country's demand equally over its substations.
 - `routing-v2`: phone call, WhatsApp or email by likelihood, severity and time left (sandbox only).
 - Pop-up (`components/alert-popup.tsx`): a new event with likelihood 70+ (or severity 2+ within 24 h) opens a card that runs its grid scenario and proposes the first actions and the channel; dismissals are remembered per browser.
 - A synthetic icing demonstration (Ardennes, -2.5 °C, RH 97 %, 11 m/s, freezing rain) shows the chain when the real forecast is calm.
+
+## Grid model v2: PyPSA-Eur OSM network and redispatch (2026-12-09)
+
+- **Network** (`grid-osm-v1`): the PyPSA-Eur OSM prebuilt network (Zenodo v0.8, ODbL) replaces GridKit 2022. 1,472 buses (BE 72, NL 61, LU 16, DE 798 in full; FR, AT, CH, CZ, PL, DK as a reduced ring), 2,093 lines with their own thermal ratings and reactances, 21 HVDC links as controllable flows. Rebuilt by the "Grid model" workflow, which commits `grid.json`, `fleet.json` and `grid_validation.json`.
+- **Plants** (`fleet-ppm-v1`): powerplantmatching replaces WRI 2021, with retirements.
+- **Redispatch** (`redispatch-v1`): every scenario now runs market dispatch, then a least-cost redispatch that keeps BE, NL, LU and DE lines within their ratings, on up to 6 observed hours. The card shows redispatch MWh and cost by Elia and 50Hertz area, curtailment, CO2 and the lines that newly reach their limit. On the stylised hour the base case needs about 1.2-1.4 GW of German redispatch and ends with no line over its rating (GridKit had 72 lines over 100%).
+- **Scenario fixes:** tenders and cyber items no longer become outage cards; country-level events no longer pick the nearest 380 kV line; new overloads need 105%, +5 points and +10 MW; climate blockades and drone overflights draft plant or substation unavailability.
+- **Costs** (`elia-cost-v3`): redispatch from the optimiser, by TSO area.
+- **Market model** (`pypsa-zonal-v2`): clustered unit commitment, powerplantmatching units, observed or ENTSO-E NTC.
+- **New endpoints:** `POST /v1/risk/scenario/redispatch`, `GET /v1/risk/grid-model/validation`.
+- **Limits:** steady state only; the 50Hertz area is a box; border-flow validation needs stored Energy-Charts data (runs on Vercel or in Actions); seasonal ratings only (dynamic ratings and ERA5 in v3).

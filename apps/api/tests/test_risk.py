@@ -86,7 +86,7 @@ def test_scenario_builder_and_baseline_vs_risk_run(db, client, as_user):
     assert parsed["params"]["disruption"] == "substation_outage" and parsed["params"]["duration_hours"] == 72 and parsed["params"]["conditions"] == "low_wind"
     assert not parsed["missing"] and parsed["why"]["bus_id"].startswith("substation named")
     run = client.post("/v1/risk/scenario/run", json=parsed["params"], headers=h).json()
-    assert run["engine"] == "dcflow-gridkit-v1" and run["data_origin"] == "model" and run["assumptions"] and run["limitations"]
+    assert run["engine"] == "dcflow-gridkit-v2" and run["data_origin"] == "model" and run["assumptions"] and run["limitations"]
     assert run["disruption"]["lost_substations"][0]["name"] == "Zeebrugge" and abs(run["risk"]["unserved_mwh"] - run["risk"]["unserved_mw"] * 72) < 10
     assert run["risk"]["value_of_lost_load"][0]["voll_eur_mwh"] == 16033.0 and "2022/639" in run["risk"]["value_of_lost_load"][0]["source"]
     assert run["impact"]["headline"] and all("coords" in r for r in run["impact"]["largest_flow_changes"])
@@ -130,7 +130,8 @@ def test_simulation_uses_load_allocation():
     from app.risk.simulate import run
 
     net = network()
-    bus = next(b for b in net.bus_ids if net.buses[b]["name"] == "Drogenbos")
+    # The OSM network has no station names in Brussels: take the 380 kV bus nearest Drogenbos (50.796 N, 4.316 E).
+    bus = min((b for b in net.bus_ids if net.buses[b].get("country") == "BE"), key=lambda b: (net.buses[b]["lat"] - 50.796) ** 2 + (net.buses[b]["lon"] - 4.316) ** 2)
     out = run({"disruption": "substation_outage", "bus_id": bus, "duration_hours": 1})
     assert out["load_model"]["version"] == la.VERSION and out["baseline"]["countries"]["BE"]["load_allocation"] == la.VERSION
     # Brussels' substation carries far more than an equal share of Belgian demand, so its outage cuts off more than an equal split would.
@@ -226,3 +227,14 @@ def test_social_pulse_tracks_opposition_chatter_without_corroborating(db, client
     rad = client.get("/v1/risk/radar?days=90", headers=h).json()
     rv = next(p for p in rad["projects"] if p["key"] == "ventilus")
     assert rv["social_pulse"]["corroborates"] is False and rv["social_pulse"]["post_count"] >= 2
+
+
+def test_redispatch_and_grid_validation_endpoints(db, client, as_user):
+    h = as_user("pieter.claes")
+    r = client.post("/v1/risk/scenario/redispatch", json={"disruption": "generation_trip", "country": "BE", "mw": 1000, "duration_hours": 24}, headers=h)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["engine"] == "redispatch-v1" and body["data_origin"] == "model" and body["headline"] and body["assumptions"]
+    v = client.get("/v1/risk/grid-model/validation?hours=1", headers=h).json()
+    assert v["data_origin"] == "model" and v["hours"] and "lines_over_rating_after_redispatch" in v["hours"][0]
+    assert client.get("/v1/risk/grid-model/validation").status_code == 401

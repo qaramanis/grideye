@@ -1,6 +1,6 @@
 """Physics-informed screening on the real European transmission topology (engine ``ptdf-gridkit-v1``).
 
-Network: the GridKit extract of the ENTSO-E map (``data/grid.json``, 220-380 kV, continental core
+Network: the PyPSA-Eur OSM prebuilt network (``data/grid.json``, ``grid-osm-v1``, 220-380 kV, continental core
 around Elia and 50Hertz). Method: linearised DC load flow on the largest synchronous component,
 with power transfer distribution factors (PTDF) and line outage distribution factors (LODF).
 
@@ -31,8 +31,8 @@ X_TRAFO_PU = 0.02  # 100 MVA base
 BASE_MVA = 100.0
 
 LIMITATIONS = [
-    "Topology from an unofficial 2022 extract of the ENTSO-E map (220-380 kV). Elia's 150 kV and lower networks are not included.",
-    "Lossless DC load flow with typical line parameters (reactance and thermal rating per voltage level); real ratings, phase shifters and HVDC set-points are not modelled.",
+    "Topology from the PyPSA-Eur OSM prebuilt network (OpenStreetMap, 220-380 kV; neighbour ring at 380 kV only). Elia's 150 kV and lower networks are not included.",
+    "Lossless DC load flow with PyPSA-Eur line-type parameters (reactance and thermal rating per line, from the OSM record); real ratings, phase shifters and HVDC set-points are not modelled.",
     "Results are the incremental flows caused by the change. Today's base-case flows are not modelled; free headroom on each line is an explicit assumption you can change.",
     "N-1 screening covers outages of the lines most affected by the change, not a full contingency analysis.",
     "Screening output of a model, not an Elia connection study or a capacity offer.",
@@ -60,8 +60,13 @@ class Network:
             if ln["uc"] or ln["b0"] not in self.buses or ln["b1"] not in self.buses or ln["b0"] == ln["b1"]:
                 continue
             kv = ln["kv"] if ln["kv"] in X_OHM_KM else 380
-            x = X_OHM_KM[kv] * max(ln["km"], 0.5) / ln["circuits"] / (kv**2 / BASE_MVA)
-            branches.append(("line", ln["id"], ln["b0"], ln["b1"], x, RATING_MVA[kv] * ln["circuits"], kv))
+            # PyPSA-Eur line-type values per line where the source has them (OSM prebuilt network), else typical ones per level.
+            v_nom = ln.get("kv_raw") or kv
+            x_ohm = ln.get("x_ohm")
+            x = (x_ohm if x_ohm else X_OHM_KM[kv] * max(ln["km"], 0.5) / ln["circuits"]) / (v_nom**2 / BASE_MVA)
+            x = max(x, 1e-5)
+            rating = ln.get("s_nom") or RATING_MVA[kv] * ln["circuits"]
+            branches.append(("line", ln["id"], ln["b0"], ln["b1"], x, rating, kv))
         for t in d["transformers"]:
             if t["b0"] in self.buses and t["b1"] in self.buses and t["b0"] != t["b1"]:
                 branches.append(("trafo", t["id"], t["b0"], t["b1"], X_TRAFO_PU, None, None))
@@ -226,7 +231,7 @@ def connection_scenario(*, mw: float, bus_id: int | None = None, lat: float | No
             "verdict": _verdict(mw, cap_n0, cap_n1),
         },
         "lines": rows, "line_flows": flows_geo,
-        "method": "DC load flow PTDF on the GridKit 220-380 kV topology; N-1 via LODF for the 10 most affected lines.",
+        "method": "DC load flow PTDF on the OSM 220-380 kV topology; N-1 via LODF for the 10 most affected lines.",
         "limitations": LIMITATIONS,
     }
 
@@ -290,7 +295,7 @@ def hosting_ranking(country: str | None = None, free_headroom_pct: float = 30.0,
 
 
 def station_buses(bus: int) -> set[int]:
-    """All voltage levels of the substation a bus belongs to (GridKit station id), so a substation outage takes the
+    """All voltage levels of the substation a bus belongs to (station id), so a substation outage takes the
     whole site out, not only one voltage level."""
     net = network()
     st = net.buses.get(bus, {}).get("station")

@@ -15,7 +15,15 @@ import traceback
 from datetime import UTC, datetime, timedelta
 
 from . import MODEL_VERSION, news
-from .config import ASSUMPTIONS_NOTE, EMISSIONS_T_PER_MWH, GB_PRICE, LINKS, MARGINAL_COST, VOLL, ZONES
+from .config import (
+    ASSUMPTIONS_NOTE,
+    EMISSIONS_T_PER_MWH,
+    GB_PRICE,
+    LINKS,
+    MARGINAL_COST,
+    VOLL,
+    ZONES,
+)
 from .data import Inputs, fetch
 from .model import build, prepare, results, solve, validation
 
@@ -131,7 +139,9 @@ def main(argv: list[str] | None = None) -> int:
         if conn:
             with conn.transaction():
                 store(conn, res, a.runner, run_id)
-            from .requests import process  # queued risk scenarios ride along with the daily run
+            from .requests import (
+                process,  # queued risk scenarios ride along with the daily run
+            )
 
             try:
                 process(conn, inp)
