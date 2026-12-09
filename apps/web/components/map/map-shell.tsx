@@ -105,10 +105,10 @@ export function MapShell() {
           onInspectAsset={setInspectedAsset}
         />
 
-        {/* Floating Top-Left Compact Indicator Control Bar */}
+        {/* Floating Top-Left Cloudflare-Style Indicator Control Bar */}
         <div
           style={{ left: `calc(${cover} + 0.75rem)` }}
-          className="absolute top-3 z-10 flex max-w-[calc(100%-22rem)] flex-wrap items-center gap-1.5 rounded-xl border border-border-strong bg-card px-2.5 py-1.5 shadow-md max-md:left-3 max-md:max-w-[calc(100%-1.5rem)]"
+          className="absolute top-3 z-10 flex max-w-[calc(100%-22rem)] flex-wrap items-center gap-1.5 rounded-lg border border-border-strong bg-card px-2.5 py-1.5 shadow-sm max-md:left-3 max-md:max-w-[calc(100%-1.5rem)]"
         >
           {simStage === 0 ? (
             <Button
@@ -117,7 +117,7 @@ export function MapShell() {
                 setSelectedKey(null);
                 startSimulation();
               }}
-              className="h-7 gap-1.5 px-2.5 text-xs"
+              className="h-7 gap-1.5 rounded-md bg-brand-orange px-3 text-xs font-semibold text-white hover:bg-warning"
             >
               <Play className="size-3.5" />
               Simulate Attack
@@ -200,10 +200,10 @@ export function MapShell() {
                 key={key}
                 type="button"
                 onClick={() => setToggles((t) => ({ ...t, [key]: !t[key] }))}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[10.5px] font-medium transition-colors ${
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
                   toggles[key]
                     ? "border-primary-border bg-primary-subtle text-primary"
-                    : "border-border bg-background text-muted-foreground hover:text-foreground"
+                    : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
                 }`}
               >
                 <span className={`size-2 rounded-full ${swatch}`} />

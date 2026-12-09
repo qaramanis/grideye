@@ -30,7 +30,7 @@ export const metadata: Metadata = {
 // The app has one theme, and it is light (globals.css). The value is the grey of the top bar (--sidebar):
 // change them together.
 export const viewport: Viewport = {
-  themeColor: "#EDF0F4",
+  themeColor: "#FFFFFF",
   colorScheme: "light",
 };
 

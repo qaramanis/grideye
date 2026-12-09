@@ -3,12 +3,8 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
-/* Translucent surfaces (the sticky header) become solid for people who ask for less transparency. */
 @custom-variant reduce-transparency (@media (prefers-reduced-transparency: reduce));
 
-/* Motion curves. The built-in CSS curves are too weak: a strong ease-out gives instant feedback.
- * `ease-drawer` (the iOS drawer curve) is for a panel that opens or closes at the edge of the screen:
- * the sidebar and the sheet. */
 @theme {
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
@@ -60,6 +56,9 @@
   --color-balanced-subtle: var(--balanced-subtle);
   --color-balanced-foreground: var(--balanced-foreground);
   --color-balanced: var(--balanced);
+  --color-brand-orange: var(--brand-orange);
+  --color-brand-orange-subtle: var(--brand-orange-subtle);
+  --color-brand-orange-border: var(--brand-orange-border);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -78,131 +77,108 @@
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
   --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
+  --radius-md: calc(var(--radius) * 0.85);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-xl: calc(var(--radius) * 1.25);
+  --radius-2xl: calc(var(--radius) * 1.5);
+  --radius-3xl: calc(var(--radius) * 1.8);
+  --radius-4xl: calc(var(--radius) * 2.2);
 }
 
 /*
- * The GRIDEYE palette (made again from zero on 2026-12-09, user request). One light theme.
- * All colours come from one blue hue (OKLCH 255-260): the greys are blue greys, and the accent is blue.
- *
- * The 60-30-10 rule:
- *   60 %  surfaces   page #F8F9FB, cards and popovers #FFFFFF
- *   30 %  greys      frame (sidebar, top bar) and secondary fills #EDF0F4, borders #DFE2E7 / #CBD0D7,
- *                    text: ink #131B27, soft ink #39404C, muted #5E656F
- *   10 %  blue       #1660CA: primary actions, links, stat numbers, live marks, "Prepare", focus
- * Two signal colours, for status only (never for decoration):
- *         critical  #C92A28: "Act now", errors, sources that disagree
- *         model     #694DAF: model output and synthetic data (never show them as real data)
- *
- * Rules:
- * - Use the tokens below (for example `bg-primary`, `text-foreground-soft`, `border-border-strong`).
- *   Do not add other colours, and do not use the default Tailwind colour scales.
- * - Never put an opacity modifier on a colour (`bg-primary/80`, `text-foreground/75`) and never mix a
- *   colour with `transparent`. Each state has its own solid token: `*-hover`, `*-subtle`, `*-border`,
- *   `ring-soft`. If a state has no token, add one here.
- * - Each family has the same steps: the solid colour (fills and text), `-foreground` (text on the
- *   solid fill), `-hover` (the solid fill under the pointer), `-subtle` (a tint behind text of the
- *   solid colour), `-border` (a tinted border or underline).
- *
- * Contrast (WCAG 2), checked with the sRGB values:
- *   ink on white 17.3, on page 16.4, on frame 15.1 · soft ink on white 10.4
- *   muted on white 5.9, on page 5.6, on muted 5.3, on frame 5.2, on frame hover 4.7
- *   blue on white 5.9, on page 5.6, on frame 5.2, on blue subtle 5.2 · white on blue 5.9, on blue hover 7.3
- *   critical on white 5.5, on critical subtle 4.9, on its hover 4.6 · white on critical 5.5
- *   model on white 6.4, on model subtle 5.7
- *   focus ring #4B86DC on white 3.7, on page 3.5, on frame 3.2 (non-text minimum: 3)
+ * Cloudflare-inspired Light Theme for GRIDEYE.
+ * Ultra-clean pure white surfaces (#FFFFFF) over alabaster canvas (#F9FAFB), crisp 1px borders (#E5E7EB),
+ * high-contrast neutral ink (#1D1F24), Cloudflare Blue (#0051C3) interactive primary, Cloudflare Tangerine
+ * (#F38020) brand energy, and high-legibility solid semantic tokens (no opacity modifiers).
  */
 :root {
   color-scheme: light;
 
-  /* Text */
-  --foreground: #131b27;
-  --foreground-soft: #39404c;
-  --muted-foreground: #5e656f;
+  /* Text — WCAG AAA/AA high legibility */
+  --foreground: #1d1f24;
+  --foreground-soft: #3f4654;
+  --muted-foreground: #667085;
 
-  /* 60 %: surfaces */
-  --background: #f8f9fb;
+  /* Surfaces — pure white cards & chrome over ultra-clean alabaster page */
+  --background: #f9fafb;
   --card: #ffffff;
   --card-foreground: var(--foreground);
   --popover: #ffffff;
   --popover-foreground: var(--foreground);
 
-  /* 30 %: greys */
-  --muted: #f1f4f7;
-  --secondary: #edf0f4;
-  --secondary-hover: #e4e8ed;
+  /* Neutral fills & crisp hairline borders */
+  --muted: #f3f4f6;
+  --secondary: #f3f4f6;
+  --secondary-hover: #e5e7eb;
   --secondary-foreground: var(--foreground);
-  --accent: #edf0f4;
+  --accent: #f3f4f6;
   --accent-foreground: var(--foreground);
-  --border: #dfe2e7;
-  --border-strong: #cbd0d7;
-  --input: var(--border-strong);
-  --input-hover: #a8afb7;
-  /* The empty part of a meter. */
-  --track: var(--border-strong);
+  --border: #e5e7eb;
+  --border-strong: #d1d5db;
+  --input: #d1d5db;
+  --input-hover: #9ca3af;
+  --track: #e5e7eb;
 
-  /* 10 %: blue */
-  --primary: #1660ca;
-  --primary-hover: #0f52b2;
+  /* Primary — Cloudflare Dashboard Blue */
+  --primary: #0051c3;
+  --primary-hover: #003e99;
   --primary-foreground: #ffffff;
-  --primary-subtle: #e8f1fe;
-  --primary-border: #a0c0ee;
-  /* Focus: the solid ring (3.7 on white) on an element with no border of its own; the soft halo
-     around an element whose border becomes `ring` at the same time. */
-  --ring: #4b86dc;
-  --ring-soft: #c2d9fc;
+  --primary-subtle: #edf4ff;
+  --primary-border: #b8d4fe;
+  --ring: #2563eb;
+  --ring-soft: #dbeafe;
 
-  /* Signal: critical */
-  --critical: #c92a28;
-  --critical-hover: #b32322;
+  /* Brand Accent — Cloudflare Tangerine */
+  --brand-orange: #f38020;
+  --brand-orange-subtle: #fff4eb;
+  --brand-orange-border: #fcd5b5;
+
+  /* Signal: critical red */
+  --critical: #d92d20;
+  --critical-hover: #b42318;
   --critical-foreground: #ffffff;
-  --critical-subtle: #ffeeec;
-  --critical-subtle-hover: #fee7e4;
-  --critical-border: #f4b5ad;
+  --critical-subtle: #fef3f2;
+  --critical-subtle-hover: #fee4e2;
+  --critical-border: #fecdca;
   --destructive: var(--critical);
 
-  /* Signal: model output and synthetic data */
-  --model: #694daf;
-  --model-subtle: #f2f0fe;
-  --model-border: #c2b8ee;
+  /* Signal: model / synthetic output */
+  --model: #6941c6;
+  --model-subtle: #f4f3ff;
+  --model-border: #d9d6fe;
 
-  /* Signal: escalating warning (orange) & balanced grid reroute (emerald) */
-  --warning: #d97706;
+  /* Signal: escalating warning (amber-orange) */
+  --warning: #d9680b;
   --warning-foreground: #ffffff;
-  --warning-subtle: #fff7ed;
-  --warning-border: #fdba74;
+  --warning-subtle: #fff4eb;
+  --warning-border: #fcd5b5;
 
-  --balanced: #15803d;
+  /* Signal: balanced / operational green */
+  --balanced: #0e8a44;
   --balanced-foreground: #ffffff;
-  --balanced-subtle: #f0fdf4;
-  --balanced-border: #86efac;
+  --balanced-subtle: #ecfdf3;
+  --balanced-border: #abefc6;
 
-  /* The frame: the sidebar and the top bar are one grey (the user rule of 2026-12-09: grey, not
-     blue). Ink text 15.1, muted text 5.2. The hover and active fill is a darker grey (ink 13.8, blue
-     4.7). The focus ring is blue (5.2). */
-  --sidebar: #edf0f4;
+  /* Pure White Cloudflare Sidebar & Top Bar Chrome */
+  --sidebar: #ffffff;
   --sidebar-foreground: var(--foreground);
   --sidebar-muted-foreground: var(--muted-foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e1e6eb;
+  --sidebar-accent: #f3f4f6;
   --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: #d9dde2;
+  --sidebar-border: #e5e7eb;
   --sidebar-ring: var(--primary);
 
-  /* Charts: blue, sky, navy, blue grey, periwinkle. Not the signal colours: a chart series is not a status. */
-  --chart-1: #1660ca;
-  --chart-2: #58afe0;
-  --chart-3: #273c64;
-  --chart-4: #a1acbb;
-  --chart-5: #b0bbeb;
+  /* Charts */
+  --chart-1: #0051c3;
+  --chart-2: #f38020;
+  --chart-3: #0e8a44;
+  --chart-4: #6941c6;
+  --chart-5: #0284c7;
 
-  --radius: 0.625rem;
+  /* Crisp 8px Cloudflare geometry */
+  --radius: 0.5rem;
 }
 
 @layer base {
@@ -211,7 +187,6 @@
   }
   html {
     @apply font-sans;
-    /* The page does not move sideways when a filter makes the list short enough to lose its scroll bar. */
     scrollbar-gutter: stable;
     -webkit-tap-highlight-color: transparent;
   }
@@ -219,6 +194,7 @@
     @apply bg-background text-foreground;
     font-synthesis-weight: none;
     text-rendering: optimizeLegibility;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
   ::selection {
     @apply bg-primary-subtle text-foreground;

@@ -5,10 +5,10 @@ import type { ReactNode } from "react";
 
 export default function PagesLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex flex-1 flex-col">
-      <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-10">{children}</div>
-      <footer className="border-t">
-        <div className="mx-auto grid w-full max-w-6xl gap-x-10 gap-y-2 px-4 py-5 text-xs leading-relaxed text-muted-foreground sm:grid-cols-2 sm:px-6">
+    <div className="flex flex-1 flex-col bg-background">
+      <div className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6 sm:py-6">{children}</div>
+      <footer className="border-t border-border bg-card">
+        <div className="mx-auto grid w-full max-w-7xl gap-x-10 gap-y-2 px-4 py-4 text-xs leading-relaxed text-muted-foreground sm:grid-cols-2 sm:px-6">
           <p>
             <span className="font-medium text-foreground-soft">Prototype.</span> GRIDEYE does not
             replace operational grid-control or emergency systems.

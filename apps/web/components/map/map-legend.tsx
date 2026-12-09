@@ -22,7 +22,7 @@ export function MapLegend({
     <div
       role="region"
       aria-label="Belgium grid legend"
-      className="absolute top-3 right-3 z-10 w-[238px] rounded-xl border border-border-strong bg-card px-3 py-2.5 text-xs text-card-foreground shadow-md max-sm:hidden"
+      className="absolute top-3 right-3 z-10 w-[248px] rounded-lg border border-border-strong bg-card px-3.5 py-3 text-xs text-card-foreground shadow-sm max-sm:hidden"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="font-mono text-[10px] font-bold tracking-wider uppercase text-foreground">
