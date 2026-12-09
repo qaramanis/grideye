@@ -1,12 +1,10 @@
 "use client";
 
-// The legend of the event pins, in the top right corner of the map. It also holds the states of the
-// pin data (loading, empty, error), and it says how many active events have no point: the map does
-// not show them, and the event list does.
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import type { BelgiumGridData } from "./belgium-grid-layers";
 
 function Key({ className, children }: { className: string; children: string }) {
   return (
@@ -17,18 +15,37 @@ function Key({ className, children }: { className: string; children: string }) {
   );
 }
 
+function LineKey({ style, children }: { style: "active380" | "active220" | "hvdc" | "inactive" | "reroute"; children: string }) {
+  const cls =
+    style === "active380"
+      ? "h-[3px] w-5 rounded bg-primary"
+      : style === "active220"
+        ? "h-[2px] w-5 rounded bg-ring"
+        : style === "hvdc"
+          ? "h-0 w-5 border-t-2 border-dashed border-model"
+          : style === "reroute"
+            ? "h-[3px] w-5 rounded bg-balanced"
+            : "h-0 w-5 border-t-2 border-dashed border-muted-foreground";
+  return (
+    <li className="flex items-center gap-2">
+      <span aria-hidden="true" className={cn("shrink-0", cls)} />
+      {children}
+    </li>
+  );
+}
+
 export function MapLegend({
   status,
   placed,
   unplaced,
   onRetry,
+  gridSummary,
 }: {
   status: "pending" | "error" | "success";
-  /** Active events with a pin. */
   placed: number;
-  /** Active events with no point. */
   unplaced: number;
   onRetry: () => void;
+  gridSummary?: BelgiumGridData["summary"];
 }) {
   const eventList = (
     <Link
@@ -40,17 +57,17 @@ export function MapLegend({
   );
 
   let line;
-  if (status === "pending") line = <>The events load.</>;
+  if (status === "pending") line = <>Live DB events loading…</>;
   else if (status === "error") {
     line = (
       <>
-        The events are not available now.{" "}
+        Live DB feed offline (run Simulation to test).{" "}
         <Button variant="link" size="xs" className="h-auto px-0" onClick={onRetry}>
-          Try again
+          Retry
         </Button>
       </>
     );
-  } else if (placed === 0 && unplaced === 0) line = <>No event to act on now.</>;
+  } else if (placed === 0 && unplaced === 0) line = <>No live DB events right now.</>;
   else {
     line = (
       <>
@@ -58,7 +75,7 @@ export function MapLegend({
         {unplaced > 0 ? (
           <span className="text-muted-foreground">
             {" "}
-            · {plural(unplaced, "has", "have")} no place, see the {eventList}
+            · {plural(unplaced, "has", "have")} no place, see {eventList}
           </span>
         ) : null}
       </>
@@ -67,23 +84,35 @@ export function MapLegend({
 
   return (
     <aside
-      aria-label="Event pins"
-      className="absolute top-3 right-3 z-10 w-68 rounded-xl border bg-card px-3.5 py-3 text-[0.8125rem] leading-5 text-card-foreground shadow-sm max-md:w-auto max-md:max-w-[calc(100%-1.5rem)]"
+      aria-label="Elia Belgium grid and event legend"
+      className="absolute top-3 right-3 z-10 w-72 rounded-xl border bg-card px-3.5 py-3 text-[0.8125rem] leading-5 text-card-foreground shadow-sm max-md:w-auto max-md:max-w-[calc(100%-1.5rem)]"
     >
-      <p aria-live="polite" className="text-pretty">
-        {line}
-      </p>
-      {/* One row for the colour (the action level), one row for the fill (the precision). */}
-      <ul className="mt-2 grid grid-cols-[auto_auto] justify-start gap-x-4 gap-y-1 text-xs leading-5 text-foreground-soft">
-        <Key className="border-2 border-card bg-critical">Act now</Key>
-        <Key className="border-2 border-card bg-primary">Prepare</Key>
-        <Key className="border-2 border-card bg-foreground-soft">Place or site</Key>
-        <Key className="border-[3px] border-foreground-soft bg-card">Region or country</Key>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-foreground">Elia Belgium Infrastructure</span>
+        {gridSummary ? (
+          <span className="font-mono text-[11px] text-primary">
+            {gridSummary.active_lines} active · {gridSummary.inactive_lines} inactive
+          </span>
+        ) : null}
+      </div>
+      <ul className="mt-2 space-y-1 text-xs leading-4 text-foreground-soft">
+        <LineKey style="active380">Active 380 kV backbone</LineKey>
+        <LineKey style="active220">Active 220 kV lines</LineKey>
+        <LineKey style="hvdc">HVDC interconnectors (Nemo / ALEGrO)</LineKey>
+        <LineKey style="inactive">Inactive / maintenance / under construction</LineKey>
       </ul>
-      <p className="mt-2 text-xs leading-4 text-pretty text-muted-foreground max-md:hidden">
-        Claude sets each point from the place names in the reports. A number is the count of events
-        at one point.
-      </p>
+
+      <div className="mt-2.5 border-t border-border pt-2">
+        <p aria-live="polite" className="text-xs text-pretty text-muted-foreground">
+          {line}
+        </p>
+        <ul className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-1 text-xs leading-4 text-foreground-soft">
+          <Key className="border-2 border-card bg-primary">Unverified / Watch</Key>
+          <Key className="border-2 border-card bg-warning">Escalating (Orange)</Key>
+          <Key className="border-2 border-card bg-critical">Intervene (Red)</Key>
+          <Key className="border-2 border-card bg-balanced">Balanced Reroute</Key>
+        </ul>
+      </div>
     </aside>
   );
 }
