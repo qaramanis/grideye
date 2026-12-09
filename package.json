@@ -3,25 +3,25 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
-  },
-  "dependencies": {
-    "next": "16.5.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:generate": "pnpm --filter @grideye/db generate",
+    "db:migrate": "pnpm --filter @grideye/db migrate",
+    "db:seed": "pnpm --filter @grideye/db seed"
   },
   "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
+    "@eslint/js": "10.0.1",
     "eslint": "^10",
-    "eslint-config-next": "16.5.1",
-    "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "globals": "17.15.0",
+    "prettier": "3.10.2",
+    "turbo": "2.11.14",
+    "typescript": "^5",
+    "typescript-eslint": "8.75.0"
   },
   "packageManager": "pnpm@12.18.0"
 }

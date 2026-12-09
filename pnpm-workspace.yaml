@@ -1,3 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+
 allowBuilds:
+  # esbuild (tsx, drizzle-kit) works without its install script: the platform binary is an optional dependency.
+  esbuild: false
+  # msgpackr (BullMQ) works without its optional native speed-up.
+  msgpackr-extract: false
   sharp: false
   unrs-resolver: false

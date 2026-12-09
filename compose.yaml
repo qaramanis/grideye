@@ -1,0 +1,184 @@
+# GRIDEYE containers (CLAUDE.md §3, TASKS.md T0.3–T0.9).
+# Copy .env.example to .env first. Each host port binds to 127.0.0.1 and comes from .env.
+# The grideye-troullos stack uses the project name grideye-old: run it with `docker compose -p grideye-old up`.
+name: grideye
+
+services:
+  postgres:
+    build: docker/postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-grideye}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-grideye}
+      # Used only by the init script, on an empty volume.
+      ENGINE_RO_PASSWORD: ${ENGINE_RO_PASSWORD:?set ENGINE_RO_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      # Postgres 18 images keep the data in a version folder (PGDATA=/var/lib/postgresql/18/docker).
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      # TCP (-h): during the first init the server listens only on its socket, so the check does not pass too early.
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 1s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4.12
+    # BullMQ needs noeviction: Redis must never remove queue keys.
+    # The append-only file keeps queues and schedules after a restart.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+    restart: unless-stopped
+
+  migrate:
+    # Applies the Drizzle migrations once, then stops (packages/db).
+    build:
+      context: .
+      dockerfile: packages/db/Dockerfile
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-grideye}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-grideye}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  embeddings:
+    build: docker/embeddings
+    environment:
+      EMBED_MODEL: ${EMBED_MODEL:-}
+      EMBED_GGUF_FILE: ${EMBED_GGUF_FILE:-}
+      EMBED_GGUF_SHA256: ${EMBED_GGUF_SHA256:-}
+      EMBED_MODEL_SOURCE: ${EMBED_MODEL_SOURCE:-}
+      EMBED_NUM_CTX: ${EMBED_NUM_CTX:-8192}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-5m}
+      # Article text stays on this machine (CLAUDE.md §8): no Ollama cloud models.
+      OLLAMA_NO_CLOUD: "true"
+    ports:
+      - "127.0.0.1:${EMBED_PORT:-11435}:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+      # The host folder with the GGUF file that you download by hand (see data/models/README.md). Read only.
+      - type: bind
+        source: ${EMBED_MODELS_DIR:-./data/models}
+        target: /models
+        read_only: true
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      # The first start can import or download the model.
+      start_period: 10m
+      start_interval: 2s
+    restart: unless-stopped
+
+  worker:
+    # All queues and schedules, Bull Board (/admin/queues) and /health (apps/worker).
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgres://${POSTGRES_USER:-grideye}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-grideye}
+      REDIS_URL: redis://redis:6379
+      EMBED_URL: http://embeddings:11434
+      EMBED_MODEL: ${EMBED_MODEL:-voyage-4-nano:q8_0}
+      ENGINE_URL: http://engine:8000
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?set ADMIN_TOKEN in .env}
+      NOTIFY_MODE: ${NOTIFY_MODE:-sandbox}
+    ports:
+      - "127.0.0.1:${WORKER_PORT:-3001}:3001"
+    depends_on:
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      engine:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3001/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
+    # Workers finish their current job before they stop.
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  engine:
+    # Stateless simulations over HTTP (apps/engine). It never writes to the database.
+    build: apps/engine
+    environment:
+      ENGINE_LOG_LEVEL: ${ENGINE_LOG_LEVEL:-info}
+    ports:
+      - "127.0.0.1:${ENGINE_PORT:-8000}:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
+    restart: unless-stopped
+
+  web:
+    # UI, read API and chat (apps/web, Next.js standalone server).
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-grideye}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-grideye}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  ollama-models:

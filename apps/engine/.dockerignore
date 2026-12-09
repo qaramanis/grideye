@@ -1,0 +1,7 @@
+# Allow list: the image needs only these files. Everything else (.venv, caches, tests,
+# scripts, openapi.json, any .env file) stays out of the build context.
+*
+!pyproject.toml
+!uv.lock
+!src/
+**/__pycache__

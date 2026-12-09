@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // A minimal server in .next/standalone for the Docker image (docs: next-config-js/output.md).
+  output: "standalone",
   experimental: {
     agentFeedback: true,
   },

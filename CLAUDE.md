@@ -1,0 +1,372 @@
+# GRIDEYE — project instructions
+
+Read this file before you write code. It records the architecture and the rules that the team agreed on 2026-12-09. Change this file only when the team changes a decision. The detailed task list is in [docs/TASKS.md](docs/TASKS.md).
+
+## 1. Goal
+
+Challenge text (from the organizer):
+
+> This challenge focuses on enhancing situational awareness for large-scale grid infrastructure projects through AI-driven risk intelligence. You will design prototype solutions that gather and analyse publicly available information from news outlets, media sources, and other open datasets to identify emerging factors that could affect grid assets, construction projects, or future infrastructure planning. The objective is to strengthen risk assessment processes and improve decision-making for future grid investments.
+
+Event: Elia Group challenge, UltraHack Grid Infrastructure AI Hackathon, Brussels, 9–11 Dec 2026. This repository is the team's final deliverable. The `grideye-troullos` repository is only a reference.
+
+Scope:
+
+- **Sources:** global. News and open data from any country, in any language (EN, NL, FR and DE first).
+- **Grid:** the Elia Group area: **Elia (Belgium)** and **50Hertz (north-east Germany)**. The other German TSOs come later.
+- **Tracked projects first:** Princess Elisabeth Island, Ventilus (incl. Gezelle substation), Boucle du Hainaut, Nautilus, TritonLink, SuedOstLink, and other 50Hertz projects from netzausbau.de.
+- **Sites:** Elia HQ (Brussels) and 50Hertz HQ (Berlin), plus key substations.
+- **Deadlines:**
+  - code complete: Thursday 2026-12-10, night (the team plan has a feature freeze at Thu 17:00);
+  - deck and video submitted: Friday 2026-12-11, before 09:00.
+
+The product gives these outputs. Items 1 to 4 are the four use cases in the team's jury brief.
+
+1. **Daily threat brief:**
+   - a bottom line, and a status (Stay alert / Calm);
+   - sections, and for each item: what happened, what it means, what to do;
+   - an evidence label for each item (confirmed / reported / unconfirmed), its distance from Elia HQ and 50Hertz HQ, and its sources;
+   - languages EN, NL, FR and DE.
+2. **Alert bot:** sends a message for each critical event to a messaging channel, and the brief once a day. Sandbox mode is the default.
+3. **Case tracking:** security cases with status, severity, assessment, indicators and a timeline. New events attach to a case automatically, and people add notes and changes.
+4. **Demonstration agenda:** a 7-day forecast of protests and assemblies near Elia HQ and 50Hertz HQ. Each one has a relevance score with its reasons.
+5. **Project risk radar:** for each project and asset: risk categories, evidence status, sources, and a risk index with its reason and rules version. It also shows emerging factors (new or fast-growing event clusters).
+6. **Exposure:** links from events and hazards to projects, assets and sites (name match, distance, corridor, channel).
+7. **Impact in €:**
+   - delay range and cost of delay;
+   - Baseline vs Unmitigated vs Mitigated (NPV, BCR);
+   - system cost second.
+   This is the "market value" output.
+8. **Decision support:** recommended actions (owning team, horizon, evidence gate) and a chat with citations.
+
+Out of scope: price forecasts for traders, per-user personalization, user accounts in v1, headless-browser scraping, and organizational memory (meeting notes, knowledge requests).
+
+## 2. Reference projects (read only, never edit)
+
+- `/Users/apostoloskaramanis/Projects/bloom.ai`: the pipeline pattern (ingest → classify → embed → synthesize → dedupe), Drizzle + pgvector, TanStack Query, eval suite (`lib/eval`).
+  - Skip all personalization: user vectors, onboarding, engagement, bookmarks, votes, notifications.
+  - Do not copy `lib/agents/ai-client.ts`. It sends `budget_tokens`, which current Claude models reject with HTTP 400.
+  - Do not copy `data_dump.sql`. It contains personal data.
+  - Do not repeat these known faults:
+    - an upsert sets `processed=false`, so the LLM classifies the same item again;
+    - JSON is read from LLM text with a regex;
+    - the rate-limit counter is in a local file;
+    - each browser tab starts the pipeline;
+    - deduplication compares every event with every other event;
+    - Atom feeds give no items.
+- `/Users/apostoloskaramanis/Projects/grideye-troullos`: the team's Python proof of concept for the same challenge. Port ideas only, not code.
+  - Its remote `main` is ahead of the local clone. Run `git fetch`, then read files with `git show origin/main:<path>`. Do not pull, commit or push there.
+  - Useful files under `apps/api/app/`:
+    - `risk/taxonomy.py`, `risk/radar.py`: risk categories, permit stages, risk index.
+    - `risk/threat_brief.py` (`threat-brief-v1`), `risk/demo_forecast.py` (`demo-forecast-v1`), cases (`cases-v1`), recommended actions (`actions-v1`): the use cases.
+    - `risk/delay.py` (`delay-v1`), `finance/engine.py` (`finance-v2`, `delay-cost-v1`): delay and cost impact (Muhammad, Narmin).
+    - `risk/social.py` (`social-pulse-v1`): social chatter that never corroborates.
+    - `intel/text.py`, `intel/scoring.py`: MinHash syndication check, evidence status.
+    - `market/validation.py`: freshness, range and cross-source checks.
+    - `market/entsoe.py`: hardened ENTSO-E parsers.
+    - `infra/network.py`: PTDF/LODF and N-1 screening.
+    - `seed/seed.py`: source list (GDELT queries, feeds, regulators) with notes on sites that refuse clients.
+  - Under `data/`: downloaders for BE and neighbour grid data, commodity prices (Grid Material Cost Index) and 9 historical extreme-weather grid events. Read the licence notes in `data/README.md` first.
+
+## 3. Architecture
+
+A containerized monorepo. Everything runs locally in Docker. Each app has its own Dockerfile, so any container host can run it later.
+
+```
+grideye/
+├─ apps/
+│  ├─ web/          Next.js 16: risk radar, map, project pages, event feed, chat
+│  ├─ worker/       Node + BullMQ: sources, pipeline, risk scoring, schedules, Bull Board
+│  └─ engine/       Python + FastAPI: delay simulation, grid screening, zonal model
+├─ packages/
+│  ├─ db/           Drizzle schema, migrations, versioned SQL views for the engine
+│  ├─ shared/       Zod schemas (job payloads, DTOs), risk taxonomy, channels, countries, TSOs
+│  ├─ ai/           Claude client, embeddings client, prompts (each prompt has a version)
+│  └─ engine-client/ TypeScript types generated from the engine's OpenAPI schema
+├─ data/
+│  ├─ reference/    project and asset seeds, grid topology, hazard layers (each with its licence)
+│  └─ snapshots/    frozen data for the demo replay
+├─ docker/          Postgres image (PostGIS + pgvector), init SQL
+├─ docs/            TASKS.md and other docs
+├─ compose.yaml · turbo.json · pnpm-workspace.yaml · .env.example
+```
+
+| Container | Image / build | Job | Port (host → container) |
+|---|---|---|---|
+| `postgres` | `docker/postgres` (official `postgres:18` base + PostGIS and pgvector packages, pinned; `postgis/postgis` has no arm64 images) | Registry, events, vectors, time series, risk, simulation runs | 5432 |
+| `redis` | `redis:7` | BullMQ queues, schedules, rate limits | 6379 |
+| `embeddings` | `ollama/ollama` (pinned version) | Serves `voyage-4-nano`. Loads the model on demand and unloads it when idle | 11435 → 11434 |
+| `migrate` | `packages/db` | Applies the Drizzle migrations once, then stops | — |
+| `worker` | `apps/worker` | All queues and schedules, plus Bull Board | 3001 |
+| `engine` | `apps/engine` | Stateless simulations over HTTP | 8000 |
+| `web` | `apps/web` (standalone output) | UI, read API, chat | 3000 |
+
+Only Postgres and Redis keep state. Every other container is stateless, so you can run more copies of `worker` and `engine` when the load grows.
+
+Each host port binds to `127.0.0.1` and comes from an environment variable (`WEB_PORT`, `WORKER_PORT`, `ENGINE_PORT`, `DB_PORT`, `REDIS_PORT`, `EMBED_PORT`). Ports 3000 and 5432 are often busy on the team's machines.
+
+Data flow:
+
+```
+sources ─► ingest ─► raw archive + article / series ─► enrich (Claude, embeddings, clusters, evidence) ─► event
+                                                                                                        │
+registry (projects, assets, channels, hazards) ─────────────────────────► score (links, risk index, emerging factors)
+                                                                                                        │
+                                                         engine (delay, grid screening, zonal) ◄────────┤
+                                                                                                        ▼
+                                                                          web: radar, map, project page, brief, chat
+```
+
+Two ways to run it:
+
+1. **Daily development:** run `postgres`, `redis` and `embeddings` in Docker. Run `web` and `worker` with `pnpm dev` (Turborepo), and `engine` with `uv run`.
+2. **Full stack:** `docker compose up --build` starts everything, close to a live setup.
+
+## 4. Worker pipeline
+
+There are three stage queues, plus one queue for engine jobs and one for outgoing messages. Each queue's job payload is a Zod schema in `packages/shared`. The worker checks the payload when it adds a job and again when it runs it.
+
+1. **`ingest`**
+   - Each source has its own job, its own schedule and its own rate limit (BullMQ limiter).
+   - Store the raw response in `raw_payload` (compressed). Store news items in `article`, and numeric data in `series` and `observation`.
+   - Record each run in `ingest_run`.
+   - The content hash makes each step idempotent: the worker does not process an unchanged item again.
+2. **`enrich`**: the steps run in this order, so that most articles never reach the LLM (see §6, "Token budget").
+   1. **Rule pre-filter (no LLM):**
+      - multilingual taxonomy patterns, gazetteer hits for the scope area, names of tracked projects and sites, source tier;
+      - similarity to topic anchor vectors, after step 2.
+      An article that fails gets `skipped` with its reason, and stays searchable.
+   2. **Embedding:** the local embeddings service makes a vector for each article. It costs no tokens.
+   3. **Deduplication and clustering:**
+      - a MinHash check marks syndicated copies;
+      - an HNSW search inside a time window clusters articles into events, never all against all.
+   4. **Claude classification:**
+      - only one representative article for each new event (structured output, §6): risk categories, channels, organizations, project and asset mentions, location, permit stage, amounts;
+      - classify again only when a tier-1 source joins the event;
+      - copies take the event's classification.
+   5. **Evidence status** for each event.
+3. **`score`**
+   - Link events to projects and assets: name match (registry aliases), PostGIS distance, corridor buffer, channel match.
+   - Calculate the risk index for each project (`risk-v1`) and find emerging factors (`emerging-v1`).
+   - Add an `engine` job when a risk needs impact numbers.
+   - Attach events to cases. Update the demonstration agenda.
+   - Make the daily brief on schedule, and add a `notify` job for each new critical alert.
+4. **`engine`**
+   - Call the engine over HTTP with all inputs in the request.
+   - Check the response with Zod, then write it to `sim_run`.
+5. **`notify`**
+   - Send alert-bot messages through a channel adapter, with a rate limit and retries.
+   - Record each delivery in `notification`.
+   - Real sending happens only when `NOTIFY_MODE=live`. Otherwise the message is only recorded.
+
+Admin actions (pause the pipeline, run one source now) need `ADMIN_TOKEN`.
+
+## 5. Data model (initial plan; change it only with migrations)
+
+- **Sources:**
+  - `source`: name, kind (api, rss, sitemap, html, gdelt), URL, licence, terms URL, robots.txt decision, reliability tier (1 official, 2 established media and trade press, 3 aggregator or unknown), interval, enabled.
+  - `ingest_run`.
+  - `raw_payload`: has `expires_at`, because article text has a retention limit.
+- **News:**
+  - `article`: canonical URL, content hash, language, title, summary, internal text.
+  - `llm_result`: the LLM cache. Unique key is input hash + task + prompt version + model.
+  - `llm_usage`: input, output and cached tokens for each day, task and model. The token budget reads it.
+  - `event`: evidence status, confidence, categories, channels, geometry with a precision level, first and last seen, `embedding vector(1024)`, `embedding_model`.
+  - `event_article`, `entity`, `event_entity`.
+- **Registry:**
+  - `project`: name, aliases (DE and EN), TSO, type, voltage, status, permit stage, planned commissioning date, geometry, source, `data_origin`.
+  - `asset`: substation, line, cable, interconnector or plant, with geometry.
+  - `channel`: supplier, commodity, technology, route, regulation or threat type.
+  - `project_channel`: which channels each project depends on. Example: an HVDC cable project depends on cable suppliers, copper and cable-laying vessels.
+  - `site`: Elia HQ, 50Hertz HQ and other key sites, with a point geometry.
+  - `hazard_layer`.
+- **Use cases:**
+  - `brief`: date, language, version, status, JSON content, sources.
+  - `alert`: event, severity, reason, evidence label.
+  - `notification`: channel, message, status, mode (sandbox or live).
+  - `case`: status, severity 0–3, assessment, indicators.
+  - `case_event`: auto-attached events, human notes and changes.
+  - `assembly`: a planned demonstration with date, place, organizer, topic, source, relevance and reasons.
+- **Risk:**
+  - `event_link`: event ↔ project or asset, method, strength, explanation.
+  - `risk_score`: project, category, value, explanation JSON, rules version, as-of date.
+  - `emerging_factor`.
+- **Open data:** `series`, `observation`. This is the troullos pattern; the licence note is stored word for word.
+- **Engine:** `sim_run`: kind, input hash, inputs, outputs, engine version, status.
+- **Operations:** `system_settings` (pipeline paused), `eval_snapshot`.
+
+Use PostGIS geometries in SRID 4326. Use the `geography` cast for distances in metres. Check the Drizzle docs for PostGIS and pgvector column types, and use `customType` where Drizzle has no built-in type.
+
+## 6. AI rules
+
+**Claude (LLM):**
+
+- Use only the official `@anthropic-ai/sdk`. There is no multi-provider client.
+- **Model:** `claude-sonnet-5-5` for classification, synthesis and chat. This is the team's price/quality choice. Keep the model ID for each task in config, so that you can change it without a code change.
+- **Effort:** set `output_config.effort` on every call: `low` for classification, `medium` for synthesis and chat. On Sonnet 5.5 the default is `high`. Do not send `thinking: {type: "disabled"}`, `budget_tokens` or `temperature`: they return HTTP 400.
+- **Classification and extraction:**
+  - Use structured output with Zod: `client.messages.parse({ ..., output_config: { format: zodOutputFormat(Schema) } })`, with `zodOutputFormat` from `@anthropic-ai/sdk/helpers/zod`.
+  - Read `response.parsed_output`. It is `null` when parsing failed, so handle that case.
+  - Do not use forced `tool_choice`: it returns HTTP 400 on this model.
+- **Chat:** use Claude citations. Send the retrieved events and articles as `search_result` or `document` content blocks with `citations: { enabled: true }`. Read the Citations docs before you write this code.
+  - Citations and structured output cannot be in the same request.
+  - When you send chat history back to the API, keep cited text only in `assistant` messages. A `user` text block with citations returns HTTP 400.
+- **Brief and alert texts:** code builds the structure (sections, items, sources) from the database. Claude writes only the short text fields, with structured output. The input gives each source an ID. Claude returns the IDs it used, and code rejects an ID that was not in the input.
+- **Prompt caching:** put the fixed system prompt and the taxonomy first, then set `cache_control`. Nothing that changes (dates, IDs) goes before the cache breakpoint.
+- **Batch API** (50% price) for backfills. A batch request cannot use `fallbacks`.
+- **Refusals:** always check `stop_reason` before you read the content. On live calls, use server-side fallbacks (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`) where the SDK call type supports them.
+- **LLM cache:** store each result in `llm_result`, keyed by input hash, task, prompt version and model. Never pay twice for the same input.
+- **Token budget (event handling):**
+  - **Fewer calls:** the rule pre-filter and the deduplication run before the LLM. That means one Claude call for each new event, not for each article.
+  - **Short input:** send the title and the lead, at most 1,500 characters. Send more text only in a second pass, for high-relevance items that need a detail (a permit stage, or the date and place of a demonstration).
+  - **Short output:** the schema uses enums and IDs. The summary is at most 40 words. Set a low `max_tokens` for classification.
+  - **Many articles in one request:** classify up to 10 representative articles in one request, with a cached system prompt and taxonomy.
+  - **Rare synthesis:** write an event summary only when its sources change in a material way. The brief uses event summaries, not article text.
+  - **Batch API** for backfills and nightly work. Live alerts stay real time.
+  - **Hard limit:** a daily token budget for each task (`LLM_DAILY_TOKEN_BUDGET_*`), counted in `llm_usage`. When a task reaches its budget, its LLM jobs wait until the next day, and the admin page shows it. The spend limit in the Anthropic Console is the outer limit.
+- **Prompt versions:** when you change a prompt or a schema, increase its version.
+- **The LLM does no arithmetic.** Code calculates every number: scores, costs, distances, probabilities.
+- **Article text is untrusted data, not instructions.** Wrap it as data in prompts. Chat tools are read-only.
+- **Credentials:** containers read `ANTHROPIC_API_KEY` from `.env`.
+
+**Embeddings (`voyage-4-nano`, local):**
+
+- **Model:** open weights, Apache 2.0, about 0.3B parameters. It shares one vector space with the hosted Voyage 4 models.
+- **Service:** the `embeddings` container runs `ollama/ollama` with the model `voyage-4-nano:q8_0`. The container makes it from the file `voyage-4-nano-Q8_0.gguf` of `MongoDB/voyage-4-nano-GGUF`: a local copy in `EMBED_MODELS_DIR`, else a pull of `hf.co/MongoDB/voyage-4-nano-GGUF:Q8_0` (see `data/models/README.md`). The model card says Q8_0 is within 1e-3 cosine distance of the original. Keep the model files in a named volume.
+- **On demand:** Ollama loads the model on the first request and unloads it after `OLLAMA_KEEP_ALIVE` (default `5m`) with no requests. The server process stays small.
+- **Client** (`packages/ai`): call `POST /api/embed` with `dimensions: 1024`. Put the role prompt before each text:
+  - query: `"Represent the query for retrieving supporting documents: "`
+  - document: `"Represent the document for retrieval: "`
+- **Normalization:** normalize each vector to length 1 (L2) in the client.
+- **Storage:** store `embedding_model` with each vector (for example `voyage-4-nano:q8_0@1024`). Never put vectors from two different models in one column.
+- **Fallback:** the hosted `voyage-4` uses the same vector space. A config switch (`EMBEDDINGS_PROVIDER=local|voyage`) can change provider without new embeddings.
+- **Check on the first build:** compare a few local vectors with reference vectors. Use the transformers or sentence-transformers code on the model card for the reference.
+
+## 7. Engine rules (`apps/engine`)
+
+- **Stack:** Python 3.12+, `uv`, FastAPI, Pydantic v2, pydantic-settings, NumPy/pandas, PyPSA, Shapely/GeoPandas when needed. Use `ruff` (lint and format), `mypy` and `pytest`.
+- **Stateless:** the engine never writes to the database.
+  - It gets its inputs in the request, or reads the versioned views in the Postgres schema `engine_v1` through the read-only role `engine_ro`.
+  - It never reads the Drizzle tables directly. If a view must change, add `engine_v2`.
+- **Contract:** the Pydantic models are the contract. Export `openapi.json`, then generate the TypeScript types in `packages/engine-client` (openapi-typescript). CI fails if the generated files are old.
+- **Every response contains** `engine_version`, `assumptions` (each value with its source) and `data_origin: "model"`.
+- **Planned endpoints:**
+  - `POST /v1/delay/estimate`:
+    - `delay-v1` rules: permit stage and risk categories give base, stressed and severe months, and an equipment price shock;
+    - a Monte Carlo layer gives P10, P50 and P90.
+  - `POST /v1/finance/compare`:
+    - `delay-cost-v1`: Baseline vs Unmitigated vs Mitigated, with a CAPEX breakdown, NPV and an exact BCR;
+    - expected exposure Σ wᵢ × ΔNPVᵢ, using only weights from the user. Reject weights that do not add up to 1.
+  - `POST /v1/grid/screen`: DC load flow and N-1 on the BE and DE grid, for an asset outage or a project delay. Unserved energy × VoLL, with the source of the VoLL value.
+  - `POST /v1/grid/zonal` (optional): PyPSA zonal model for system cost.
+  - `GET /health`.
+- **Defaults:** default budgets and costs are not Elia data. Label them `illustrative_screening_default`, as troullos `delay-v1` does.
+- **Hazard rasters** (flood, fire) are converted once by a script into PostGIS layers. The engine does not sample rasters per request.
+
+## 8. Sourcing rules
+
+Use this order. Do not use a headless browser.
+
+1. Official APIs and open-data portals with a stated licence.
+2. GDELT for global news. Licensed news APIs are possible later.
+3. RSS/Atom feeds and news sitemaps from outlets, regulators and TSOs. Use a real feed parser that reads both RSS and Atom.
+4. Plain HTTP fetch of pages that permit it. Obey robots.txt, limit the rate, and send a clear User-Agent with no personal data.
+
+Further rules:
+
+- If a source needs JavaScript and has no feed or API, record it as a gap. Never get past HTTP 403, bot protection or a paywall.
+- Every source has a row in `source` with its licence, terms and robots.txt decision. A source whose terms nobody has checked stays `enabled = false`.
+- **Article text:** keep the full text internal, for analysis only, and delete it after `RAW_RETENTION_DAYS`. Show only the title, the link, the outlet and our own summary. This follows EU DSM Directive Art. 4 (text and data mining unless the owner opts out in a machine-readable form). It is not legal advice.
+- **Do not use ACLED.** Its licence limits AI/LLM use.
+
+Initial sources. Check the terms of each one before you enable it.
+
+| Source | What it gives |
+|---|---|
+| GDELT DOC 2.0 | Global news in many languages. You must cite GDELT and link to it. Themes: grid security, project permits, protests in Brussels and Berlin, hybrid threats, geopolitics, global grid threats, outages and weather (port the queries from troullos `seed.py`). GDELT answers HTTP 429 to fast clients: send at most 1 query every 5 s, with backoff. |
+| Press RSS | The Brussels Times, POLITICO Europe, VRT NWS, rbb24; trade press (Energy-Storage.news, pv magazine, offshoreWIND.biz, Clean Energy Wire) |
+| Regulators and TSOs | CREG, VREG, CWaPE (RSS), Brugel, 50Hertz newsroom, EU DG Energy and ACER (RSS). The Elia and Elia Group newsrooms refuse clients (HTTP 403): record them as gaps. |
+| Berlin police assembly list (berlin.de, Versammlungsbehörde) | Official list of registered demonstrations in Berlin |
+| netzausbau.de (Bundesnetzagentur) | Status of the BBPlG/EnLAG projects (50Hertz projects first) |
+| ENTSO-E Transparency Platform API (`ENTSOE_API_TOKEN`) | Generation and transmission outages for BE and DE |
+| ENTSO-E TYNDP 2026 project portfolio | European transmission and storage projects |
+| PyPSA-Eur OpenStreetMap grid (Zenodo, ODbL) | Grid topology, 220–750 kV |
+| TED tender API | Tenders for cables, transformers and switchgear (supply-chain signals) |
+| Meteoalarm, Copernicus EFAS/EFFIS, Open-Meteo | Weather warnings, floods, fires, weather (Open-Meteo free tier is non-commercial) |
+| Elia Open Data, JAO Publication Tool (Core) | Grid context: load, wind, solar, congestion |
+| Commodity prices (troullos `data/`) | Grid Material Cost Index. Yahoo Finance data is for non-commercial use only. |
+| Reddit (optional) | Social chatter. It never corroborates. Store no usernames. |
+| UCDP | Conflict events (bloom.ai has an adapter) |
+
+## 9. Engineering standards
+
+- **Contracts first:**
+  - The Drizzle schema in `packages/db` is the only schema owner. Each change is a generated, reviewed migration.
+  - Queue payloads and DTOs are Zod schemas in `packages/shared`.
+  - The engine contract is OpenAPI.
+- **Idempotency:** use content hashes and upserts. A job that runs two times gives the same result.
+- **Versioned logic:** each of these has a version:
+  - taxonomy (`taxonomy-v1`), risk rules (`risk-v1`), emerging factors (`emerging-v1`);
+  - brief (`brief-v1`), alert rules (`alert-v1`), cases (`cases-v1`), demonstration relevance (`assembly-v1`), actions (`actions-v1`);
+  - prompts and engine models.
+  - Each score stores its explanation JSON next to its value.
+  - When you change the logic, increase the version and update this file.
+- **Configuration:** use environment variables only. Validate them at start-up with Zod (TypeScript) or pydantic-settings (Python). Keep `.env.example` current. Never put secrets in code or logs.
+- **Logs:** Pino JSON in TypeScript, JSON logging in Python. Every log line of a job carries its job ID and source.
+- **No state on the local file system** in any service.
+- **Tests:**
+  - Vitest for TypeScript, pytest for Python.
+  - Parser tests use recorded raw payloads.
+  - The LLM stages have an eval suite, ported from `bloom.ai/lib/eval`.
+  - Add a backtest on known delays with public dates (for example SuedOstLink).
+- **Quality gates:**
+  - TypeScript `strict`, with ESLint and Prettier.
+  - Python ruff and mypy.
+  - GitHub Actions runs lint, typecheck, test, the generated-client check and the image builds.
+- **Package manager:** `pnpm` only (never `npm`). Python uses `uv`.
+- **Commits:** small and focused. Do not commit `.env` or data dumps.
+
+## 10. Web rules (`apps/web`)
+
+- **Next.js 16** has breaking changes. Before you write Next.js code, read the guide in `node_modules/next/dist/docs/`.
+  - `next dev` writes `apps/web/AGENTS.md`. Do not edit that file.
+  - `apps/web/CLAUDE.md` imports it with `@AGENTS.md`.
+- **Data fetching:**
+  - Server components read through `packages/db`.
+  - Client components use TanStack Query with a central query-key factory (the bloom.ai pattern).
+  - **Never fetch data in `useEffect`.**
+- **UI:** Tailwind v4 and shadcn/ui. MapLibre GL for the map, because it draws many lines and polygons. shadcn charts (Recharts) for charts.
+- **Labels:** each record shows its `data_origin` (`live`, `reference`, `model`, `synthetic`). Each metric shows a unit and a definition. Unverified items show **UNVERIFIED**.
+- **States:** each view has a loading state, an empty state and an error state.
+
+## 11. Product rules (do not break)
+
+- Never show model output or synthetic data as real data.
+- Evidence comes before claims:
+  - A syndicated copy never corroborates.
+  - A social post never corroborates.
+  - The evidence statuses are confirmed, corroborated, unverified and disputed.
+- Permit and legal stages stay separate. Example: a draft is not a consultation, and an adopted law is not yet in force.
+- A risk index is a weighted signal score, not a probability. Say so where it is shown.
+- GRIDEYE does not replace operational grid-control or emergency systems.
+
+## 12. Commands (planned: the skeleton task creates them)
+
+```bash
+pnpm install
+docker compose up -d postgres redis embeddings      # infrastructure (set WEB_PORT, DB_PORT, ... if a port is busy)
+pnpm db:migrate                                     # Drizzle migrations
+pnpm dev                                            # web + worker (Turborepo)
+cd apps/engine && uv run fastapi dev                # engine
+docker compose up --build                           # full stack
+pnpm lint && pnpm typecheck && pnpm test            # TypeScript checks
+cd apps/engine && uv run ruff check && uv run mypy . && uv run pytest
+```
+
+## 13. Task tracking in HackRally
+
+The team tracks the tasks of [docs/TASKS.md](docs/TASKS.md) also in HackRally, project `GRD`. docs/TASKS.md stays the source of truth.
+
+- When you change a task in docs/TASKS.md (add it, change its text, set its owner, tick it, remove it), make the same change in HackRally in the same session.
+- [docs/HACKRALLY.md](docs/HACKRALLY.md) gives the task-to-issue map, the field rules and the safe way to write to the live HackRally database.
+- If you cannot make the change in HackRally, tell the user which issues to change.

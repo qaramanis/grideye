@@ -1,0 +1,84 @@
+// Queue names and job payload schemas (CLAUDE.md §4). The worker checks each payload when it adds a
+// job and again when it runs it. Each payload has a `kind`. `ping` is a no-op job for the pipeline
+// smoke test and health checks: it carries no data and changes nothing.
+import { z } from "zod";
+import { languageSchema } from "./enums";
+
+export const QUEUE_NAMES = ["ingest", "enrich", "score", "engine", "notify"] as const;
+export const queueNameSchema = z.enum(QUEUE_NAMES);
+export type QueueName = z.infer<typeof queueNameSchema>;
+
+const pingJob = z.object({
+  kind: z.literal("ping"),
+  /** Free text that the log shows, for example who sent the ping. */
+  note: z.string().max(200).optional(),
+});
+
+const id = z.uuid();
+
+/** ingest: fetch one source. Each source has its own job, schedule and rate limit. */
+export const ingestJobSchema = z.discriminatedUnion("kind", [
+  pingJob,
+  z.object({
+    kind: z.literal("source"),
+    sourceId: id,
+    trigger: z.enum(["schedule", "manual"]),
+  }),
+]);
+export type IngestJob = z.infer<typeof ingestJobSchema>;
+
+/** enrich: pre-filter, embedding, clustering, classification and evidence for one article. */
+export const enrichJobSchema = z.discriminatedUnion("kind", [
+  pingJob,
+  z.object({
+    kind: z.literal("article"),
+    articleId: id,
+    /** Content hash at the time the job was added. A newer hash makes this job a no-op. */
+    contentHash: z.string().min(1),
+  }),
+]);
+export type EnrichJob = z.infer<typeof enrichJobSchema>;
+
+/** score: links, risk index, emerging factors, cases and agenda after an event changes. */
+export const scoreJobSchema = z.discriminatedUnion("kind", [
+  pingJob,
+  z.object({ kind: z.literal("event"), eventId: id }),
+  z.object({ kind: z.literal("brief"), date: z.iso.date(), language: languageSchema }),
+]);
+export type ScoreJob = z.infer<typeof scoreJobSchema>;
+
+/** engine: one engine call with all its inputs; the result goes to sim_run. */
+export const ENGINE_JOB_KINDS = [
+  "delay_estimate",
+  "finance_compare",
+  "grid_screen",
+  "grid_zonal",
+] as const;
+export const engineJobSchema = z.discriminatedUnion("kind", [
+  pingJob,
+  z.object({
+    kind: z.enum(ENGINE_JOB_KINDS),
+    projectId: id.optional(),
+    /** The full request body for the engine endpoint. The engine's OpenAPI contract checks it. */
+    inputs: z.record(z.string(), z.unknown()),
+  }),
+]);
+export type EngineJob = z.infer<typeof engineJobSchema>;
+
+/** notify: send one alert-bot message through a channel adapter. */
+export const notifyJobSchema = z.discriminatedUnion("kind", [
+  pingJob,
+  z.object({ kind: z.literal("alert"), alertId: id }),
+  z.object({ kind: z.literal("brief"), briefId: id }),
+]);
+export type NotifyJob = z.infer<typeof notifyJobSchema>;
+
+export const jobSchemas = {
+  ingest: ingestJobSchema,
+  enrich: enrichJobSchema,
+  score: scoreJobSchema,
+  engine: engineJobSchema,
+  notify: notifyJobSchema,
+} as const satisfies Record<QueueName, z.ZodType>;
+
+export type JobPayload<Q extends QueueName> = z.infer<(typeof jobSchemas)[Q]>;

@@ -1,8 +1,9 @@
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# Monorepo: the patterns without a leading "/" match in every app and package.
 
 # dependencies
-/node_modules
-/.pnp
+node_modules
+.pnp
 .pnp.*
 .yarn/*
 !.yarn/patches
@@ -11,14 +12,21 @@
 !.yarn/versions
 
 # testing
-/coverage
+coverage
 
-# next.js
-/.next/
-/out/
+# build output
+.next/
+out/
+build/
+dist/
+.turbo/
 
-# production
-/build
+# python (apps/engine)
+.venv/
+__pycache__/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
 
 # misc
 .DS_Store
@@ -32,6 +40,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -39,3 +48,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# data (CLAUDE.md §3): raw downloads stay local.
+data/raw/
+# Snapshot files larger than 5 MB go in data/snapshots/large/, which git ignores.
+data/snapshots/large/
+
+# local model files (data/models/README.md)
+*.gguf

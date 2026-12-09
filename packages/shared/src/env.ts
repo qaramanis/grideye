@@ -1,0 +1,66 @@
+// Environment schemas (CLAUDE.md §9): each app validates its environment at start-up.
+// Keep .env.example in step with these schemas.
+import { z } from "zod";
+import { notifyModeSchema } from "./enums";
+
+const port = z.coerce.number().int().min(1).max(65535);
+
+export const baseEnvSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
+});
+
+export const databaseEnvSchema = z.object({
+  DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+});
+
+export const redisEnvSchema = z.object({
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+});
+
+export const embeddingsEnvSchema = z.object({
+  /** Base URL of the Ollama embeddings service. */
+  EMBED_URL: z.url().default("http://127.0.0.1:11435"),
+  EMBED_MODEL: z.string().min(1).default("voyage-4-nano:q8_0"),
+});
+
+/** apps/worker */
+export const workerEnvSchema = baseEnvSchema
+  .extend(databaseEnvSchema.shape)
+  .extend(redisEnvSchema.shape)
+  .extend(embeddingsEnvSchema.shape)
+  .extend({
+    WORKER_PORT: port.default(3001),
+    /** Protects Bull Board and the admin actions. At least 16 characters. */
+    ADMIN_TOKEN: z.string().min(16),
+    /** Base URL of the engine (apps/engine). */
+    ENGINE_URL: z.url().default("http://127.0.0.1:8000"),
+    NOTIFY_MODE: notifyModeSchema.default("sandbox"),
+  });
+export type WorkerEnv = z.infer<typeof workerEnvSchema>;
+
+/** apps/web (server side) */
+export const webEnvSchema = baseEnvSchema.extend(databaseEnvSchema.shape);
+export type WebEnv = z.infer<typeof webEnvSchema>;
+
+/** packages/db migrate script and the `migrate` container */
+export const migrateEnvSchema = baseEnvSchema.extend(databaseEnvSchema.shape);
+export type MigrateEnv = z.infer<typeof migrateEnvSchema>;
+
+/**
+ * Parses an environment with a schema. On failure it throws an error that names the variables and
+ * the problems, but never their values (no secrets in logs).
+ */
+export function parseEnv<S extends z.ZodType>(
+  schema: S,
+  source: Record<string, string | undefined> = process.env,
+): z.infer<S> {
+  const result = schema.safeParse(source);
+  if (!result.success) {
+    const problems = result.error.issues
+      .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
+      .join("; ");
+    throw new Error(`Invalid environment: ${problems}`);
+  }
+  return result.data;
+}

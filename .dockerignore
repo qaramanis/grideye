@@ -1,0 +1,16 @@
+# Build context of the Node images (packages/db, apps/worker, apps/web) is the repo root.
+**/node_modules
+**/.next
+**/.turbo
+**/dist
+**/coverage
+**/*.tsbuildinfo
+.git
+.env
+.env.*
+!.env.example
+data/
+apps/engine/
+docker/
+docs/
+**/.DS_Store
