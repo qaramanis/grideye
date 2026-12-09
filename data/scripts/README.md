@@ -77,3 +77,26 @@ Downloads 5 years (`2021-12-08` to `2026-12-08`) of daily price trends (11 serie
 - **Fuel → Belgian Power Pass-Through (`2026-09-01..2026-12-06`, n = 68 trading days):** Dutch TTF Gas (`€74.51/MWh`, `+173.3% 1Y`) shows an empirical slope of **+€2.50/MWh Belgian day-ahead electricity per +€1/MWh TTF** (`r = 0.305`).
 - **Offshore / Storage / Carbon:** Brent Crude `$90.72/bbl` (`+45.2% 1Y`), Rotterdam Coal `$96.00/t`, Global Carbon (`KRBN`) `$32.12`, Uranium (`URA`) `$29.71`, Lithium/BESS (`LIT`) `$54.86`.
 
+---
+
+## 4. Reference Topology, Gazetteer, Power Plants, Assemblies & Warnings
+
+Script: [`download_reference_datasets.py`](./download_reference_datasets.py)
+
+```bash
+cd data/scripts
+python download_reference_datasets.py --raw-dir ../raw --ref-dir ../reference
+```
+
+Downloads full upstream archives into gitignored `data/raw/` and writes verified `<5 MB` reference datasets into `data/reference/` (all licences recorded in [`../reference/LICENCES.md`](../reference/LICENCES.md)):
+
+| Output (`data/reference/`) | Source & Licence | Rows / Records | Size |
+|---|---|---:|---:|
+| `topology/pypsa_osm_be_de_{buses,lines,links,transformers,converters}.csv` | PyPSA-Eur Prebuilt OSM Network v0.8 (Zenodo `23896564`, ODbL 1.0) — BE+DE + cross-border ties | 918 buses · 1,166 lines · 5 HVDC links · 162 transformers · 6 converters | 2.16 MB |
+| `geonames_cwe_gazetteer.csv` | GeoNames BE, DE, NL, FR, LU dump (CC BY 4.0) | 12,580 places & admin divisions | 1.20 MB |
+| `wri_power_plants_cwe.csv` | WRI Global Power Plant Database v1.3.0 (CC BY 4.0) — BEL, DEU, NLD, FRA, GBR, LUX | 6,357 power plants | 1.14 MB |
+| `berlin_assemblies_snapshot.json` | Polizei Berlin Versammlungsbehörde (`robots.txt` checked) | 1,217 registered assemblies | 0.62 MB |
+| `meteoalarm_be_de_snapshot.json` | EUMETNET Meteoalarm Atom/CAP feeds (BE & DE) | 2,631 weather warnings | 1.83 MB |
+| `elia_grid_stations_ods121.json` & `elia_grid_unavailabilities_ods203.json` | Elia Open Data API v2.1 (`ods121`, `ods203`) | 38 stations · 2,064 unavailabilities | 1.01 MB |
+
+
