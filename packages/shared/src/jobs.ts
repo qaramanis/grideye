@@ -50,6 +50,8 @@ export const enrichJobSchema = z.discriminatedUnion("kind", [
   }),
   /** Claude classification of the events that wait for it: up to 10 events in one request. */
   z.object({ kind: z.literal("classify") }),
+  /** `merge-v1`: join the active events that tell the same story into one event. */
+  z.object({ kind: z.literal("merge") }),
 ]);
 export type EnrichJob = z.infer<typeof enrichJobSchema>;
 

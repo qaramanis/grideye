@@ -3,10 +3,22 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+/* Translucent surfaces (the sticky header) become solid for people who ask for less transparency. */
+@custom-variant reduce-transparency (@media (prefers-reduced-transparency: reduce));
+
+/* Motion curves. The built-in CSS curves are too weak: a strong ease-out gives instant feedback.
+ * `ease-drawer` (the iOS drawer curve) is for a panel that opens or closes at the edge of the screen:
+ * the sidebar and the sheet. */
+@theme {
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-foreground-soft: var(--foreground-soft);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-sans);
@@ -16,6 +28,7 @@
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
   --color-chart-5: var(--chart-5);
@@ -23,16 +36,33 @@
   --color-chart-3: var(--chart-3);
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
+  --color-ring-soft: var(--ring-soft);
   --color-ring: var(--ring);
+  --color-track: var(--track);
+  --color-input-hover: var(--input-hover);
   --color-input: var(--input);
+  --color-border-strong: var(--border-strong);
   --color-border: var(--border);
+  --color-model-border: var(--model-border);
+  --color-model-subtle: var(--model-subtle);
+  --color-model: var(--model);
+  --color-critical-border: var(--critical-border);
+  --color-critical-subtle-hover: var(--critical-subtle-hover);
+  --color-critical-subtle: var(--critical-subtle);
+  --color-critical-hover: var(--critical-hover);
+  --color-critical-foreground: var(--critical-foreground);
+  --color-critical: var(--critical);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
+  --color-secondary-hover: var(--secondary-hover);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
+  --color-primary-border: var(--primary-border);
+  --color-primary-subtle: var(--primary-subtle);
+  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary: var(--primary);
   --color-popover-foreground: var(--popover-foreground);
@@ -48,83 +78,130 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+ * The GRIDEYE palette (made again from zero on 2026-12-09, user request). One light theme.
+ * All colours come from one blue hue (OKLCH 255-260): the greys are blue greys, and the accent is blue.
+ *
+ * The 60-30-10 rule:
+ *   60 %  surfaces   page #F8F9FB, cards and popovers #FFFFFF
+ *   30 %  greys      frame (sidebar, top bar) and secondary fills #EDF0F4, borders #DFE2E7 / #CBD0D7,
+ *                    text: ink #131B27, soft ink #39404C, muted #5E656F
+ *   10 %  blue       #1660CA: primary actions, links, stat numbers, live marks, "Prepare", focus
+ * Two signal colours, for status only (never for decoration):
+ *         critical  #C92A28: "Act now", errors, sources that disagree
+ *         model     #694DAF: model output and synthetic data (never show them as real data)
+ *
+ * Rules:
+ * - Use the tokens below (for example `bg-primary`, `text-foreground-soft`, `border-border-strong`).
+ *   Do not add other colours, and do not use the default Tailwind colour scales.
+ * - Never put an opacity modifier on a colour (`bg-primary/80`, `text-foreground/75`) and never mix a
+ *   colour with `transparent`. Each state has its own solid token: `*-hover`, `*-subtle`, `*-border`,
+ *   `ring-soft`. If a state has no token, add one here.
+ * - Each family has the same steps: the solid colour (fills and text), `-foreground` (text on the
+ *   solid fill), `-hover` (the solid fill under the pointer), `-subtle` (a tint behind text of the
+ *   solid colour), `-border` (a tinted border or underline).
+ *
+ * Contrast (WCAG 2), checked with the sRGB values:
+ *   ink on white 17.3, on page 16.4, on frame 15.1 · soft ink on white 10.4
+ *   muted on white 5.9, on page 5.6, on muted 5.3, on frame 5.2, on frame hover 4.7
+ *   blue on white 5.9, on page 5.6, on frame 5.2, on blue subtle 5.2 · white on blue 5.9, on blue hover 7.3
+ *   critical on white 5.5, on critical subtle 4.9, on its hover 4.6 · white on critical 5.5
+ *   model on white 6.4, on model subtle 5.7
+ *   focus ring #4B86DC on white 3.7, on page 3.5, on frame 3.2 (non-text minimum: 3)
+ */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-}
+  color-scheme: light;
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  /* Text */
+  --foreground: #131b27;
+  --foreground-soft: #39404c;
+  --muted-foreground: #5e656f;
+
+  /* 60 %: surfaces */
+  --background: #f8f9fb;
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+
+  /* 30 %: greys */
+  --muted: #f1f4f7;
+  --secondary: #edf0f4;
+  --secondary-hover: #e4e8ed;
+  --secondary-foreground: var(--foreground);
+  --accent: #edf0f4;
+  --accent-foreground: var(--foreground);
+  --border: #dfe2e7;
+  --border-strong: #cbd0d7;
+  --input: var(--border-strong);
+  --input-hover: #a8afb7;
+  /* The empty part of a meter. */
+  --track: var(--border-strong);
+
+  /* 10 %: blue */
+  --primary: #1660ca;
+  --primary-hover: #0f52b2;
+  --primary-foreground: #ffffff;
+  --primary-subtle: #e8f1fe;
+  --primary-border: #a0c0ee;
+  /* Focus: the solid ring (3.7 on white) on an element with no border of its own; the soft halo
+     around an element whose border becomes `ring` at the same time. */
+  --ring: #4b86dc;
+  --ring-soft: #c2d9fc;
+
+  /* Signal: critical */
+  --critical: #c92a28;
+  --critical-hover: #b32322;
+  --critical-foreground: #ffffff;
+  --critical-subtle: #ffeeec;
+  --critical-subtle-hover: #fee7e4;
+  --critical-border: #f4b5ad;
+  --destructive: var(--critical);
+
+  /* Signal: model output and synthetic data */
+  --model: #694daf;
+  --model-subtle: #f2f0fe;
+  --model-border: #c2b8ee;
+
+  /* The frame: the sidebar and the top bar are one grey (the user rule of 2026-12-09: grey, not
+     blue). Ink text 15.1, muted text 5.2. The hover and active fill is a darker grey (ink 13.8, blue
+     4.7). The focus ring is blue (5.2). */
+  --sidebar: #edf0f4;
+  --sidebar-foreground: var(--foreground);
+  --sidebar-muted-foreground: var(--muted-foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e1e6eb;
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: #d9dde2;
+  --sidebar-ring: var(--primary);
+
+  /* Charts: blue, sky, navy, blue grey, periwinkle. Not the signal colours: a chart series is not a status. */
+  --chart-1: #1660ca;
+  --chart-2: #58afe0;
+  --chart-3: #273c64;
+  --chart-4: #a1acbb;
+  --chart-5: #b0bbeb;
+
+  --radius: 0.625rem;
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground;
+    @apply border-border outline-ring;
   }
   html {
     @apply font-sans;
+    /* The page does not move sideways when a filter makes the list short enough to lose its scroll bar. */
+    scrollbar-gutter: stable;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-synthesis-weight: none;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    @apply bg-primary-subtle text-foreground;
   }
 }

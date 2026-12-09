@@ -4,12 +4,14 @@ The engine is stateless: it gets all inputs in the request and never writes to t
 This module makes no app at import time, so `python -m engine` can validate the settings first.
 """
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 
 from engine.delay import DelayEstimateRequest, DelayEstimateResponse, estimate_delay
 from engine.finance import FinanceCompareRequest, FinanceCompareResponse, compare_finance
 from engine.financial_analysis.router import router as financial_analysis_router
 from engine.models import HealthResponse
+from engine.scenario import api as scenario_api
+from engine.scenario import run as scenario_run
 from engine.settings import Settings, get_settings
 from engine.version import ENGINE_VERSION
 
@@ -19,7 +21,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="GRIDEYE engine",
         version=ENGINE_VERSION,
         description=(
-            "Stateless simulations over HTTP: delay, finance and grid screening. "
+            "Stateless simulations over HTTP: delay, finance, grid screening and scenarios. "
             "Results are model output (data_origin: model)."
         ),
     )
@@ -49,5 +51,49 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return compare_finance(body)
 
     app.include_router(financial_analysis_router)
+
+    # The scenario endpoints are plain functions: FastAPI runs them in a thread, so a load flow
+    # (about one second of NumPy work) does not stop /health.
+    @app.post(
+        "/v1/scenario/draft",
+        tags=["scenario"],
+        operation_id="draftScenarios",
+        response_model=scenario_api.ScenarioDraftResponse,
+    )
+    def scenario_draft(
+        body: scenario_api.ScenarioDraftRequest,
+    ) -> scenario_api.ScenarioDraftResponse:
+        try:
+            return scenario_api.draft(body)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+    @app.post(
+        "/v1/scenario/followup",
+        tags=["scenario"],
+        operation_id="followUpScenario",
+        response_model=scenario_api.ScenarioFollowupResponse,
+    )
+    def scenario_followup(
+        body: scenario_api.ScenarioFollowupRequest,
+    ) -> scenario_api.ScenarioFollowupResponse:
+        try:
+            return scenario_api.follow_up(body)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+    @app.post(
+        "/v1/scenario/run",
+        tags=["scenario"],
+        operation_id="runScenario",
+        response_model=scenario_run.ScenarioRunResponse,
+    )
+    def scenario_run_endpoint(
+        body: scenario_run.ScenarioRunRequest,
+    ) -> scenario_run.ScenarioRunResponse:
+        try:
+            return scenario_run.run(body)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
 
     return app
