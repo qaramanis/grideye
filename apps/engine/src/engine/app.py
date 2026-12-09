@@ -8,6 +8,7 @@ from fastapi import FastAPI
 
 from engine.delay import DelayEstimateRequest, DelayEstimateResponse, estimate_delay
 from engine.finance import FinanceCompareRequest, FinanceCompareResponse, compare_finance
+from engine.financial_analysis.router import router as financial_analysis_router
 from engine.models import HealthResponse
 from engine.settings import Settings, get_settings
 from engine.version import ENGINE_VERSION
@@ -46,5 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     async def finance_compare(body: FinanceCompareRequest) -> FinanceCompareResponse:
         return compare_finance(body)
+
+    app.include_router(financial_analysis_router)
 
     return app
