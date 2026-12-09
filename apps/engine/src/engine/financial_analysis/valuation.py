@@ -413,39 +413,29 @@ def _display_metrics(metrics: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def sensitivity(
+def sensitivity_defaults(
     assumptions: Mapping[str, Any],
     deltas: Sequence[float] = (-0.2, -0.1, 0.1, 0.2),
-) -> list[dict[str, Any]]:
-    """One-at-a-time sensitivity analysis using the central scenario's timing model."""
-    rows: list[dict[str, Any]] = []
-
-    def add(modified: Mapping[str, Any], label: dict[str, Any]) -> None:
-        try:
-            sched = cash_flow_schedule(modified)
-            value = npv(_discount(modified), sched["flows_m_eur"], sched["times_years"])
-        except (ValueError, OverflowError):
-            return
-        rows.append({**label, "npv_m_eur": round(value, 1)})
-
+    *,
+    include_zero: bool = False,
+) -> list[tuple[str, str, Sequence[float]]]:
+    """The finance-v4 one-at-a-time parameters and default perturbations."""
     capex_key = (
         "remaining_capex_m_eur"
         if assumptions.get("valuation_perspective") == "forward_looking"
         else "capex_m_eur"
     )
-    for var in (
-        capex_key,
-        "annual_revenue_m_eur",
-        "opex_m_eur_per_year",
-        "delay_months",
-        "delay_cost_m_eur_per_month",
-    ):
-        if not assumptions.get(var):
-            continue
-        for delta in deltas:
-            modified = {**assumptions, var: _number(assumptions[var], var) * (1.0 + delta)}
-            add(modified, {"variable": var, "change_pct": round(delta * 100.0, 8)})
-
+    defaults: list[tuple[str, str, Sequence[float]]] = [
+        (var, "relative_pct", deltas)
+        for var in (
+            capex_key,
+            "annual_revenue_m_eur",
+            "opex_m_eur_per_year",
+            "delay_months",
+            "delay_cost_m_eur_per_month",
+        )
+        if assumptions.get(var) or (include_zero and var in assumptions)
+    ]
     for var in (
         "discount_rate_pct",
         "capex_escalation_pct",
@@ -457,13 +447,55 @@ def sensitivity(
             and assumptions.get("capex_price_basis") != "valuation_date"
         ):
             continue
-        for delta_pt in (-1.0, 1.0):
-            current = _get(assumptions, var, 7.0 if var == "discount_rate_pct" else 0.0)
-            add(
-                {**assumptions, var: current + delta_pt},
-                {"variable": var, "change_pct_points": delta_pt},
-            )
+        defaults.append((var, "percentage_points", (-1.0, 1.0)))
+    return defaults
 
+
+def _schedule_npv(schedule: Mapping[str, Any], rate: float) -> float:
+    return npv(rate, schedule["flows_m_eur"], schedule["times_years"])
+
+
+def sensitivity_npv(assumptions: Mapping[str, Any]) -> float:
+    """Revalue a scenario without recalculating returns or its own sensitivity sweep."""
+    return _schedule_npv(cash_flow_schedule(assumptions), _discount(assumptions))
+
+
+def sensitivity_valuation(assumptions: Mapping[str, Any]) -> tuple[float, float, float]:
+    """Unrounded scenario NPV, loss against its on-schedule case, and nominal extra cash."""
+    scenario = cash_flow_schedule(assumptions)
+    baseline = cash_flow_schedule(_baseline(assumptions))
+    rate = _discount(assumptions)
+    scenario_npv = _schedule_npv(scenario, rate)
+    capital, base_capital = scenario["capital"], baseline["capital"]
+    expenditure = (
+        float(capital["future_nominal"])
+        - float(base_capital["future_nominal"])
+        + math.fsum(cost for _, cost in capital["expensed_delay"])
+    )
+    return scenario_npv, _schedule_npv(baseline, rate) - scenario_npv, expenditure
+
+
+def sensitivity(
+    assumptions: Mapping[str, Any],
+    deltas: Sequence[float] = (-0.2, -0.1, 0.1, 0.2),
+) -> list[dict[str, Any]]:
+    """Legacy one-at-a-time response. Wave 2 exposes rejected points separately."""
+    rows: list[dict[str, Any]] = []
+    for var, mode, changes in sensitivity_defaults(assumptions, deltas):
+        current = _get(assumptions, var, 7.0 if var == "discount_rate_pct" else 0.0)
+        for change in changes:
+            if mode == "relative_pct":
+                adjusted = current * (1.0 + change)
+                label = {"change_pct": round(change * 100.0, 8)}
+            else:
+                adjusted = current + change
+                label = {"change_pct_points": change}
+            modified = {**assumptions, var: adjusted}
+            try:
+                value = sensitivity_npv(modified)
+            except (ValueError, OverflowError):
+                continue
+            rows.append({"variable": var, **label, "npv_m_eur": round(value, 1)})
     return rows
 
 
