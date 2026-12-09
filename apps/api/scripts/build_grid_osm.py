@@ -153,7 +153,16 @@ def main(src: str) -> None:
             circuits = 1
         length = float(ln.get("length") or 0)
         km = length / 1000 if length > 2000 else length  # metres in the prebuilt files
+        def num(key: str) -> float | None:
+            try:
+                v = float(ln.get(key) or "nan")
+            except ValueError:
+                return None
+            return v if math.isfinite(v) and v > 0 else None
+
+        # The record carries PyPSA-Eur's line-type parameters per line (all circuits together): s_nom (MVA) and x (ohm).
         out_lines.append({"id": i + 1, "b0": ids[ln["bus0"]], "b1": ids[ln["bus1"]], "kv": _level(kv), "kv_raw": kv, "circuits": circuits, "km": round(km, 1),
+                          "s_nom": num("s_nom"), "x_ohm": num("x"), "type": ln.get("type") or None,
                           "underground": _truthy(ln.get("underground")), "uc": _truthy(ln.get("under_construction")),
                           "tie": a["country"] != b["country"], "osm": ln.get("line_id"), "coords": _coords(ln.get("geometry", ""))})
     # HVDC: link endpoints are DC buses; their converters connect them to AC buses.
@@ -175,8 +184,11 @@ def main(src: str) -> None:
         except ValueError:
             mw = None
         length = float(lk.get("length") or 0)
+        tags = dict(re.findall(r'"([^"]+)"=>"([^"]*)"', lk.get("tags") or ""))
+        name = (tags.get("name") or tags.get("name:en") or "").strip() or None
+        ca, cb = (keep.get(a) or raw.get(a) or {}).get("country"), (keep.get(b) or raw.get(b) or {}).get("country")
         out_links.append({"id": 100000 + i, "b0": ids.get(a), "b1": ids.get(b), "km": round(length / 1000 if length > 2000 else length, 1),
-                          "uc": _truthy(lk.get("under_construction")), "mw": mw, "name": None, "osm": lk.get("link_id"),
+                          "uc": _truthy(lk.get("under_construction")), "mw": mw, "name": name or (f"HVDC {ca}-{cb}" if ca and cb else None), "osm": lk.get("link_id"),
                           "coords": _coords(lk.get("geometry", "")) or [[keep[x]["lon"], keep[x]["lat"]] for x in (a, b) if x in keep]})
     out_trafos = []
     for i, t in enumerate(trafos):
@@ -217,6 +229,13 @@ def main(src: str) -> None:
         cc[b["country"]] = cc.get(b["country"], 0) + 1
     print(f"wrote {len(out_buses)} buses, {len(out_lines)} lines, {len(out_links)} HVDC links, {len(out_trafos)} transformers ({extra} station joins) -> {OUT}")
     print("buses by country:", dict(sorted(cc.items())))
+    for lvl in (220, 380):
+        sn = sorted(ln["s_nom"] / ln["circuits"] for ln in out_lines if ln["kv"] == lvl and ln["s_nom"])
+        xs = sorted(ln["x_ohm"] / max(ln["km"], 0.1) * ln["circuits"] for ln in out_lines if ln["kv"] == lvl and ln["x_ohm"] and ln["km"] > 1)
+        if sn and xs:
+            print(f"{lvl} kV: median s_nom per circuit {sn[len(sn) // 2]:.0f} MVA, median x per circuit {xs[len(xs) // 2]:.3f} ohm/km ({len(sn)} lines)")
+    for lk in out_links:
+        print("link", lk["name"], lk["mw"], lk["b0"], lk["b1"], lk["uc"])
 
 
 if __name__ == "__main__":
