@@ -22,6 +22,8 @@ Every file committed under `data/reference/` is listed below with its upstream s
 | `elia_grid_stations_ods121.json` | Elia Open Data API v2.1 (`ods121`, transmission stations) | Elia Open Data Licence (CC BY 4.0 / open reuse with attribution) | Permitted with attribution | "Source: Elia Open Data (`opendata.elia.be`, dataset `ods121`)." |
 | `elia_grid_unavailabilities_ods203.json` | Elia Open Data API v2.1 (`ods203`, planned & forced transmission unavailabilities) | Elia Open Data Licence (CC BY 4.0 / open reuse with attribution) | Permitted with attribution | "Source: Elia Open Data (`opendata.elia.be`, dataset `ods203`)." |
 
+The [financial reference manifest](financial/MANIFEST.md) records the source, licence and attribution for each curated snapshot and benchmark in `data/reference/financial/`. Its [dataset-specific review](financial/MANIFEST.md#dataset-specific-redistribution-and-attribution) documents the verified terms and redistribution credits for Elia `ods074`, the five published ACER medians, and the Belgian day-ahead price series credited to Bundesnetzagentur | SMARD.de via Fraunhofer ISE Energy-Charts.
+
 ## Reproducible Bulk Downloaders (`data/scripts/`)
 
 Run from `data/scripts/` to regenerate full local raw datasets into gitignored `data/raw/`:

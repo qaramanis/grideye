@@ -261,6 +261,8 @@ Use PostGIS geometries in SRID 4326. Use the `geography` cast for distances in m
   - `POST /v1/finance/compare`:
     - `delay-cost-v1`: Baseline vs Unmitigated vs Mitigated, with a CAPEX breakdown, NPV and an exact BCR;
     - expected exposure Σ wᵢ × ΔNPVᵢ, using only weights from the user. Reject weights that do not add up to 1.
+  - `POST /v1/financial-analysis/*` (separate financial & economic risk module; see `docs/FINANCIAL_ANALYSIS.md`):
+    - `valuation` (`finance-v4`: `full_project` / `forward_looking` DCF, budget variance, fractional timing, sensitivity), `capex`, `system-impact` & `deferred-benefits` (`impact-v1`), `funding` & `interest-exposure` (`financing-v1`), `risk-exposure` & `mitigation` (`risk-v1`).
   - `POST /v1/grid/screen`: DC load flow and N-1 on the BE and DE grid, for an asset outage or a project delay. Unserved energy × VoLL, with the source of the VoLL value.
   - `POST /v1/grid/zonal` (optional): PyPSA zonal model for system cost.
   - `GET /health`.

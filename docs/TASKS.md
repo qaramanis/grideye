@@ -339,8 +339,16 @@ An event is one energy story that Elia Group must act on or prepare for (CLAUDE.
     - CAPEX breakdown;
     - Baseline vs Unmitigated vs Mitigated, with NPV and an exact BCR;
     - expected exposure Σ wᵢ × ΔNPVᵢ, using only weights from the user. Reject weights whose sum is not 1.
-  - Endpoint `POST /v1/finance/compare`. Coordinate with Narmin's model.
+  - Endpoint `POST /v1/finance/compare`. Coordinate with Narmin's model (`T5.2a`, `docs/FINANCIAL_ANALYSIS.md`).
   - Done when: the pytest cases match a hand-calculated example.
+- [x] **T5.2a** (P1) **Extended financial & economic risk analysis (`finance-v4`, `impact-v1`, `financing-v1`, `risk-v1`).** Owner: Narmin · Branch: `feat/financial-analysis` · Guide: [docs/FINANCIAL_ANALYSIS.md](FINANCIAL_ANALYSIS.md).
+  - Separate stateless module `engine.financial_analysis` kept independent from `delay-cost-v1` so teams can iterate and integrate cleanly:
+    - `POST /v1/financial-analysis/valuation` (`full_project` and `forward_looking` DCF, budget variance, exact fractional timing, sensitivity) and `/capex`;
+    - `POST /v1/financial-analysis/system-impact` (PyPSA penalty removal + external VoLL without double-counting, ready for T5.4) and `/deferred-benefits`;
+    - `POST /v1/financial-analysis/funding` and `/interest-exposure`;
+    - `POST /v1/financial-analysis/risk-exposure` and `/mitigation`;
+    - in-memory ECB/Eurostat macro adapter with `macro_overrides` support (no local disk state).
+  - Done when: `ruff`, `pytest`, and `openapi.json --check` pass cleanly on `apps/engine`.
 - [x] **T5.3** (P1) **Monte Carlo layer.** Owner: Muhammad · Needs: T5.1 · Check: deterministic fixed-seed triangular Monte Carlo (`p10_months`, `p50_months`, `p90_months`, `mean_months`) on `POST /v1/delay/estimate`.
   - Stage durations as distributions, each with its source. It gives P10, P50 and P90 delay. Fixed seed, so the result can be repeated.
 - [ ] **T5.4** (P1) **Grid screening.** Owner: _ · Needs: T3.5
