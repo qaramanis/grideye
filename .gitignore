@@ -56,3 +56,14 @@ data/snapshots/large/
 
 # local model files (data/models/README.md)
 *.gguf
+
+# --- GridEye app (apps/api, apps/grideye-web, apps/sim) ---
+node_modules/
+*.pyc
+.env
+.env.local
+*.sqlite3
+coverage/
+playwright-report/
+test-results/
+data/*.zip
