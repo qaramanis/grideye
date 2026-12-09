@@ -1,6 +1,332 @@
 {
   "components": {
     "schemas": {
+      "Assumption": {
+        "additionalProperties": false,
+        "description": "One input value that a result depends on, with the place it comes from.",
+        "properties": {
+          "name": {
+            "description": "Name of the input, for example delay_months.",
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where the value comes from: \"request\" (the caller sent it), \"illustrative_screening_default\" (an engine default, not Elia data), or a citation of a public source.",
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Unit of the value, for example months or EUR. Null: no unit.",
+            "title": "Unit"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "The value that the engine used.",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "name",
+          "value",
+          "source"
+        ],
+        "title": "Assumption",
+        "type": "object"
+      },
+      "DelayDriver": {
+        "additionalProperties": false,
+        "description": "One transparent rule driver contributing to the estimated delay range.",
+        "properties": {
+          "driver": {
+            "title": "Driver",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "months": {
+            "$ref": "#/components/schemas/DelayRange"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "driver",
+          "label",
+          "months",
+          "reason"
+        ],
+        "title": "DelayDriver",
+        "type": "object"
+      },
+      "DelayEstimateRequest": {
+        "additionalProperties": false,
+        "description": "Input payload for POST /v1/delay/estimate.",
+        "properties": {
+          "permit_evidence_status": {
+            "default": "unverified",
+            "description": "Evidence status of the latest permit stage signal.",
+            "enum": [
+              "confirmed",
+              "corroborated",
+              "unverified",
+              "disputed"
+            ],
+            "title": "Permit Evidence Status",
+            "type": "string"
+          },
+          "permit_stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "annulled",
+                  "suspended",
+                  "appeal_filed",
+                  "appeal_rejected",
+                  "permit_granted",
+                  "public_inquiry"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Latest reported permit stage from the permit ladder, if any.",
+            "title": "Permit Stage"
+          },
+          "project_key": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional tracked project key (e.g. ventilus, suedostlink).",
+            "title": "Project Key"
+          },
+          "project_kind": {
+            "default": "onshore_line",
+            "description": "Asset class used only to supply illustrative screening defaults.",
+            "enum": [
+              "offshore_hub",
+              "onshore_line",
+              "interconnector",
+              "onshore_hvdc"
+            ],
+            "title": "Project Kind",
+            "type": "string"
+          },
+          "risk_categories": {
+            "description": "Active non-noise risk categories matched for this project.",
+            "items": {
+              "enum": [
+                "permit_legal",
+                "opposition",
+                "environment",
+                "sabotage_physical",
+                "cyber_hybrid",
+                "weather_climate",
+                "contractor_supply",
+                "cost_schedule",
+                "geopolitics_trade",
+                "regulation_policy",
+                "protest_public_order"
+              ],
+              "type": "string"
+            },
+            "title": "Risk Categories",
+            "type": "array"
+          }
+        },
+        "title": "DelayEstimateRequest",
+        "type": "object"
+      },
+      "DelayEstimateResponse": {
+        "additionalProperties": false,
+        "description": "Response of POST /v1/delay/estimate (`delay-v1`).",
+        "properties": {
+          "assumptions": {
+            "description": "Every input value that the result depends on, each with its source.",
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "delay_months": {
+            "$ref": "#/components/schemas/DelayRange"
+          },
+          "drivers": {
+            "items": {
+              "$ref": "#/components/schemas/DelayDriver"
+            },
+            "title": "Drivers",
+            "type": "array"
+          },
+          "engine_version": {
+            "default": "engine-0.1.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "equipment_price_shock_pct": {
+            "$ref": "#/components/schemas/EquipmentShockRange"
+          },
+          "equipment_shock_reason": {
+            "title": "Equipment Shock Reason",
+            "type": "string"
+          },
+          "model_version": {
+            "default": "delay-v1",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "project_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Key"
+          },
+          "project_kind": {
+            "enum": [
+              "offshore_hub",
+              "onshore_line",
+              "interconnector",
+              "onshore_hvdc"
+            ],
+            "title": "Project Kind",
+            "type": "string"
+          },
+          "screening_defaults": {
+            "$ref": "#/components/schemas/ProjectScreeningDefaults"
+          }
+        },
+        "required": [
+          "assumptions",
+          "project_kind",
+          "delay_months",
+          "equipment_price_shock_pct",
+          "equipment_shock_reason",
+          "drivers",
+          "screening_defaults",
+          "note"
+        ],
+        "title": "DelayEstimateResponse",
+        "type": "object"
+      },
+      "DelayRange": {
+        "additionalProperties": false,
+        "description": "Schedule-slip range in months.",
+        "properties": {
+          "base": {
+            "minimum": 0.0,
+            "title": "Base",
+            "type": "integer"
+          },
+          "severe": {
+            "minimum": 0.0,
+            "title": "Severe",
+            "type": "integer"
+          },
+          "stressed": {
+            "minimum": 0.0,
+            "title": "Stressed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "base",
+          "stressed",
+          "severe"
+        ],
+        "title": "DelayRange",
+        "type": "object"
+      },
+      "EquipmentShockRange": {
+        "additionalProperties": false,
+        "description": "Equipment price-shock range in percent.",
+        "properties": {
+          "base": {
+            "title": "Base",
+            "type": "number"
+          },
+          "severe": {
+            "title": "Severe",
+            "type": "number"
+          },
+          "stressed": {
+            "title": "Stressed",
+            "type": "number"
+          }
+        },
+        "required": [
+          "base",
+          "stressed",
+          "severe"
+        ],
+        "title": "EquipmentShockRange",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
       "HealthResponse": {
         "additionalProperties": false,
         "description": "Answer of GET /health.",
@@ -20,6 +346,107 @@
           "engine_version"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "ProjectScreeningDefaults": {
+        "additionalProperties": false,
+        "description": "Illustrative financial defaults by asset class (NOT official Elia Group budgets).",
+        "properties": {
+          "annual_revenue_m_eur": {
+            "title": "Annual Revenue M Eur",
+            "type": "number"
+          },
+          "capex_m_eur": {
+            "title": "Capex M Eur",
+            "type": "number"
+          },
+          "construction_years": {
+            "title": "Construction Years",
+            "type": "number"
+          },
+          "delay_cost_m_eur_per_month": {
+            "title": "Delay Cost M Eur Per Month",
+            "type": "number"
+          },
+          "discount_rate_pct": {
+            "title": "Discount Rate Pct",
+            "type": "number"
+          },
+          "equipment_share_pct": {
+            "title": "Equipment Share Pct",
+            "type": "number"
+          },
+          "lifetime_years": {
+            "title": "Lifetime Years",
+            "type": "number"
+          },
+          "mitigation_cost_m_eur": {
+            "title": "Mitigation Cost M Eur",
+            "type": "number"
+          },
+          "opex_m_eur_per_year": {
+            "title": "Opex M Eur Per Year",
+            "type": "number"
+          },
+          "origin": {
+            "const": "illustrative_screening_default",
+            "default": "illustrative_screening_default",
+            "title": "Origin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "capex_m_eur",
+          "annual_revenue_m_eur",
+          "opex_m_eur_per_year",
+          "lifetime_years",
+          "discount_rate_pct",
+          "construction_years",
+          "delay_cost_m_eur_per_month",
+          "equipment_share_pct",
+          "mitigation_cost_m_eur"
+        ],
+        "title": "ProjectScreeningDefaults",
+        "type": "object"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
         "type": "object"
       }
     }
@@ -49,6 +476,47 @@
         "summary": "Health",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/v1/delay/estimate": {
+      "post": {
+        "operationId": "estimateDelay",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DelayEstimateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DelayEstimateResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delay Estimate",
+        "tags": [
+          "delay"
         ]
       }
     }

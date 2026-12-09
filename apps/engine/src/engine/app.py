@@ -6,6 +6,7 @@ This module makes no app at import time, so `python -m engine` can validate the 
 
 from fastapi import FastAPI
 
+from engine.delay import DelayEstimateRequest, DelayEstimateResponse, estimate_delay
 from engine.models import HealthResponse
 from engine.settings import Settings, get_settings
 from engine.version import ENGINE_VERSION
@@ -26,5 +27,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/health", tags=["health"], operation_id="health")
     async def health() -> HealthResponse:
         return HealthResponse(status="ok", engine_version=ENGINE_VERSION)
+
+    @app.post(
+        "/v1/delay/estimate",
+        tags=["delay"],
+        operation_id="estimateDelay",
+        response_model=DelayEstimateResponse,
+    )
+    async def delay_estimate(body: DelayEstimateRequest) -> DelayEstimateResponse:
+        return estimate_delay(body)
 
     return app
