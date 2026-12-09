@@ -56,6 +56,51 @@
         "title": "Assumption",
         "type": "object"
       },
+      "CapexBreakdown": {
+        "additionalProperties": false,
+        "description": "Explicit CAPEX decomposition in EUR m.",
+        "properties": {
+          "baseline_capex_m_eur": {
+            "title": "Baseline Capex M Eur",
+            "type": "number"
+          },
+          "delay_carrying_m_eur": {
+            "title": "Delay Carrying M Eur",
+            "type": "number"
+          },
+          "equipment_shock_m_eur": {
+            "title": "Equipment Shock M Eur",
+            "type": "number"
+          },
+          "mitigation_cost_m_eur": {
+            "title": "Mitigation Cost M Eur",
+            "type": "number"
+          },
+          "overrun_m_eur": {
+            "title": "Overrun M Eur",
+            "type": "number"
+          },
+          "overrun_pct": {
+            "title": "Overrun Pct",
+            "type": "number"
+          },
+          "total_capex_m_eur": {
+            "title": "Total Capex M Eur",
+            "type": "number"
+          }
+        },
+        "required": [
+          "baseline_capex_m_eur",
+          "equipment_shock_m_eur",
+          "delay_carrying_m_eur",
+          "mitigation_cost_m_eur",
+          "total_capex_m_eur",
+          "overrun_m_eur",
+          "overrun_pct"
+        ],
+        "title": "CapexBreakdown",
+        "type": "object"
+      },
       "DelayDriver": {
         "additionalProperties": false,
         "description": "One transparent rule driver contributing to the estimated delay range.",
@@ -334,6 +379,302 @@
         "title": "EquipmentShockRange",
         "type": "object"
       },
+      "FinanceCompareRequest": {
+        "additionalProperties": false,
+        "description": "Input payload for POST /v1/finance/compare (`delay-cost-v1`).",
+        "properties": {
+          "annual_revenue_m_eur": {
+            "anyOf": [
+              {
+                "maximum": 10000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Annual Revenue M Eur"
+          },
+          "capex_m_eur": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 50000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capex M Eur"
+          },
+          "construction_years": {
+            "anyOf": [
+              {
+                "maximum": 15.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Construction Years"
+          },
+          "delay_cost_m_eur_per_month": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delay Cost M Eur Per Month"
+          },
+          "delay_months": {
+            "default": 0.0,
+            "maximum": 72.0,
+            "minimum": 0.0,
+            "title": "Delay Months",
+            "type": "number"
+          },
+          "discount_rate_pct": {
+            "anyOf": [
+              {
+                "maximum": 30.0,
+                "minimum": 0.1,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discount Rate Pct"
+          },
+          "disruption_cost_m_eur": {
+            "default": 0.0,
+            "maximum": 5000.0,
+            "minimum": 0.0,
+            "title": "Disruption Cost M Eur",
+            "type": "number"
+          },
+          "equipment_price_shock_pct": {
+            "default": 0.0,
+            "maximum": 200.0,
+            "minimum": -50.0,
+            "title": "Equipment Price Shock Pct",
+            "type": "number"
+          },
+          "equipment_share_pct": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Equipment Share Pct"
+          },
+          "lifetime_years": {
+            "anyOf": [
+              {
+                "maximum": 60.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lifetime Years"
+          },
+          "mitigation_cost_m_eur": {
+            "anyOf": [
+              {
+                "maximum": 5000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mitigation Cost M Eur"
+          },
+          "mitigation_delay_reduction_pct": {
+            "default": 50.0,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Mitigation Delay Reduction Pct",
+            "type": "number"
+          },
+          "mitigation_equip_reduction_pct": {
+            "default": 35.0,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Mitigation Equip Reduction Pct",
+            "type": "number"
+          },
+          "opex_m_eur_per_year": {
+            "anyOf": [
+              {
+                "maximum": 5000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opex M Eur Per Year"
+          },
+          "project_kind": {
+            "default": "onshore_line",
+            "description": "Asset class used for illustrative defaults when financial fields are omitted.",
+            "enum": [
+              "offshore_hub",
+              "onshore_line",
+              "interconnector",
+              "onshore_hvdc"
+            ],
+            "title": "Project Kind",
+            "type": "string"
+          },
+          "revenue_escalation_pct": {
+            "default": 0.0,
+            "maximum": 15.0,
+            "minimum": -5.0,
+            "title": "Revenue Escalation Pct",
+            "type": "number"
+          },
+          "weight_origin": {
+            "default": "user_assumption",
+            "description": "Provenance label for caller-supplied weights (never LLM-invented).",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Weight Origin",
+            "type": "string"
+          },
+          "weighted_cases": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/WeightedCaseInput"
+                },
+                "maxItems": 10,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional explicit user-weighted cases (weights must sum to 1.0).",
+            "title": "Weighted Cases"
+          }
+        },
+        "title": "FinanceCompareRequest",
+        "type": "object"
+      },
+      "FinanceCompareResponse": {
+        "additionalProperties": false,
+        "description": "Response of POST /v1/finance/compare (`delay-cost-v1`).",
+        "properties": {
+          "assumptions": {
+            "description": "Every input value that the result depends on, each with its source.",
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "baseline": {
+            "$ref": "#/components/schemas/ScenarioOutcome"
+          },
+          "capex_breakdown": {
+            "$ref": "#/components/schemas/CapexBreakdown"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "delta_unmitigated_vs_baseline": {
+            "$ref": "#/components/schemas/RiskDelta"
+          },
+          "engine_version": {
+            "default": "engine-0.1.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "exclusions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Exclusions",
+            "type": "array"
+          },
+          "inputs_hash": {
+            "title": "Inputs Hash",
+            "type": "string"
+          },
+          "mitigated": {
+            "$ref": "#/components/schemas/ScenarioOutcome"
+          },
+          "mitigation_analysis": {
+            "$ref": "#/components/schemas/MitigationAnalysis"
+          },
+          "model_version": {
+            "default": "delay-cost-v1",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "sensitivity": {
+            "items": {
+              "$ref": "#/components/schemas/SensitivityPoint"
+            },
+            "title": "Sensitivity",
+            "type": "array"
+          },
+          "unmitigated": {
+            "$ref": "#/components/schemas/ScenarioOutcome"
+          },
+          "weighted_exposure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeightedExposure"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "assumptions",
+          "inputs_hash",
+          "capex_breakdown",
+          "baseline",
+          "unmitigated",
+          "mitigated",
+          "delta_unmitigated_vs_baseline",
+          "mitigation_analysis",
+          "sensitivity",
+          "exclusions"
+        ],
+        "title": "FinanceCompareResponse",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -366,6 +707,68 @@
           "engine_version"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "MitigationAnalysis": {
+        "additionalProperties": false,
+        "description": "Discounted mitigation cost-benefit evaluation.",
+        "properties": {
+          "avoided_npv_loss_m_eur": {
+            "title": "Avoided Npv Loss M Eur",
+            "type": "number"
+          },
+          "benefit_cost_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Benefit Cost Ratio"
+          },
+          "delay_reduction_pct": {
+            "title": "Delay Reduction Pct",
+            "type": "number"
+          },
+          "equip_reduction_pct": {
+            "title": "Equip Reduction Pct",
+            "type": "number"
+          },
+          "mitigation_cost_m_eur": {
+            "title": "Mitigation Cost M Eur",
+            "type": "number"
+          },
+          "net_npv_gain_m_eur": {
+            "title": "Net Npv Gain M Eur",
+            "type": "number"
+          },
+          "pv_mitigation_cost_m_eur": {
+            "title": "Pv Mitigation Cost M Eur",
+            "type": "number"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "recommended": {
+            "title": "Recommended",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mitigation_cost_m_eur",
+          "pv_mitigation_cost_m_eur",
+          "delay_reduction_pct",
+          "equip_reduction_pct",
+          "avoided_npv_loss_m_eur",
+          "net_npv_gain_m_eur",
+          "benefit_cost_ratio",
+          "recommended",
+          "reason"
+        ],
+        "title": "MitigationAnalysis",
         "type": "object"
       },
       "MonteCarloDelay": {
@@ -485,6 +888,182 @@
         "title": "ProjectScreeningDefaults",
         "type": "object"
       },
+      "RiskDelta": {
+        "additionalProperties": false,
+        "description": "Unmitigated risk case minus on-schedule baseline.",
+        "properties": {
+          "capex_overrun_m_eur": {
+            "title": "Capex Overrun M Eur",
+            "type": "number"
+          },
+          "delay_carrying_m_eur": {
+            "title": "Delay Carrying M Eur",
+            "type": "number"
+          },
+          "equipment_shock_m_eur": {
+            "title": "Equipment Shock M Eur",
+            "type": "number"
+          },
+          "irr_pct_points": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Irr Pct Points"
+          },
+          "npv_loss_m_eur": {
+            "title": "Npv Loss M Eur",
+            "type": "number"
+          },
+          "npv_m_eur": {
+            "title": "Npv M Eur",
+            "type": "number"
+          },
+          "overrun_pct": {
+            "title": "Overrun Pct",
+            "type": "number"
+          }
+        },
+        "required": [
+          "npv_m_eur",
+          "npv_loss_m_eur",
+          "irr_pct_points",
+          "capex_overrun_m_eur",
+          "overrun_pct",
+          "delay_carrying_m_eur",
+          "equipment_shock_m_eur"
+        ],
+        "title": "RiskDelta",
+        "type": "object"
+      },
+      "ScenarioOutcome": {
+        "additionalProperties": false,
+        "description": "Financial summary for one evaluated case.",
+        "properties": {
+          "capex_breakdown": {
+            "$ref": "#/components/schemas/CapexBreakdown"
+          },
+          "cash_flows_m_eur": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Cash Flows M Eur",
+            "type": "array"
+          },
+          "delay_months": {
+            "title": "Delay Months",
+            "type": "number"
+          },
+          "disruption_cost_m_eur": {
+            "title": "Disruption Cost M Eur",
+            "type": "number"
+          },
+          "equipment_price_shock_pct": {
+            "title": "Equipment Price Shock Pct",
+            "type": "number"
+          },
+          "irr_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Irr Pct"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "npv_m_eur": {
+            "title": "Npv M Eur",
+            "type": "number"
+          },
+          "payback_years": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payback Years"
+          },
+          "total_capex_m_eur": {
+            "title": "Total Capex M Eur",
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "delay_months",
+          "equipment_price_shock_pct",
+          "disruption_cost_m_eur",
+          "npv_m_eur",
+          "irr_pct",
+          "payback_years",
+          "total_capex_m_eur",
+          "capex_breakdown",
+          "cash_flows_m_eur"
+        ],
+        "title": "ScenarioOutcome",
+        "type": "object"
+      },
+      "SensitivityPoint": {
+        "additionalProperties": false,
+        "description": "One deterministic NPV sensitivity perturbation.",
+        "properties": {
+          "change_pct": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pct"
+          },
+          "change_pct_points": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Pct Points"
+          },
+          "npv_m_eur": {
+            "title": "Npv M Eur",
+            "type": "number"
+          },
+          "variable": {
+            "enum": [
+              "capex_m_eur",
+              "annual_revenue_m_eur",
+              "opex_m_eur_per_year",
+              "discount_rate_pct"
+            ],
+            "title": "Variable",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variable",
+          "npv_m_eur"
+        ],
+        "title": "SensitivityPoint",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -523,6 +1102,185 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WeightedCaseInput": {
+        "additionalProperties": false,
+        "description": "One user-weighted scenario case for expected financial exposure.",
+        "properties": {
+          "delay_months": {
+            "default": 0.0,
+            "maximum": 72.0,
+            "minimum": 0.0,
+            "title": "Delay Months",
+            "type": "number"
+          },
+          "disruption_cost_m_eur": {
+            "default": 0.0,
+            "maximum": 5000.0,
+            "minimum": 0.0,
+            "title": "Disruption Cost M Eur",
+            "type": "number"
+          },
+          "equipment_price_shock_pct": {
+            "default": 0.0,
+            "maximum": 200.0,
+            "minimum": -50.0,
+            "title": "Equipment Price Shock Pct",
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Reason",
+            "type": "string"
+          },
+          "weight": {
+            "description": "Explicit user weight in [0, 1].",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "weight"
+        ],
+        "title": "WeightedCaseInput",
+        "type": "object"
+      },
+      "WeightedCaseOutcome": {
+        "additionalProperties": false,
+        "description": "Evaluated outcome for one user-weighted exposure case.",
+        "properties": {
+          "capex_overrun_m_eur": {
+            "title": "Capex Overrun M Eur",
+            "type": "number"
+          },
+          "delay_months": {
+            "title": "Delay Months",
+            "type": "number"
+          },
+          "delta_npv_m_eur": {
+            "title": "Delta Npv M Eur",
+            "type": "number"
+          },
+          "equipment_price_shock_pct": {
+            "title": "Equipment Price Shock Pct",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "npv_m_eur": {
+            "title": "Npv M Eur",
+            "type": "number"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "weight",
+          "delay_months",
+          "equipment_price_shock_pct",
+          "npv_m_eur",
+          "delta_npv_m_eur",
+          "capex_overrun_m_eur",
+          "reason"
+        ],
+        "title": "WeightedCaseOutcome",
+        "type": "object"
+      },
+      "WeightedExposure": {
+        "additionalProperties": false,
+        "description": "Explicit user-weight expected financial exposure (Σ w_i * ΔNPV_i).",
+        "properties": {
+          "baseline_npv_m_eur": {
+            "title": "Baseline Npv M Eur",
+            "type": "number"
+          },
+          "cases": {
+            "items": {
+              "$ref": "#/components/schemas/WeightedCaseOutcome"
+            },
+            "title": "Cases",
+            "type": "array"
+          },
+          "expected_capex_overrun_m_eur": {
+            "title": "Expected Capex Overrun M Eur",
+            "type": "number"
+          },
+          "expected_delta_npv_m_eur": {
+            "title": "Expected Delta Npv M Eur",
+            "type": "number"
+          },
+          "expected_npv_m_eur": {
+            "title": "Expected Npv M Eur",
+            "type": "number"
+          },
+          "weight_note": {
+            "title": "Weight Note",
+            "type": "string"
+          },
+          "weight_origin": {
+            "title": "Weight Origin",
+            "type": "string"
+          },
+          "worst_case": {
+            "$ref": "#/components/schemas/WorstCaseSummary"
+          }
+        },
+        "required": [
+          "weight_origin",
+          "weight_note",
+          "baseline_npv_m_eur",
+          "expected_npv_m_eur",
+          "expected_delta_npv_m_eur",
+          "expected_capex_overrun_m_eur",
+          "worst_case",
+          "cases"
+        ],
+        "title": "WeightedExposure",
+        "type": "object"
+      },
+      "WorstCaseSummary": {
+        "additionalProperties": false,
+        "description": "Downside case with the lowest ΔNPV among weighted cases.",
+        "properties": {
+          "capex_overrun_m_eur": {
+            "title": "Capex Overrun M Eur",
+            "type": "number"
+          },
+          "delta_npv_m_eur": {
+            "title": "Delta Npv M Eur",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "delta_npv_m_eur",
+          "capex_overrun_m_eur"
+        ],
+        "title": "WorstCaseSummary",
         "type": "object"
       }
     }
@@ -593,6 +1351,47 @@
         "summary": "Delay Estimate",
         "tags": [
           "delay"
+        ]
+      }
+    },
+    "/v1/finance/compare": {
+      "post": {
+        "operationId": "compareFinance",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinanceCompareRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FinanceCompareResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Finance Compare",
+        "tags": [
+          "finance"
         ]
       }
     }

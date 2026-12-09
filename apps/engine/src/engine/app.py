@@ -7,6 +7,7 @@ This module makes no app at import time, so `python -m engine` can validate the 
 from fastapi import FastAPI
 
 from engine.delay import DelayEstimateRequest, DelayEstimateResponse, estimate_delay
+from engine.finance import FinanceCompareRequest, FinanceCompareResponse, compare_finance
 from engine.models import HealthResponse
 from engine.settings import Settings, get_settings
 from engine.version import ENGINE_VERSION
@@ -36,5 +37,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     async def delay_estimate(body: DelayEstimateRequest) -> DelayEstimateResponse:
         return estimate_delay(body)
+
+    @app.post(
+        "/v1/finance/compare",
+        tags=["finance"],
+        operation_id="compareFinance",
+        response_model=FinanceCompareResponse,
+    )
+    async def finance_compare(body: FinanceCompareRequest) -> FinanceCompareResponse:
+        return compare_finance(body)
 
     return app
