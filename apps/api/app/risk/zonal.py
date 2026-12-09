@@ -48,13 +48,14 @@ def to_zonal(params: dict) -> tuple[list[dict], str]:
         name = net.buses.get(bus, {}).get("name", str(bus))
         if not ps:
             raise NotZonal(f"No reference power plant is attached to {name}, and its local load cannot be represented in a zonal model. The instant load flow covers it.")
-        return ([{"type": "plant_outage", "plant_ids": [p.id for p in ps], "names": [p.name for p in ps]}],
+        return ([{"type": "plant_outage", "plant_ids": [p.id for p in ps], "names": [p.name for p in ps], "mw": [p.mw for p in ps], "fuels": [p.fuel for p in ps],
+                  "zones_of": [p.country for p in ps]}],
                 f"{name} out: the plants attached to it ({', '.join(p.name for p in ps)}) are out for the modelled week; its local load cannot be represented zonally.")
     if kind == "plant_outage":
         p = next((p for p in _plants() if p.name == params.get("plant_name")), None)
         if p is None:
             raise NotZonal("Unknown plant.")
-        return [{"type": "plant_outage", "plant_ids": [p.id], "names": [p.name]}], f"{p.name} is out for the modelled week."
+        return [{"type": "plant_outage", "plant_ids": [p.id], "names": [p.name], "mw": [p.mw], "fuels": [p.fuel], "zones_of": [p.country]}], f"{p.name} is out for the modelled week."
     if kind == "generation_trip":
         cc = str(params.get("country") or "").upper()
         if cc not in ZONES:

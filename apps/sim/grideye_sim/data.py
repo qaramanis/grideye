@@ -22,6 +22,11 @@ from .config import WRI_FUEL, ZONES
 
 BASE_URL = "https://api.energy-charts.info"
 PLANTS_FILE = Path(__file__).resolve().parents[2] / "api" / "app" / "reference" / "power_plants.json"
+FLEET_FILE = Path(__file__).resolve().parents[2] / "api" / "app" / "infra" / "data" / "fleet.json"
+#: powerplantmatching fuel groups -> the WRI-style names the model uses.
+PPM_FUEL = {"nuclear": "Nuclear", "coal": "Coal", "gas": "Gas", "oil": "Oil", "biomass": "Biomass", "hydro": "Hydro"}
+#: Energy-Charts neighbour names in ``cbpf`` -> zone.
+CBPF_NAMES = {"belgium": "BE", "germany": "DE", "netherlands": "NL", "france": "FR", "great britain": "GB", "united kingdom": "GB"}
 
 
 def classify(upstream: str) -> str | None:
@@ -78,14 +83,17 @@ class Inputs:
     end: datetime
     series: dict[str, pd.DataFrame]  # zone -> hourly MW by group (incl. load)
     prices: dict[str, pd.Series]  # zone -> observed day-ahead EUR/MWh
-    plants: list[dict]  # WRI plants in modelled zones
+    plants: list[dict]  # plants in modelled zones (powerplantmatching units, WRI as fallback)
     notes: list[str] = field(default_factory=list)
+    flows: dict[str, pd.Series] = field(default_factory=dict)  # "A>B" -> hourly MW from A into B (Energy-Charts cbpf)
+    ntc: dict[str, float] = field(default_factory=dict)  # "A>B" -> MW (ENTSO-E day-ahead NTC, max over the period)
 
 
 def fetch(days: int = 7, now: datetime | None = None) -> Inputs:
     end = (now or datetime.now(UTC)).replace(minute=0, second=0, microsecond=0)
     start = end - timedelta(days=days)
     series, prices, notes = {}, {}, []
+    flows: dict[str, pd.Series] = {}
     with httpx.Client(timeout=60, headers={"User-Agent": "GRIDEYE-sim/1.0"}) as c:
         for z, (_, code, bzn, _, _) in ZONES.items():
             if not code:
@@ -99,10 +107,97 @@ def fetch(days: int = 7, now: datetime | None = None) -> Inputs:
                 prices[z] = hourly_price(_get(c, "/price", {"bzn": bzn, "start": start.isoformat(), "end": end.isoformat()}))
             except Exception as e:  # noqa: BLE001
                 notes.append(f"{z}: price fetch failed ({type(e).__name__}); no calibration check for this zone")
-    return Inputs(start, end, series, prices, load_plants(), notes)
+            try:
+                for k, v in hourly_flows(z, _get(c, "/cbpf", {"country": code, "start": start.isoformat(), "end": end.isoformat()})).items():
+                    flows[k] = v
+            except Exception as e:  # noqa: BLE001
+                notes.append(f"{z}: cross-border flow fetch failed ({type(e).__name__}); its links keep their default capacity")
+    ntc, ntc_notes = fetch_ntc(start, end)
+    return Inputs(start, end, series, prices, load_plants(), notes + ntc_notes, flows, ntc)
 
 
-def load_plants(path: Path = PLANTS_FILE) -> list[dict]:
+def hourly_flows(zone: str, payload: dict) -> dict[str, pd.Series]:
+    """Energy-Charts ``cbpf`` (GW, positive = import into ``zone``) -> {"NB>ZONE": hourly MW}."""
+    idx = pd.to_datetime(payload.get("unix_seconds") or [], unit="s", utc=True)
+    out = {}
+    for entry in payload.get("countries") or []:
+        nb = CBPF_NAMES.get(str(entry.get("name") or "").strip().lower())
+        if not nb or nb == zone:
+            continue
+        s = pd.Series(pd.to_numeric(pd.Series(entry.get("data") or [], dtype="float64"), errors="coerce").values, index=idx[: len(entry.get("data") or [])]) * 1000
+        out[f"{nb}>{zone}"] = s.resample("1h").mean()
+    return out
+
+
+#: ENTSO-E bidding zones for day-ahead NTC (document A61, contract A01).
+ENTSOE_ZONES = {"BE": "10YBE----------2", "NL": "10YNL----------L", "FR": "10YFR-RTE------C", "DE": "10Y1001A1001A82H", "GB": "10YGB----------A"}
+
+
+def fetch_ntc(start: datetime, end: datetime) -> tuple[dict[str, float], list[str]]:
+    """Day-ahead NTC per border direction from the ENTSO-E Transparency Platform (A61), the largest value in the period.
+    Needs ENTSOE_API_TOKEN; without it nothing is fetched and the observed flows are used instead."""
+    import os
+    import xml.etree.ElementTree as ET
+
+    token = os.environ.get("ENTSOE_API_TOKEN") or os.environ.get("ENTSOE_API_KEY")
+    if not token:
+        return {}, ["ENTSO-E NTC: no ENTSOE_API_TOKEN, so link capacities come from observed flows"]
+    from .config import LINKS
+
+    out, notes = {}, []
+    fmt = "%Y%m%d%H00"
+    with httpx.Client(timeout=60, headers={"User-Agent": "GRIDEYE-sim/2.0"}) as c:
+        for _key, a, b, _cap, _kind, _ in LINKS:
+            for x, y in ((a, b), (b, a)):
+                if x not in ENTSOE_ZONES or y not in ENTSOE_ZONES:
+                    continue
+                try:
+                    r = c.get("https://web-api.tp.entsoe.eu/api", params={"securityToken": token, "documentType": "A61", "contract_MarketAgreement.Type": "A01",
+                                                                           "in_Domain": ENTSOE_ZONES[y], "out_Domain": ENTSOE_ZONES[x],
+                                                                           "periodStart": start.strftime(fmt), "periodEnd": end.strftime(fmt)})
+                    if r.status_code != 200:
+                        continue
+                    vals = [float(el.text) for el in ET.fromstring(r.content).iter() if el.tag.endswith("quantity") and el.text]
+                    if vals:
+                        out[f"{x}>{y}"] = max(vals)
+                except Exception as e:  # noqa: BLE001 - one border without NTC falls back to observed flows
+                    notes.append(f"ENTSO-E NTC {x}>{y}: {type(e).__name__}")
+                time.sleep(0.3)
+    notes.append(f"ENTSO-E NTC: {len(out)} border directions")
+    return out, notes
+
+
+def link_capacities(inp: Inputs) -> dict[str, dict]:
+    """Capacity per link and direction (MW): ENTSO-E NTC, else the largest observed physical flow (at least half the
+    rounded public figure, since a calm week under-uses a border), else the rounded public figure."""
+    from .config import LINKS
+
+    caps = {}
+    for key, a, b, cap, _kind, _ in LINKS:
+        row = {}
+        for x, y, name in ((a, b, "forward"), (b, a, "reverse")):
+            if f"{x}>{y}" in inp.ntc:
+                row[name], row[f"{name}_source"] = inp.ntc[f"{x}>{y}"], "ENTSO-E day-ahead NTC (A61), largest value in the period"
+                continue
+            f1 = inp.flows.get(f"{x}>{y}")  # x exports into y, seen from y
+            f2 = inp.flows.get(f"{y}>{x}")  # seen from x: negative = export from x
+            peaks = [float(s.max()) for s in [f1] if s is not None and s.notna().any()] + [float(-s.min()) for s in [f2] if s is not None and s.notna().any()]
+            if peaks and max(peaks) > 0:
+                row[name], row[f"{name}_source"] = max(max(peaks), 0.5 * cap), "largest physical flow observed in the period (Energy-Charts), at least half the public figure"
+            else:
+                row[name], row[f"{name}_source"] = cap, "rounded public figure"
+        caps[key] = row
+    return caps
+
+
+def load_plants(path: Path = PLANTS_FILE, fleet: Path = FLEET_FILE) -> list[dict]:
+    """Plants of 100 MW and more from powerplantmatching (``fleet-ppm-v1``, with retirements); WRI 2021 if that file is missing."""
+    if fleet.exists():
+        units = json.loads(fleet.read_text()).get("units", [])
+        out = [{"id": f"ppm-{i}", "name": u["name"], "country": u["country"], "fuel": PPM_FUEL[u["group"]], "capacity_mw": u["mw"], "lat": u["lat"], "lon": u["lon"]}
+               for i, u in enumerate(units) if u["country"] in ZONES and u["group"] in PPM_FUEL]
+        if out:
+            return out
     data = json.loads(path.read_text())
     return [p for p in data["plants"] if p["country"] in ZONES and p["fuel"] in WRI_FUEL]
 

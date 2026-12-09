@@ -10,8 +10,8 @@ import numpy as np
 import pandas as pd
 import pypsa
 
-from .config import CO2_BASE_EUR_T, DISPATCHABLE, EMISSIONS_T_PER_MWH, GB_CAPACITY, GB_PRICE, LINKS, MARGINAL_COST, VARIABLE, VOLL, ZONES
-from .data import Inputs, calibrate_fleet
+from .config import CO2_BASE_EUR_T, DISPATCHABLE, EMISSIONS_T_PER_MWH, GB_CAPACITY, GB_PRICE, LINKS, MARGINAL_COST, UC_MODE, UNIT_COMMITMENT, VARIABLE, VOLL, ZONES
+from .data import Inputs, calibrate_fleet, link_capacities
 
 logging.getLogger("pypsa").setLevel(logging.WARNING)
 logging.getLogger("linopy").setLevel(logging.WARNING)
@@ -25,6 +25,7 @@ class Prepared:
     series: dict[str, pd.DataFrame]
     fleet: dict[str, list[dict]]
     fleet_report: dict[str, dict]
+    links: dict[str, dict] | None = None  # link key -> {"forward", "reverse", sources} MW
 
 
 def prepare(inp: Inputs) -> Prepared:
@@ -49,7 +50,7 @@ def prepare(inp: Inputs) -> Prepared:
         f = inp.series[z].reindex(idx).fillna(0.0).clip(lower=0)
         f.index = naive
         frames[z] = f
-    return Prepared(naive, zones, frames, fleet, report)
+    return Prepared(naive, zones, frames, fleet, report, link_capacities(inp))
 
 
 def _spread(base: float, rank: int, n: int) -> float:
@@ -91,6 +92,13 @@ def build(pr: Prepared, changes: list[dict], cost_scale: float = 1.0) -> pypsa.N
             link_f[c["link"]] = c["factor"]
         elif t == "plant_outage":
             out_plants |= set(c["plant_ids"])
+            known = {p["id"] for z in pr.zones for p in pr.fleet[z]}
+            if not set(c["plant_ids"]) & known and c.get("mw"):  # ids from another plant list: take the MW out of that fuel in the zone
+                for mw, fuel, zone in zip(c["mw"], c.get("fuels") or [], c.get("zones_of") or [], strict=False):
+                    f = {"Nuclear": "nuclear", "Coal": "coal", "Gas": "gas", "Oil": "oil"}.get(fuel)
+                    tot = sum(p["p_nom"] for p in pr.fleet.get(zone, []) if p["fuel_model"] == f)
+                    if f and tot > 0:
+                        fuel_cap[(zone, f)] = fuel_cap.get((zone, f), 1.0) * max(0.0, 1 - mw / tot)
         elif t == "zone_generation_loss":
             gen_loss.setdefault(c["zone"], []).append((float(c["mw"]), float(c.get("hours", 24))))
         elif t == "zone_load_add":
@@ -130,7 +138,10 @@ def build(pr: Prepared, changes: list[dict], cost_scale: float = 1.0) -> pypsa.N
             for r, p in enumerate(ps):
                 if p["id"] in out_plants or f <= 0:
                     continue
-                n.add("Generator", f"{z} {fuel} {p['id']}", bus=z, carrier=fuel, p_nom=p["p_nom"] * f, marginal_cost=_spread(fuel_cost[fuel], r, len(ps)))
+                uc = UNIT_COMMITMENT.get(fuel) if UC_MODE != "off" else None
+                extra = {"committable": True, "p_min_pu": uc["p_min_pu"], "min_up_time": uc["min_up_time"], "min_down_time": uc["min_down_time"],
+                         "start_up_cost": uc["start_up_cost_eur_mw"] * p["p_nom"] * f} if uc else {}
+                n.add("Generator", f"{z} {fuel} {p['id']}", bus=z, carrier=fuel, p_nom=p["p_nom"] * f, marginal_cost=_spread(fuel_cost[fuel], r, len(ps)), **extra)
     if "GB" in ZONES and "GB" not in pr.zones:
         n.add("Bus", "GB", carrier="AC")
         gb = GB_PRICE * cost_scale  # GB is gas-marginal too: it moves with the calibrated thermal costs
@@ -139,12 +150,17 @@ def build(pr: Prepared, changes: list[dict], cost_scale: float = 1.0) -> pypsa.N
     buses = set(n.buses.index)
     for key, a, b, cap, kind, _ in LINKS:
         if a in buses and b in buses:
-            n.add("Link", key, bus0=a, bus1=b, p_nom=cap * link_f.get(key, 1.0), p_min_pu=-1, efficiency=1.0, carrier=kind, marginal_cost=0.01)
+            lc = (pr.links or {}).get(key) or {"forward": cap, "reverse": cap}
+            fwd, rev = lc["forward"] * link_f.get(key, 1.0), lc["reverse"] * link_f.get(key, 1.0)
+            p_nom = max(fwd, rev, 1.0)
+            n.add("Link", key, bus0=a, bus1=b, p_nom=p_nom, p_max_pu=fwd / p_nom, p_min_pu=-rev / p_nom, efficiency=1.0, carrier=kind, marginal_cost=0.01)
     return n
 
 
 def solve(n: pypsa.Network) -> None:
-    status, condition = n.optimize(solver_name="highs", solver_options={"output_flag": False, "log_to_console": False}, progress=False, include_objective_constant=False)
+    kw = {"linearized_unit_commitment": True} if UC_MODE == "linearized" and n.generators.committable.any() else {}
+    status, condition = n.optimize(solver_name="highs", solver_options={"output_flag": False, "log_to_console": False, "mip_rel_gap": 0.01}, progress=False,
+                                   include_objective_constant=False, **kw)
     if status != "ok":
         raise RuntimeError(f"Solver did not finish: {status} / {condition}")
 

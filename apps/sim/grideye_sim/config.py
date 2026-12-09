@@ -40,9 +40,28 @@ VOLL = 3000.0  # value of lost load, EUR/MWh: price of the load-shedding backsto
 GB_PRICE = 85.0  # assumed GB wholesale price, EUR/MWh
 GB_CAPACITY = 20000.0
 
-# WRI fuel names -> model fuel
+# WRI-style fuel names -> model fuel (powerplantmatching units are mapped to these names in data.load_plants)
 WRI_FUEL = {"Nuclear": "nuclear", "Coal": "coal", "Gas": "gas", "Oil": "oil", "Cogeneration": "gas", "Biomass": "biomass", "Hydro": "hydro", "Waste": "other"}
 
-ASSUMPTIONS_NOTE = ("Zonal transport model (one node per country, no internal grid). Interconnector capacities are rounded public figures, "
+ASSUMPTIONS_NOTE = ("Zonal transport model (one node per country, no internal grid) with unit commitment (minimum output, minimum up and down times, start-up costs; "
+                    "linear relaxation unless GRIDEYE_UC_MODE=milp). Plants from powerplantmatching (the PyPSA-Eur plant list). Interconnector capacities per direction: "
+                    "ENTSO-E day-ahead NTC where a token is set, else the largest physical flow observed in the period (at least half the rounded public figure), else rounded public figures; "
                     "marginal costs are fuel-plus-CO2 assumptions scaled to match this week's observed prices, and Great Britain is an external market at an assumed price. "
                     "Results are model output for comparing scenarios, not forecasts of real prices or flows.")
+
+
+#: Unit commitment (v2). Thermal plants are committable: minimum stable output (share of capacity), minimum up and down
+#: times (hours) and a start-up cost (EUR per MW started). Round planning values from the literature (e.g. Schill et al.,
+#: "Start-up costs of thermal power plants in markets with increasing shares of variable renewable generation", Nature
+#: Energy 2017; the DIW Data Documentation 68 for minimum loads), stated with every run.
+UNIT_COMMITMENT = {
+    "nuclear": {"p_min_pu": 0.5, "min_up_time": 24, "min_down_time": 24, "start_up_cost_eur_mw": 150.0},
+    "coal": {"p_min_pu": 0.35, "min_up_time": 8, "min_down_time": 8, "start_up_cost_eur_mw": 90.0},
+    "gas": {"p_min_pu": 0.40, "min_up_time": 3, "min_down_time": 2, "start_up_cost_eur_mw": 50.0},
+    "oil": {"p_min_pu": 0.20, "min_up_time": 1, "min_down_time": 1, "start_up_cost_eur_mw": 20.0},
+}
+#: "linearized" (default): PyPSA's tight linear relaxation of unit commitment, fast enough for the nightly library;
+#: "milp": exact binary commitment (minutes per run on a 2-CPU runner); "off": plain economic dispatch (v1).
+import os as _os  # noqa: E402
+
+UC_MODE = _os.environ.get("GRIDEYE_UC_MODE", "linearized")
