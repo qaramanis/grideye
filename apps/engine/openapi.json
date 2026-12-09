@@ -89,6 +89,22 @@
         "additionalProperties": false,
         "description": "Input payload for POST /v1/delay/estimate.",
         "properties": {
+          "monte_carlo_samples": {
+            "default": 2000,
+            "description": "Number of deterministic triangular draws for P10/P50/P90.",
+            "maximum": 20000.0,
+            "minimum": 100.0,
+            "title": "Monte Carlo Samples",
+            "type": "integer"
+          },
+          "monte_carlo_seed": {
+            "default": 42,
+            "description": "Fixed PRNG seed so Monte Carlo percentiles are strictly repeatable.",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Monte Carlo Seed",
+            "type": "integer"
+          },
           "permit_evidence_status": {
             "default": "unverified",
             "description": "Evidence status of the latest permit stage signal.",
@@ -174,7 +190,7 @@
       },
       "DelayEstimateResponse": {
         "additionalProperties": false,
-        "description": "Response of POST /v1/delay/estimate (`delay-v1`).",
+        "description": "Response of POST /v1/delay/estimate (`delay-v1` + Monte Carlo layer).",
         "properties": {
           "assumptions": {
             "description": "Every input value that the result depends on, each with its source.",
@@ -219,6 +235,9 @@
             "title": "Model Version",
             "type": "string"
           },
+          "monte_carlo": {
+            "$ref": "#/components/schemas/MonteCarloDelay"
+          },
           "note": {
             "title": "Note",
             "type": "string"
@@ -252,6 +271,7 @@
           "assumptions",
           "project_kind",
           "delay_months",
+          "monte_carlo",
           "equipment_price_shock_pct",
           "equipment_shock_reason",
           "drivers",
@@ -346,6 +366,62 @@
           "engine_version"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "MonteCarloDelay": {
+        "additionalProperties": false,
+        "description": "Deterministic triangular Monte Carlo summary (P10, P50, P90) over driver durations.",
+        "properties": {
+          "distribution": {
+            "title": "Distribution",
+            "type": "string"
+          },
+          "mean_months": {
+            "minimum": 0.0,
+            "title": "Mean Months",
+            "type": "number"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "p10_months": {
+            "minimum": 0.0,
+            "title": "P10 Months",
+            "type": "number"
+          },
+          "p50_months": {
+            "minimum": 0.0,
+            "title": "P50 Months",
+            "type": "number"
+          },
+          "p90_months": {
+            "minimum": 0.0,
+            "title": "P90 Months",
+            "type": "number"
+          },
+          "samples": {
+            "minimum": 100.0,
+            "title": "Samples",
+            "type": "integer"
+          },
+          "seed": {
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "p10_months",
+          "p50_months",
+          "p90_months",
+          "mean_months",
+          "samples",
+          "seed",
+          "distribution",
+          "note"
+        ],
+        "title": "MonteCarloDelay",
         "type": "object"
       },
       "ProjectScreeningDefaults": {

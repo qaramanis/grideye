@@ -13,6 +13,7 @@ Rules (CLAUDE.md §7 & §11):
 
 from __future__ import annotations
 
+import random
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -276,6 +277,18 @@ class DelayEstimateRequest(BaseModel):
         default_factory=list,
         description="Active non-noise risk categories matched for this project.",
     )
+    monte_carlo_samples: int = Field(
+        default=2000,
+        ge=100,
+        le=20000,
+        description="Number of deterministic triangular draws for P10/P50/P90.",
+    )
+    monte_carlo_seed: int = Field(
+        default=42,
+        ge=0,
+        le=2**31 - 1,
+        description="Fixed PRNG seed so Monte Carlo percentiles are strictly repeatable.",
+    )
 
 
 class DelayRange(BaseModel):
@@ -326,8 +339,23 @@ class ProjectScreeningDefaults(BaseModel):
     origin: Literal["illustrative_screening_default"] = "illustrative_screening_default"
 
 
+class MonteCarloDelay(BaseModel):
+    """Deterministic triangular Monte Carlo summary (P10, P50, P90) over driver durations."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    p10_months: float = Field(ge=0)
+    p50_months: float = Field(ge=0)
+    p90_months: float = Field(ge=0)
+    mean_months: float = Field(ge=0)
+    samples: int = Field(ge=100)
+    seed: int = Field(ge=0)
+    distribution: str
+    note: str
+
+
 class DelayEstimateResponse(EngineResponse):
-    """Response of POST /v1/delay/estimate (`delay-v1`)."""
+    """Response of POST /v1/delay/estimate (`delay-v1` + Monte Carlo layer)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -335,11 +363,57 @@ class DelayEstimateResponse(EngineResponse):
     project_key: str | None = None
     project_kind: ProjectKind
     delay_months: DelayRange
+    monte_carlo: MonteCarloDelay
     equipment_price_shock_pct: EquipmentShockRange
     equipment_shock_reason: str
     drivers: list[DelayDriver]
     screening_defaults: ProjectScreeningDefaults
     note: str
+
+
+def _percentile(sorted_vals: list[float], p: float) -> float:
+    """Linear-interpolated percentile on a non-empty sorted list."""
+    if len(sorted_vals) == 1:
+        return sorted_vals[0]
+    pos = (len(sorted_vals) - 1) * p
+    lo = int(pos)
+    hi = min(lo + 1, len(sorted_vals) - 1)
+    frac = pos - lo
+    return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * frac
+
+
+def _run_monte_carlo(
+    drivers: list[DelayDriver],
+    *,
+    samples: int,
+    seed: int,
+) -> MonteCarloDelay:
+    """Sum independent triangular(base, mode=stressed, high=severe) draws per driver."""
+    rng = random.Random(seed)  # noqa: S311  # deterministic simulation seed, not cryptographic
+    totals: list[float] = []
+    cap = float(MAX_DELAY_MONTHS[2])
+    for _ in range(samples):
+        total = 0.0
+        for dr in drivers:
+            lo = float(dr.months.base)
+            mode = float(dr.months.stressed)
+            hi = float(dr.months.severe)
+            total += lo if hi <= lo else rng.triangular(lo, hi, mode)
+        totals.append(min(total, cap))
+    totals.sort()
+    return MonteCarloDelay(
+        p10_months=round(_percentile(totals, 0.10), 1),
+        p50_months=round(_percentile(totals, 0.50), 1),
+        p90_months=round(_percentile(totals, 0.90), 1),
+        mean_months=round(sum(totals) / len(totals), 1),
+        samples=samples,
+        seed=seed,
+        distribution="sum of independent triangular(low=base, mode=stressed, high=severe) drivers",
+        note=(
+            "Screening percentiles from rule-based driver ranges with a fixed seed; "
+            "assumes independent drivers and is not an empirically calibrated probability."
+        ),
+    )
 
 
 def estimate_delay(req: DelayEstimateRequest) -> DelayEstimateResponse:
@@ -421,6 +495,8 @@ def estimate_delay(req: DelayEstimateRequest) -> DelayEstimateResponse:
         mitigation_cost_m_eur=raw_defaults["mitigation_cost_m_eur"],
     )
 
+    mc = _run_monte_carlo(drivers, samples=req.monte_carlo_samples, seed=req.monte_carlo_seed)
+
     assumptions: list[Assumption] = [
         Assumption(name="project_kind", value=req.project_kind, unit=None, source=SOURCE_REQUEST),
         Assumption(
@@ -433,6 +509,18 @@ def estimate_delay(req: DelayEstimateRequest) -> DelayEstimateResponse:
             name="risk_categories_count",
             value=len(unique_cats),
             unit="categories",
+            source=SOURCE_REQUEST,
+        ),
+        Assumption(
+            name="monte_carlo_samples",
+            value=req.monte_carlo_samples,
+            unit="draws",
+            source=SOURCE_REQUEST,
+        ),
+        Assumption(
+            name="monte_carlo_seed",
+            value=req.monte_carlo_seed,
+            unit=None,
             source=SOURCE_REQUEST,
         ),
         Assumption(
@@ -459,6 +547,7 @@ def estimate_delay(req: DelayEstimateRequest) -> DelayEstimateResponse:
         project_key=req.project_key,
         project_kind=req.project_kind,
         delay_months=DelayRange(base=base_m, stressed=stressed_m, severe=severe_m),
+        monte_carlo=mc,
         equipment_price_shock_pct=EquipmentShockRange(
             base=equip_base,
             stressed=equip_stressed,

@@ -83,3 +83,22 @@ def test_delay_estimate_endpoint(client: TestClient) -> None:
 
     bad = client.post("/v1/delay/estimate", json={"permit_stage": "not_a_stage"})
     assert bad.status_code == 422
+
+
+def test_delay_monte_carlo_is_repeatable_and_ordered() -> None:
+    req = DelayEstimateRequest(
+        project_key="suedostlink",
+        project_kind="onshore_hvdc",
+        permit_stage="suspended",
+        risk_categories=["contractor_supply", "environment"],
+        monte_carlo_samples=2000,
+        monte_carlo_seed=123,
+    )
+    r1 = estimate_delay(req)
+    r2 = estimate_delay(req)
+    assert r1.monte_carlo == r2.monte_carlo
+    mc = r1.monte_carlo
+    assert r1.delay_months.base <= mc.p10_months <= mc.p50_months <= mc.p90_months
+    assert mc.p90_months <= r1.delay_months.severe
+    assert mc.seed == 123
+    assert mc.samples == 2000
