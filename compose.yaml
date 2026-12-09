@@ -150,6 +150,9 @@ services:
     build: apps/engine
     environment:
       ENGINE_LOG_LEVEL: ${ENGINE_LOG_LEVEL:-info}
+      ENGINE_FINANCIAL_REFERENCE_DIR: /opt/grideye/financial-reference
+    volumes:
+      - ./data/reference/financial:/opt/grideye/financial-reference:ro
     ports:
       - "127.0.0.1:${ENGINE_PORT:-8000}:8000"
     healthcheck:
