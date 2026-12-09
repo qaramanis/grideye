@@ -7,6 +7,7 @@ import {
   Map as MapIcon,
   MessageSquareWarning,
   Newspaper,
+  ShieldCheck,
   SlidersHorizontal,
 } from "lucide-react";
 import Link from "next/link";
@@ -14,6 +15,7 @@ import { usePathname } from "next/navigation";
 import { Suspense } from "react";
 import { Logo } from "@/components/logo";
 import { useSimulation } from "@/components/map/simulation-context";
+import { ELIA_THREAT_INSTANCES } from "@/components/sources/media-enrichment";
 import {
   Sidebar,
   SidebarContent,
@@ -29,6 +31,7 @@ const NAV_ITEMS: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/", label: "Map", icon: MapIcon },
   { href: "/signals", label: "Signals", icon: MessageSquareWarning },
   { href: "/balancer", label: "Grid Balancer", icon: SlidersHorizontal },
+  { href: "/sources", label: "Media Sources", icon: ShieldCheck },
   { href: "/events", label: "Events", icon: Newspaper },
 ];
 
@@ -70,6 +73,9 @@ function SidebarNavMenu({ pathname }: { pathname: string | null }) {
             badgeText = "SAFE";
             badgeTone = "bg-balanced text-balanced-foreground";
           }
+        } else if (item.href === "/sources") {
+          badgeText = String(ELIA_THREAT_INSTANCES.length);
+          badgeTone = "bg-critical-subtle text-critical";
         }
 
         return (
