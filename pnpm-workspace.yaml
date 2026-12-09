@@ -1,6 +1,8 @@
 packages:
   - apps/*
   - packages/*
+  # The GridEye web app uses npm (apps/grideye-web/package-lock.json) and its own Dockerfile.
+  - "!apps/grideye-web"
 
 allowBuilds:
   # esbuild (tsx, drizzle-kit) works without its install script: the platform binary is an optional dependency.
