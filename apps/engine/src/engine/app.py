@@ -8,6 +8,7 @@ from fastapi import FastAPI, HTTPException
 
 from engine.delay import DelayEstimateRequest, DelayEstimateResponse, estimate_delay
 from engine.finance import FinanceCompareRequest, FinanceCompareResponse, compare_finance
+from engine.financial_analysis.router import router as financial_analysis_router
 from engine.models import HealthResponse
 from engine.scenario import api as scenario_api
 from engine.scenario import run as scenario_run
@@ -48,6 +49,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     async def finance_compare(body: FinanceCompareRequest) -> FinanceCompareResponse:
         return compare_finance(body)
+
+    app.include_router(financial_analysis_router)
 
     # The scenario endpoints are plain functions: FastAPI runs them in a thread, so a load flow
     # (about one second of NumPy work) does not stop /health.

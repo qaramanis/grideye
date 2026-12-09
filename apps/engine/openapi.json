@@ -101,6 +101,170 @@
         "title": "CapexBreakdown",
         "type": "object"
       },
+      "CapexExposureRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "actual_capex_m_eur": {
+            "minimum": 0.0,
+            "title": "Actual Capex M Eur",
+            "type": "number"
+          },
+          "approved_capex_m_eur": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Capex M Eur"
+          },
+          "incremental_capex_m_eur": {
+            "title": "Incremental Capex M Eur",
+            "type": "number"
+          },
+          "remaining_capex_m_eur": {
+            "minimum": 0.0,
+            "title": "Remaining Capex M Eur",
+            "type": "number"
+          }
+        },
+        "required": [
+          "actual_capex_m_eur",
+          "remaining_capex_m_eur",
+          "incremental_capex_m_eur"
+        ],
+        "title": "CapexExposureRequest",
+        "type": "object"
+      },
+      "CapexExposureResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "actual_capex_m_eur": {
+            "title": "Actual Capex M Eur",
+            "type": "number"
+          },
+          "approved_capex_m_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Capex M Eur"
+          },
+          "assumptions": {
+            "description": "Every input value that the result depends on, each with its source.",
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "baseline_forecast_capex_m_eur": {
+            "title": "Baseline Forecast Capex M Eur",
+            "type": "number"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "engine_version": {
+            "default": "engine-0.2.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "existing_budget_variance_m_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Existing Budget Variance M Eur"
+          },
+          "future_capex_m_eur": {
+            "title": "Future Capex M Eur",
+            "type": "number"
+          },
+          "incremental_capex_m_eur": {
+            "title": "Incremental Capex M Eur",
+            "type": "number"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "remaining_capex_m_eur": {
+            "title": "Remaining Capex M Eur",
+            "type": "number"
+          },
+          "risk_impact_pct_of_budget": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Risk Impact Pct Of Budget"
+          },
+          "scenario_budget_variance_m_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Budget Variance M Eur"
+          },
+          "scenario_budget_variance_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scenario Budget Variance Pct"
+          },
+          "scenario_forecast_capex_m_eur": {
+            "title": "Scenario Forecast Capex M Eur",
+            "type": "number"
+          }
+        },
+        "required": [
+          "assumptions",
+          "model_version",
+          "approved_capex_m_eur",
+          "actual_capex_m_eur",
+          "remaining_capex_m_eur",
+          "baseline_forecast_capex_m_eur",
+          "incremental_capex_m_eur",
+          "scenario_forecast_capex_m_eur",
+          "future_capex_m_eur",
+          "existing_budget_variance_m_eur",
+          "scenario_budget_variance_m_eur",
+          "scenario_budget_variance_pct",
+          "risk_impact_pct_of_budget"
+        ],
+        "title": "CapexExposureResponse",
+        "type": "object"
+      },
       "CostItem": {
         "additionalProperties": false,
         "description": "One cost item with its formula and its source.",
@@ -198,6 +362,122 @@
           "plants_lost"
         ],
         "title": "CountryBalance",
+        "type": "object"
+      },
+      "DeferredBenefitsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "annual_benefit_m_eur": {
+            "minimum": 0.0,
+            "title": "Annual Benefit M Eur",
+            "type": "number"
+          },
+          "delay_months": {
+            "minimum": 0.0,
+            "title": "Delay Months",
+            "type": "number"
+          },
+          "discount_rate_pct": {
+            "exclusiveMinimum": -100.0,
+            "title": "Discount Rate Pct",
+            "type": "number"
+          },
+          "lifetime_years": {
+            "maximum": 150.0,
+            "minimum": 1.0,
+            "title": "Lifetime Years",
+            "type": "integer"
+          },
+          "planned_commissioning_years": {
+            "default": 0.0,
+            "minimum": 0.0,
+            "title": "Planned Commissioning Years",
+            "type": "number"
+          }
+        },
+        "required": [
+          "annual_benefit_m_eur",
+          "lifetime_years",
+          "delay_months",
+          "discount_rate_pct"
+        ],
+        "title": "DeferredBenefitsRequest",
+        "type": "object"
+      },
+      "DeferredBenefitsResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "annual_benefit_m_eur": {
+            "title": "Annual Benefit M Eur",
+            "type": "number"
+          },
+          "assumption": {
+            "title": "Assumption",
+            "type": "string"
+          },
+          "assumptions": {
+            "description": "Every input value that the result depends on, each with its source.",
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "baseline_benefits_pv_m_eur": {
+            "title": "Baseline Benefits Pv M Eur",
+            "type": "number"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "deferred_benefit_cost_m_eur": {
+            "title": "Deferred Benefit Cost M Eur",
+            "type": "number"
+          },
+          "delay_months": {
+            "title": "Delay Months",
+            "type": "number"
+          },
+          "delayed_benefits_pv_m_eur": {
+            "title": "Delayed Benefits Pv M Eur",
+            "type": "number"
+          },
+          "discount_rate_pct": {
+            "title": "Discount Rate Pct",
+            "type": "number"
+          },
+          "engine_version": {
+            "default": "engine-0.2.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "perspective": {
+            "title": "Perspective",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assumptions",
+          "model_version",
+          "annual_benefit_m_eur",
+          "delay_months",
+          "baseline_benefits_pv_m_eur",
+          "delayed_benefits_pv_m_eur",
+          "deferred_benefit_cost_m_eur",
+          "discount_rate_pct",
+          "perspective",
+          "assumption"
+        ],
+        "title": "DeferredBenefitsResponse",
         "type": "object"
       },
       "DelayDriver": {
@@ -1281,6 +1561,84 @@
         "title": "FinanceCompareResponse",
         "type": "object"
       },
+      "FundingRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "additional_expenditure_m_eur": {
+            "minimum": 0.0,
+            "title": "Additional Expenditure M Eur",
+            "type": "number"
+          },
+          "debt_funding_pct": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Debt Funding Pct",
+            "type": "number"
+          }
+        },
+        "required": [
+          "additional_expenditure_m_eur",
+          "debt_funding_pct"
+        ],
+        "title": "FundingRequest",
+        "type": "object"
+      },
+      "FundingResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "additional_debt_m_eur": {
+            "title": "Additional Debt M Eur",
+            "type": "number"
+          },
+          "additional_expenditure_m_eur": {
+            "title": "Additional Expenditure M Eur",
+            "type": "number"
+          },
+          "additional_non_debt_funding_m_eur": {
+            "title": "Additional Non Debt Funding M Eur",
+            "type": "number"
+          },
+          "assumptions": {
+            "description": "Every input value that the result depends on, each with its source.",
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "debt_funding_pct": {
+            "title": "Debt Funding Pct",
+            "type": "number"
+          },
+          "engine_version": {
+            "default": "engine-0.2.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assumptions",
+          "model_version",
+          "additional_expenditure_m_eur",
+          "debt_funding_pct",
+          "additional_debt_m_eur",
+          "additional_non_debt_funding_m_eur"
+        ],
+        "title": "FundingResponse",
+        "type": "object"
+      },
       "GenerationTrip": {
         "additionalProperties": false,
         "properties": {
@@ -1433,6 +1791,160 @@
           "limiting_line"
         ],
         "title": "HostingRow",
+        "type": "object"
+      },
+      "InterestExposureRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "baseline_floating_rate_pct": {
+            "title": "Baseline Floating Rate Pct",
+            "type": "number"
+          },
+          "baseline_new_debt_m_eur": {
+            "minimum": 0.0,
+            "title": "Baseline New Debt M Eur",
+            "type": "number"
+          },
+          "baseline_new_rate_pct": {
+            "title": "Baseline New Rate Pct",
+            "type": "number"
+          },
+          "existing_fixed_debt_m_eur": {
+            "minimum": 0.0,
+            "title": "Existing Fixed Debt M Eur",
+            "type": "number"
+          },
+          "existing_fixed_rate_pct": {
+            "title": "Existing Fixed Rate Pct",
+            "type": "number"
+          },
+          "existing_floating_debt_m_eur": {
+            "minimum": 0.0,
+            "title": "Existing Floating Debt M Eur",
+            "type": "number"
+          },
+          "exposure_months": {
+            "default": 12.0,
+            "minimum": 0.0,
+            "title": "Exposure Months",
+            "type": "number"
+          },
+          "scenario_floating_rate_pct": {
+            "title": "Scenario Floating Rate Pct",
+            "type": "number"
+          },
+          "scenario_new_debt_m_eur": {
+            "minimum": 0.0,
+            "title": "Scenario New Debt M Eur",
+            "type": "number"
+          },
+          "scenario_new_rate_pct": {
+            "title": "Scenario New Rate Pct",
+            "type": "number"
+          }
+        },
+        "required": [
+          "existing_fixed_debt_m_eur",
+          "existing_fixed_rate_pct",
+          "existing_floating_debt_m_eur",
+          "baseline_floating_rate_pct",
+          "scenario_floating_rate_pct",
+          "baseline_new_debt_m_eur",
+          "baseline_new_rate_pct",
+          "scenario_new_debt_m_eur",
+          "scenario_new_rate_pct"
+        ],
+        "title": "InterestExposureRequest",
+        "type": "object"
+      },
+      "InterestExposureResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "additional_debt_m_eur": {
+            "title": "Additional Debt M Eur",
+            "type": "number"
+          },
+          "assumption": {
+            "title": "Assumption",
+            "type": "string"
+          },
+          "assumptions": {
+            "description": "Every input value that the result depends on, each with its source.",
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "baseline": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Baseline",
+            "type": "object"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "engine_version": {
+            "default": "engine-0.2.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "exposure_months": {
+            "title": "Exposure Months",
+            "type": "number"
+          },
+          "fixed_debt_interest_m_eur": {
+            "title": "Fixed Debt Interest M Eur",
+            "type": "number"
+          },
+          "incremental_interest_m_eur": {
+            "title": "Incremental Interest M Eur",
+            "type": "number"
+          },
+          "interest_cost_drivers": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Interest Cost Drivers",
+            "type": "object"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "perspective": {
+            "title": "Perspective",
+            "type": "string"
+          },
+          "scenario": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Scenario",
+            "type": "object"
+          }
+        },
+        "required": [
+          "assumptions",
+          "model_version",
+          "exposure_months",
+          "fixed_debt_interest_m_eur",
+          "baseline",
+          "scenario",
+          "additional_debt_m_eur",
+          "incremental_interest_m_eur",
+          "interest_cost_drivers",
+          "perspective",
+          "assumption"
+        ],
+        "title": "InterestExposureResponse",
         "type": "object"
       },
       "LargeLoadParams": {
@@ -2007,6 +2519,207 @@
           "reason"
         ],
         "title": "MitigationAnalysis",
+        "type": "object"
+      },
+      "MitigationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "loss_basis": {
+            "minLength": 1,
+            "title": "Loss Basis",
+            "type": "string"
+          },
+          "mitigation_cost_m_eur": {
+            "minimum": 0.0,
+            "title": "Mitigation Cost M Eur",
+            "type": "number"
+          },
+          "probability_pct": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability Pct"
+          },
+          "residual_loss_m_eur": {
+            "minimum": 0.0,
+            "title": "Residual Loss M Eur",
+            "type": "number"
+          },
+          "unmitigated_loss_m_eur": {
+            "minimum": 0.0,
+            "title": "Unmitigated Loss M Eur",
+            "type": "number"
+          }
+        },
+        "required": [
+          "unmitigated_loss_m_eur",
+          "residual_loss_m_eur",
+          "mitigation_cost_m_eur",
+          "loss_basis"
+        ],
+        "title": "MitigationRequest",
+        "type": "object"
+      },
+      "MitigationResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "assumption": {
+            "title": "Assumption",
+            "type": "string"
+          },
+          "assumptions": {
+            "description": "Every input value that the result depends on, each with its source.",
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "break_even_probability_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Even Probability Pct"
+          },
+          "conditional_avoided_loss_m_eur": {
+            "title": "Conditional Avoided Loss M Eur",
+            "type": "number"
+          },
+          "conditional_benefit_cost_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditional Benefit Cost Ratio"
+          },
+          "conditional_net_benefit_m_eur": {
+            "title": "Conditional Net Benefit M Eur",
+            "type": "number"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "engine_version": {
+            "default": "engine-0.2.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "expected_cost_with_mitigation_m_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Cost With Mitigation M Eur"
+          },
+          "expected_loss_without_mitigation_m_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Loss Without Mitigation M Eur"
+          },
+          "expected_net_benefit_m_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Net Benefit M Eur"
+          },
+          "financially_justified_on_expected_value": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Financially Justified On Expected Value"
+          },
+          "loss_basis": {
+            "title": "Loss Basis",
+            "type": "string"
+          },
+          "mitigation_cost_m_eur": {
+            "title": "Mitigation Cost M Eur",
+            "type": "number"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "probability_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability Pct"
+          },
+          "residual_loss_m_eur": {
+            "title": "Residual Loss M Eur",
+            "type": "number"
+          },
+          "unmitigated_loss_m_eur": {
+            "title": "Unmitigated Loss M Eur",
+            "type": "number"
+          }
+        },
+        "required": [
+          "assumptions",
+          "model_version",
+          "loss_basis",
+          "unmitigated_loss_m_eur",
+          "residual_loss_m_eur",
+          "mitigation_cost_m_eur",
+          "conditional_avoided_loss_m_eur",
+          "conditional_net_benefit_m_eur",
+          "conditional_benefit_cost_ratio",
+          "break_even_probability_pct",
+          "probability_pct",
+          "expected_loss_without_mitigation_m_eur",
+          "expected_cost_with_mitigation_m_eur",
+          "expected_net_benefit_m_eur",
+          "financially_justified_on_expected_value",
+          "assumption"
+        ],
+        "title": "MitigationResponse",
         "type": "object"
       },
       "MonteCarloDelay": {
@@ -3236,6 +3949,167 @@
         "title": "RiskDelta",
         "type": "object"
       },
+      "RiskExposureRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "loss_basis": {
+            "minLength": 1,
+            "title": "Loss Basis",
+            "type": "string"
+          },
+          "scenarios": {
+            "items": {
+              "$ref": "#/components/schemas/RiskScenarioInput"
+            },
+            "minItems": 1,
+            "title": "Scenarios",
+            "type": "array"
+          }
+        },
+        "required": [
+          "scenarios",
+          "loss_basis"
+        ],
+        "title": "RiskExposureRequest",
+        "type": "object"
+      },
+      "RiskExposureResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "assumption": {
+            "title": "Assumption",
+            "type": "string"
+          },
+          "assumptions": {
+            "description": "Every input value that the result depends on, each with its source.",
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "engine_version": {
+            "default": "engine-0.2.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "expected_loss_m_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Loss M Eur"
+          },
+          "exposure_range_m_eur": {
+            "title": "Exposure Range M Eur",
+            "type": "number"
+          },
+          "loss_basis": {
+            "title": "Loss Basis",
+            "type": "string"
+          },
+          "maximum_loss_m_eur": {
+            "title": "Maximum Loss M Eur",
+            "type": "number"
+          },
+          "minimum_loss_m_eur": {
+            "title": "Minimum Loss M Eur",
+            "type": "number"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "probability_total_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability Total Pct"
+          },
+          "probability_weighted": {
+            "title": "Probability Weighted",
+            "type": "boolean"
+          },
+          "scenario_count": {
+            "title": "Scenario Count",
+            "type": "integer"
+          },
+          "scenarios": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Scenarios",
+            "type": "array"
+          }
+        },
+        "required": [
+          "assumptions",
+          "model_version",
+          "loss_basis",
+          "scenario_count",
+          "minimum_loss_m_eur",
+          "maximum_loss_m_eur",
+          "exposure_range_m_eur",
+          "expected_loss_m_eur",
+          "probability_total_pct",
+          "probability_weighted",
+          "scenarios",
+          "assumption"
+        ],
+        "title": "RiskExposureResponse",
+        "type": "object"
+      },
+      "RiskScenarioInput": {
+        "additionalProperties": false,
+        "properties": {
+          "loss_m_eur": {
+            "title": "Loss M Eur",
+            "type": "number"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "probability_pct": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probability Pct"
+          }
+        },
+        "required": [
+          "name",
+          "loss_m_eur"
+        ],
+        "title": "RiskScenarioInput",
+        "type": "object"
+      },
       "ScenarioActions": {
         "additionalProperties": false,
         "properties": {
@@ -4060,6 +4934,184 @@
         "title": "SolarSurplusSpec",
         "type": "object"
       },
+      "SystemImpactRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "baseline": {
+            "$ref": "#/components/schemas/SystemRunInput"
+          },
+          "model_penalty_eur_mwh": {
+            "minimum": 0.0,
+            "title": "Model Penalty Eur Mwh",
+            "type": "number"
+          },
+          "scenario": {
+            "$ref": "#/components/schemas/SystemRunInput"
+          },
+          "voll_eur_mwh": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voll Eur Mwh"
+          }
+        },
+        "required": [
+          "baseline",
+          "scenario",
+          "model_penalty_eur_mwh"
+        ],
+        "title": "SystemImpactRequest",
+        "type": "object"
+      },
+      "SystemImpactResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "adjusted_economic_cost_m_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjusted Economic Cost M Eur"
+          },
+          "assumptions": {
+            "description": "Every input value that the result depends on, each with its source.",
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "baseline_system_cost_m_eur": {
+            "title": "Baseline System Cost M Eur",
+            "type": "number"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "embedded_penalty_m_eur": {
+            "title": "Embedded Penalty M Eur",
+            "type": "number"
+          },
+          "engine_version": {
+            "default": "engine-0.2.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "incremental_model_cost_m_eur": {
+            "title": "Incremental Model Cost M Eur",
+            "type": "number"
+          },
+          "incremental_non_shedding_cost_m_eur": {
+            "title": "Incremental Non Shedding Cost M Eur",
+            "type": "number"
+          },
+          "incremental_societal_loss_m_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incremental Societal Loss M Eur"
+          },
+          "incremental_unserved_energy_mwh": {
+            "title": "Incremental Unserved Energy Mwh",
+            "type": "number"
+          },
+          "model_penalty_eur_mwh": {
+            "title": "Model Penalty Eur Mwh",
+            "type": "number"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "perspective": {
+            "title": "Perspective",
+            "type": "string"
+          },
+          "scenario_system_cost_m_eur": {
+            "title": "Scenario System Cost M Eur",
+            "type": "number"
+          },
+          "simulation_hours": {
+            "title": "Simulation Hours",
+            "type": "number"
+          },
+          "voll_eur_mwh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voll Eur Mwh"
+          }
+        },
+        "required": [
+          "assumptions",
+          "model_version",
+          "simulation_hours",
+          "baseline_system_cost_m_eur",
+          "scenario_system_cost_m_eur",
+          "incremental_model_cost_m_eur",
+          "incremental_unserved_energy_mwh",
+          "embedded_penalty_m_eur",
+          "incremental_non_shedding_cost_m_eur",
+          "incremental_societal_loss_m_eur",
+          "adjusted_economic_cost_m_eur",
+          "voll_eur_mwh",
+          "model_penalty_eur_mwh",
+          "perspective"
+        ],
+        "title": "SystemImpactResponse",
+        "type": "object"
+      },
+      "SystemRunInput": {
+        "additionalProperties": false,
+        "properties": {
+          "hours": {
+            "minimum": 1.0,
+            "title": "Hours",
+            "type": "number"
+          },
+          "shed_mwh": {
+            "minimum": 0.0,
+            "title": "Shed Mwh",
+            "type": "number"
+          },
+          "system_cost_meur": {
+            "title": "System Cost Meur",
+            "type": "number"
+          }
+        },
+        "required": [
+          "hours",
+          "system_cost_meur",
+          "shed_mwh"
+        ],
+        "title": "SystemRunInput",
+        "type": "object"
+      },
       "TrackedProject": {
         "additionalProperties": false,
         "description": "One tracked project of the registry.",
@@ -4168,6 +5220,362 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "ValuationRequest": {
+        "additionalProperties": false,
+        "description": "Inputs for `POST /v1/financial-analysis/valuation` (`finance-v4`).",
+        "properties": {
+          "actual_capex_m_eur": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual Capex M Eur"
+          },
+          "annual_revenue_m_eur": {
+            "minimum": 0.0,
+            "title": "Annual Revenue M Eur",
+            "type": "number"
+          },
+          "approved_capex_m_eur": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved Capex M Eur"
+          },
+          "capex_escalation_pct": {
+            "default": 0.0,
+            "exclusiveMinimum": -100.0,
+            "title": "Capex Escalation Pct",
+            "type": "number"
+          },
+          "capex_m_eur": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capex M Eur"
+          },
+          "capex_price_basis": {
+            "default": "nominal",
+            "enum": [
+              "nominal",
+              "valuation_date"
+            ],
+            "title": "Capex Price Basis",
+            "type": "string"
+          },
+          "capitalised_delay_cost_fraction": {
+            "default": 1.0,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Capitalised Delay Cost Fraction",
+            "type": "number"
+          },
+          "construction_years": {
+            "anyOf": [
+              {
+                "maximum": 150.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Construction Years"
+          },
+          "deferred_capex_fraction": {
+            "default": 0.0,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Deferred Capex Fraction",
+            "type": "number"
+          },
+          "delay_cost_m_eur_per_month": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delay Cost M Eur Per Month"
+          },
+          "delay_months": {
+            "default": 0.0,
+            "maximum": 1200.0,
+            "minimum": 0.0,
+            "title": "Delay Months",
+            "type": "number"
+          },
+          "discount_rate_pct": {
+            "default": 7.0,
+            "exclusiveMinimum": -100.0,
+            "title": "Discount Rate Pct",
+            "type": "number"
+          },
+          "incremental_capex_m_eur": {
+            "default": 0.0,
+            "title": "Incremental Capex M Eur",
+            "type": "number"
+          },
+          "incremental_opex_m_eur_per_year": {
+            "default": 0.0,
+            "title": "Incremental Opex M Eur Per Year",
+            "type": "number"
+          },
+          "incremental_revenue_m_eur_per_year": {
+            "default": 0.0,
+            "title": "Incremental Revenue M Eur Per Year",
+            "type": "number"
+          },
+          "lifetime_years": {
+            "default": 25,
+            "maximum": 150.0,
+            "minimum": 1.0,
+            "title": "Lifetime Years",
+            "type": "integer"
+          },
+          "operating_price_basis": {
+            "default": "first_operating_year",
+            "enum": [
+              "first_operating_year",
+              "valuation_date"
+            ],
+            "title": "Operating Price Basis",
+            "type": "string"
+          },
+          "opex_escalation_pct": {
+            "default": 0.0,
+            "exclusiveMinimum": -100.0,
+            "title": "Opex Escalation Pct",
+            "type": "number"
+          },
+          "opex_m_eur_per_year": {
+            "minimum": 0.0,
+            "title": "Opex M Eur Per Year",
+            "type": "number"
+          },
+          "remaining_capex_m_eur": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Capex M Eur"
+          },
+          "remaining_construction_years": {
+            "anyOf": [
+              {
+                "maximum": 150.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Construction Years"
+          },
+          "revenue_escalation_pct": {
+            "default": 0.0,
+            "exclusiveMinimum": -100.0,
+            "title": "Revenue Escalation Pct",
+            "type": "number"
+          },
+          "valuation_perspective": {
+            "default": "full_project",
+            "enum": [
+              "full_project",
+              "forward_looking"
+            ],
+            "title": "Valuation Perspective",
+            "type": "string"
+          }
+        },
+        "required": [
+          "annual_revenue_m_eur",
+          "opex_m_eur_per_year"
+        ],
+        "title": "ValuationRequest",
+        "type": "object"
+      },
+      "ValuationResponse": {
+        "additionalProperties": false,
+        "description": "Output of `POST /v1/financial-analysis/valuation` (`finance-v4`).",
+        "properties": {
+          "assumptions": {
+            "description": "Every input value that the result depends on, each with its source.",
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "baseline": {
+            "additionalProperties": true,
+            "title": "Baseline",
+            "type": "object"
+          },
+          "baseline_cash_flows_m_eur": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Baseline Cash Flows M Eur",
+            "type": "array"
+          },
+          "budget_exposure": {
+            "additionalProperties": true,
+            "title": "Budget Exposure",
+            "type": "object"
+          },
+          "capex_breakdown": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Capex Breakdown",
+            "type": "object"
+          },
+          "cash_flow_schedule": {
+            "additionalProperties": true,
+            "title": "Cash Flow Schedule",
+            "type": "object"
+          },
+          "cash_flows_m_eur": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Cash Flows M Eur",
+            "type": "array"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "delta_vs_baseline": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Delta Vs Baseline",
+            "type": "object"
+          },
+          "engine_version": {
+            "default": "engine-0.2.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "exclusions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Exclusions",
+            "type": "array"
+          },
+          "inputs_hash": {
+            "title": "Inputs Hash",
+            "type": "string"
+          },
+          "irr_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Irr Pct"
+          },
+          "model_version": {
+            "title": "Model Version",
+            "type": "string"
+          },
+          "npv_m_eur": {
+            "title": "Npv M Eur",
+            "type": "number"
+          },
+          "operating_projection": {
+            "additionalProperties": true,
+            "title": "Operating Projection",
+            "type": "object"
+          },
+          "payback_years": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payback Years"
+          },
+          "sensitivity": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Sensitivity",
+            "type": "array"
+          },
+          "total_capex_m_eur": {
+            "title": "Total Capex M Eur",
+            "type": "number"
+          },
+          "valuation_perspective": {
+            "title": "Valuation Perspective",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assumptions",
+          "model_version",
+          "inputs_hash",
+          "npv_m_eur",
+          "irr_pct",
+          "payback_years",
+          "total_capex_m_eur",
+          "valuation_perspective",
+          "baseline",
+          "delta_vs_baseline",
+          "budget_exposure",
+          "capex_breakdown",
+          "cash_flows_m_eur",
+          "baseline_cash_flows_m_eur",
+          "cash_flow_schedule",
+          "operating_projection",
+          "sensitivity",
+          "exclusions"
+        ],
+        "title": "ValuationResponse",
         "type": "object"
       },
       "WeightedCaseInput": {
@@ -4555,6 +5963,334 @@
         "summary": "Finance Compare",
         "tags": [
           "finance"
+        ]
+      }
+    },
+    "/v1/financial-analysis/capex": {
+      "post": {
+        "operationId": "calculateCapexExposure",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CapexExposureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CapexExposureResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Capex",
+        "tags": [
+          "financial-analysis"
+        ]
+      }
+    },
+    "/v1/financial-analysis/deferred-benefits": {
+      "post": {
+        "operationId": "calculateDeferredBenefits",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeferredBenefitsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeferredBenefitsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Deferred Benefits",
+        "tags": [
+          "financial-analysis"
+        ]
+      }
+    },
+    "/v1/financial-analysis/funding": {
+      "post": {
+        "operationId": "calculateFundingRequirements",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FundingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundingResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Funding",
+        "tags": [
+          "financial-analysis"
+        ]
+      }
+    },
+    "/v1/financial-analysis/interest-exposure": {
+      "post": {
+        "operationId": "calculateInterestExposure",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InterestExposureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterestExposureResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Interest Exposure",
+        "tags": [
+          "financial-analysis"
+        ]
+      }
+    },
+    "/v1/financial-analysis/mitigation": {
+      "post": {
+        "operationId": "compareMitigation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MitigationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MitigationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Mitigation",
+        "tags": [
+          "financial-analysis"
+        ]
+      }
+    },
+    "/v1/financial-analysis/risk-exposure": {
+      "post": {
+        "operationId": "calculateRiskExposure",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskExposureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskExposureResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Risk Exposure",
+        "tags": [
+          "financial-analysis"
+        ]
+      }
+    },
+    "/v1/financial-analysis/system-impact": {
+      "post": {
+        "operationId": "calculateSystemImpact",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SystemImpactRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemImpactResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post System Impact",
+        "tags": [
+          "financial-analysis"
+        ]
+      }
+    },
+    "/v1/financial-analysis/valuation": {
+      "post": {
+        "operationId": "evaluateFinancialValuation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValuationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValuationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Valuation",
+        "tags": [
+          "financial-analysis"
         ]
       }
     },
