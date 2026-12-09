@@ -158,7 +158,7 @@ class ScenarioIn(BaseModel):
 
 @router.post("/risk/scenario/run")
 def risk_scenario_run(body: ScenarioIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
-    """Baseline vs risk scenario on the 220-380 kV grid model (dcflow-gridkit-v1, model output)."""
+    """Baseline vs risk scenario on the 220-380 kV grid model (dcflow-gridkit-v2, model output)."""
     p.require("events:read")
     if body.conditions not in simulate.CONDITIONS:
         raise HTTPException(400, f"conditions must be one of {', '.join(simulate.CONDITIONS)}")

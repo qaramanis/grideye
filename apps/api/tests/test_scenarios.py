@@ -32,7 +32,7 @@ def test_large_load_runs_dc_flow_and_maps_to_zonal_load():
     sp = S.validate_spec({"type": "large_load", "title": "2 GW in Belgium",
                           "params": {"sites": [{"name": "A", "lat": 51.2, "lon": 4.4, "country": "BE", "mw": 1000}, {"name": "B", "lat": 50.9, "lon": 4.4, "country": "BE", "mw": 1000}]}})
     r = engine.run(sp)
-    assert r["engines"][0] == "dcflow-gridkit-v1" and r["outputs"]["overloaded_lines"]["value"] is not None
+    assert r["engines"][0] == "dcflow-gridkit-v2" and r["outputs"]["overloaded_lines"]["value"] is not None
     assert r["outputs"]["elia_cost_eur"]["unit"] == "EUR" and r["outputs"]["elia_cost_eur"]["definition"]
     changes, note = zonal.to_changes(sp)
     assert changes == [{"type": "zone_load_add", "zone": "BE", "mw": 1800.0}] and "load factor" in note

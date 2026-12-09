@@ -45,7 +45,7 @@ export type ProposeResult = {
 export type Badge = "estimate" | "precomputed" | "confirmed";
 
 export const BADGES: Record<string, { label: string; help: string; tone: "accent" | "blue" | "ok" }> = {
-  estimate: { label: "instant estimate", help: "Instant estimate: DC load flow on the GridKit grid (dcflow-gridkit-v1) and/or the surrogate model trained on PyPSA runs (surrogate-v1). An estimate until PyPSA confirms it.", tone: "accent" },
+  estimate: { label: "instant estimate", help: "Instant estimate: DC load flow on the GridKit grid (dcflow-gridkit-v2) and/or the surrogate model trained on PyPSA runs (surrogate-v1). An estimate until PyPSA confirms it.", tone: "accent" },
   precomputed: { label: "precomputed PyPSA", help: "Taken from a PyPSA run of the same scenario in the nightly scenario library (pypsa-zonal-v1).", tone: "blue" },
   confirmed: { label: "PyPSA confirmed", help: "Confirmed by a zonal PyPSA run of this exact scenario (pypsa-zonal-v1).", tone: "ok" },
 };

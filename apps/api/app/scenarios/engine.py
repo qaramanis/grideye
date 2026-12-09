@@ -2,7 +2,7 @@
 
 Order of sources for each output, the first that has it wins:
 1. a PyPSA run of this exact scenario (confirmed request, or the nightly library: badge ``confirmed`` / ``precomputed``);
-2. the instant engines: DC load flow on the GridKit grid (``dcflow-gridkit-v1``), the surrogate trained on library runs
+2. the instant engines: DC load flow on the GridKit grid (``dcflow-gridkit-v2``), the surrogate trained on library runs
    (``surrogate-v1``, workstream C), and a stated merit-order rule for price shocks when no surrogate is available;
 3. otherwise the output is null and the card says why.
 

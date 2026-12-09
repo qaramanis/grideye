@@ -1,7 +1,7 @@
 """Scenario spec (``scenario-spec-v2``): the one contract between the scenario drafter, the engines and the UI.
 
 Every scenario, whether Claude drafted it, the rules drafted it, or a person typed it, is one ``ScenarioSpec``. The
-spec holds *inputs only*. Numbers that come out of a scenario are produced by the engines (``dcflow-gridkit-v1``,
+spec holds *inputs only*. Numbers that come out of a scenario are produced by the engines (``dcflow-gridkit-v2``,
 ``pypsa-zonal-v1``, ``surrogate-v1``, ``elia-cost-v2``) and returned in a ``ScenarioResult``; Claude never fills them.
 
 Seven types, one parameter block each. ``why`` records where each field came from (the event, the text, a default),
@@ -43,7 +43,7 @@ class _Strict(BaseModel):
 
 
 class OutageParams(_Strict):
-    """Same fields as the Scenario lab's ``risk.simulate.run`` (dcflow-gridkit-v1) takes."""
+    """Same fields as the Scenario lab's ``risk.simulate.run`` (dcflow-gridkit-v2) takes."""
 
     disruption: Literal["line_outage", "line_derate", "substation_outage", "plant_outage", "generation_trip"]
     line_id: int | None = None

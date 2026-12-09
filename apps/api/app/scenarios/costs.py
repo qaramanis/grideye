@@ -68,7 +68,7 @@ def annuity(capex: float, rate: float = RETURN_RATE, years: int = ASSET_LIFE_YEA
 
 def compute(dc: dict | None, hours: float, db: Session | None = None, *, connections: list[dict] | None = None,
             price_change_be: float | None = None) -> dict:
-    """``dc`` is a dcflow-gridkit-v1 result (risk.simulate.run) or None when no load flow ran. ``connections``: new
+    """``dc`` is a dcflow-gridkit-v2 result (risk.simulate.run) or None when no load flow ran. ``connections``: new
     large-load sites ({name, mw}); ``price_change_be``: Belgian wholesale price change in EUR/MWh (price shocks)."""
     net = network()
     items: list[dict] = []

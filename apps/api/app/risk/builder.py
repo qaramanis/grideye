@@ -1,4 +1,4 @@
-"""Event picker and scenario builder (steps 3 and 4 of the GRIDEYE workflow, ``scenario-builder-v1``).
+"""Event picker and scenario builder (steps 3 and 4 of the GRIDEYE workflow, ``scenario-builder-v2``).
 
 * ``exposure``: for an AI-detected event, a historical event or a hypothetical point, list the modelled
   substations, lines, plants and tracked projects within a radius, and propose disruption scenarios that fit the
@@ -21,7 +21,7 @@ from . import taxonomy
 from .radar import assess
 from .simulate import CONDITIONS, _plants
 
-VERSION = "scenario-builder-v1"
+VERSION = "scenario-builder-v2"
 
 #: Which disruption fits which risk category (first = default proposal).
 CATEGORY_DISRUPTIONS = {
@@ -60,6 +60,12 @@ def exposure(db: Session, org_id: int, *, event_id: int | None = None, lat: floa
             raise ValueError("This event has no location; pick a point on the map instead.")
         lat, lon = ev.lat, ev.lon
         cats = assess(ev)["categories"]
+        if (ev.geo_precision or "none") not in ("point", "city"):
+            # A country- or region-level event sits at a centroid: nearby assets are not its assets (scenario-builder v2).
+            return {"version": VERSION, "center": {"lat": lat, "lon": lon}, "radius_km": radius_km,
+                    "event": {"id": ev.id, "title": ev.title, "status": ev.status, "categories": cats, "geo_precision": ev.geo_precision},
+                    "substations": [], "lines": [], "plants": [], "projects": [], "proposals": [],
+                    "note": f"This event is placed only at {ev.geo_precision} level, so no asset can be tied to it. Pick a substation, line or plant on the map to test one."}
     if lat is None or lon is None:
         raise ValueError("Give an event or a point.")
     radius_km = max(2.0, min(radius_km, 100.0))
