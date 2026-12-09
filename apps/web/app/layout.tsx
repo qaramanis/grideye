@@ -1,6 +1,7 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+import { Logo } from "@/components/logo";
 import { Providers } from "./providers";
 import "./globals.css";
 
@@ -24,14 +25,26 @@ export const metadata: Metadata = {
     "Risk intelligence for grid infrastructure projects from public news and open data: events, evidence and sources.",
 };
 
+// The app has one theme, and it is dark (globals.css). The value is the teal of the palette.
+export const viewport: Viewport = {
+  themeColor: "#073b3a",
+  colorScheme: "dark",
+};
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html
+      lang="en"
+      className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
+    >
       <body className="flex min-h-full flex-col bg-background text-foreground">
-        <header className="border-b">
-          <div className="mx-auto flex w-full max-w-5xl items-center gap-6 px-4 py-3 sm:px-6">
-            <Link href="/" className="font-mono text-sm font-semibold tracking-widest">
-              GRIDEYE
+        <header className="bg-secondary text-secondary-foreground">
+          <div className="mx-auto flex w-full max-w-5xl items-center gap-6 px-4 py-2.5 sm:px-6">
+            <Link
+              href="/"
+              className="rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-brand-sand"
+            >
+              <Logo />
             </Link>
             <nav aria-label="Main" className="flex items-center gap-4 text-sm">
               <Link href="/" className="font-medium underline-offset-4 hover:underline">

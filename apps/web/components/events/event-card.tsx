@@ -59,73 +59,78 @@ export function EventCard({ event }: { event: EventListItem }) {
   const place = [event.placeName, event.country].filter(Boolean).join(" · ");
 
   return (
-    <article className="rounded-xl border bg-card p-4 text-card-foreground shadow-xs sm:p-5">
-      <header className="flex flex-wrap items-center gap-2">
-        <EvidenceBadge status={event.evidenceStatus} />
-        <DataOriginBadge origin={event.dataOrigin} />
-        {place ? <span className="text-xs text-muted-foreground">{place}</span> : null}
-        <time
-          dateTime={event.lastSeenAt}
-          title={`First seen ${formatUtc(event.firstSeenAt)}`}
-          className="ml-auto text-xs text-muted-foreground tabular-nums"
-        >
-          Last seen {formatUtc(event.lastSeenAt)}
-        </time>
-      </header>
-
-      <h2 className="mt-3 text-base leading-snug font-semibold text-balance sm:text-lg">
-        {representative ? (
-          <a
-            href={representative.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline-offset-4 hover:underline"
+    <article className="overflow-hidden rounded-xl border bg-card text-card-foreground shadow-xs">
+      <div className="p-4 sm:p-5">
+        <header className="flex flex-wrap items-center gap-2">
+          <EvidenceBadge status={event.evidenceStatus} />
+          <DataOriginBadge origin={event.dataOrigin} />
+          {place ? <span className="text-xs text-muted-foreground">{place}</span> : null}
+          <time
+            dateTime={event.lastSeenAt}
+            title={`First seen ${formatUtc(event.firstSeenAt)}`}
+            className="ml-auto text-xs text-muted-foreground tabular-nums"
           >
-            {event.title}
-          </a>
-        ) : (
-          event.title
-        )}
-      </h2>
+            Last seen {formatUtc(event.lastSeenAt)}
+          </time>
+        </header>
 
-      {event.summary ? (
-        <p className="mt-2 text-sm leading-relaxed text-pretty">
-          {event.summary}{" "}
-          <span
-            className="text-xs text-muted-foreground"
-            title="GRIDEYE wrote this summary with Claude. It is not the text of the publisher."
-          >
-            (GRIDEYE summary)
+        <h2 className="mt-3 text-base leading-snug font-semibold text-balance sm:text-lg">
+          {representative ? (
+            <a
+              href={representative.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline-offset-4 hover:underline"
+            >
+              {event.title}
+            </a>
+          ) : (
+            event.title
+          )}
+        </h2>
+
+        {event.summary ? (
+          <p className="mt-2 text-sm leading-relaxed text-pretty">
+            {event.summary}{" "}
+            <span
+              className="text-xs text-muted-foreground"
+              title="GRIDEYE wrote this summary with Claude. It is not the text of the publisher."
+            >
+              (GRIDEYE summary)
+            </span>
+          </p>
+        ) : null}
+
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          {event.categories.map((category) => (
+            <Badge key={category} variant="secondary" title={RISK_CATEGORIES[category].definition}>
+              {RISK_CATEGORIES[category].label}
+            </Badge>
+          ))}
+          <span className="text-xs text-muted-foreground">
+            {event.categories.length === 0 ? "No risk category. " : null}
+            {event.categoriesOrigin === "llm"
+              ? `Categories from Claude (${event.classifyVersion}).`
+              : "Categories from keyword rules: not yet classified by Claude."}
           </span>
-        </p>
-      ) : null}
+        </div>
 
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        {event.categories.map((category) => (
-          <Badge key={category} variant="secondary" title={RISK_CATEGORIES[category].definition}>
-            {RISK_CATEGORIES[category].label}
-          </Badge>
-        ))}
-        <span className="text-xs text-muted-foreground">
-          {event.categories.length === 0 ? "No risk category. " : null}
-          {event.categoriesOrigin === "llm"
-            ? `Categories from Claude (${event.classifyVersion}).`
-            : "Categories from keyword rules: not yet classified by Claude."}
-        </span>
+        {event.relevance !== null ? (
+          <p className="mt-2 text-sm">
+            <span className="font-medium">
+              Relevance to Elia Group: {RELEVANCE_LABEL[event.relevance]} ({event.relevance} of 3)
+            </span>
+            {event.relevanceReason ? (
+              <span className="text-muted-foreground"> · {event.relevanceReason}</span>
+            ) : null}
+          </p>
+        ) : null}
       </div>
 
-      {event.relevance !== null ? (
-        <p className="mt-2 text-sm">
-          <span className="font-medium">
-            Relevance to Elia Group: {RELEVANCE_LABEL[event.relevance]} ({event.relevance} of 3)
-          </span>
-          {event.relevanceReason ? (
-            <span className="text-muted-foreground"> · {event.relevanceReason}</span>
-          ) : null}
-        </p>
-      ) : null}
-
-      <section className="mt-4 border-t pt-3" aria-label="Sources">
+      <section
+        className="bg-secondary px-4 py-3 text-secondary-foreground sm:px-5"
+        aria-label="Sources"
+      >
         <p className="text-xs font-medium text-muted-foreground">
           {plural(event.sourceCount, "independent publisher", "independent publishers")} ·{" "}
           {plural(event.articleCount, "article", "articles")}

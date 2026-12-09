@@ -1,5 +1,6 @@
 // Each record shows where its data comes from (CLAUDE.md §10, §11): model output and synthetic data must
-// never look like real data.
+// never look like real data. So live data is leaf, reference data is neutral, and model output and
+// synthetic data are sand (the caution colour of the palette). Synthetic data also has a dashed border.
 import type { DataOrigin } from "@grideye/shared";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -8,22 +9,22 @@ const ORIGINS: Record<DataOrigin, { label: string; definition: string; className
   live: {
     label: "live",
     definition: "Live data: collected from a public source by the pipeline.",
-    className: "border-emerald-600/30 text-emerald-700 dark:text-emerald-400",
+    className: "border-brand-leaf/60 text-brand-leaf",
   },
   reference: {
     label: "reference",
     definition: "Reference data: a published data set, loaded one time.",
-    className: "border-sky-600/30 text-sky-700 dark:text-sky-400",
+    className: "border-border text-muted-foreground",
   },
   model: {
     label: "model",
     definition: "Model output: calculated by GRIDEYE. It is not a measured value.",
-    className: "border-violet-600/30 text-violet-700 dark:text-violet-400",
+    className: "border-brand-sand/60 text-brand-sand",
   },
   synthetic: {
     label: "synthetic",
     definition: "Synthetic data: made for a test or a demonstration. It is not real.",
-    className: "border-fuchsia-600/30 text-fuchsia-700 dark:text-fuchsia-400",
+    className: "border-dashed border-brand-sand text-brand-sand",
   },
 };
 

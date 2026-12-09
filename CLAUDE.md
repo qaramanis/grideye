@@ -338,6 +338,14 @@ Initial sources. Check the terms of each one before you enable it.
   - Client components use TanStack Query with a central query-key factory (the bloom.ai pattern).
   - **Never fetch data in `useEffect`.**
 - **UI:** Tailwind v4 and shadcn/ui. MapLibre GL for the map, because it draws many lines and polygons. shadcn charts (Recharts) for charts.
+- **Theme:** one dark theme with the final palette (2026-12-09). It follows the 60-30-10 rule.
+  - teal `#073B3A`, 60 %: the page, cards and popovers (`background`, `card`).
+  - forest `#0B6E4F`, 30 %: the header, panels, chips, controls and borders (`secondary`, `muted`, `border`).
+  - leaf `#6BBF59` and sand `#DDB771`, 10 %: leaf for primary actions, focus and positive status (`primary`); sand for attention (unverified, disputed, model output, errors: `destructive`).
+  - green `#08A045`: marks with no text (logo nodes, chart series). Its contrast is too low for small text.
+  - Use the tokens of `apps/web/app/globals.css` (for example `bg-secondary`, `text-primary`, `border-brand-sand`). Do not add other colours, and do not use the default Tailwind colour scales (`emerald-*`, `red-*`).
+  - Text is a tint of sand or leaf in white (`foreground`, `muted-foreground`), because no palette colour is legible on teal and on forest.
+- **Logo:** `components/logo.tsx` (`Logo`, `LogoMark`). The files are `app/icon.svg`, `app/favicon.ico`, `app/apple-icon.png` and `public/brand/*.svg`.
 - **Labels:** each record shows its `data_origin` (`live`, `reference`, `model`, `synthetic`). Each metric shows a unit and a definition. Unverified items show **UNVERIFIED**.
 - **States:** each view has a loading state, an empty state and an error state.
 

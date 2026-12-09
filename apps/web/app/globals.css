@@ -5,6 +5,11 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --color-brand-teal: var(--brand-teal);
+  --color-brand-forest: var(--brand-forest);
+  --color-brand-green: var(--brand-green);
+  --color-brand-leaf: var(--brand-leaf);
+  --color-brand-sand: var(--brand-sand);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
@@ -48,73 +53,68 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+ * The GRIDEYE palette (final, 2026-12-09). The app has one theme, and it is dark.
+ * Use the tokens below. Do not add other colours, and do not use the default Tailwind colour scales.
+ *
+ * The 60-30-10 rule:
+ *   60 %  teal    page, cards, popovers                      (background, card, popover)
+ *   30 %  forest  header, panels, chips, controls, borders   (secondary, muted, accent, border, input)
+ *   10 %  leaf    primary actions, focus, positive status    (primary, ring)
+ *         sand    attention: unverified, disputed, errors    (destructive)
+ *         green   marks with no text: logo nodes, charts     (chart-3)
+ */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-}
+  color-scheme: dark;
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --brand-teal: #073b3a;
+  --brand-forest: #0b6e4f;
+  --brand-green: #08a045;
+  --brand-leaf: #6bbf59;
+  --brand-sand: #ddb771;
+
+  /* Text. No palette colour is legible on teal and on forest, so text is a tint of sand or leaf in
+     white. Contrast (WCAG): foreground 11.5 on teal and 5.8 on forest; muted 9.4 and 4.7. */
+  --foreground: color-mix(in srgb, var(--brand-sand) 12%, white);
+  --muted-foreground: color-mix(in srgb, var(--brand-leaf) 35%, white);
+
+  /* 60 %: dominant */
+  --background: var(--brand-teal);
+  --card: var(--brand-teal);
+  --card-foreground: var(--foreground);
+  --popover: var(--brand-teal);
+  --popover-foreground: var(--foreground);
+
+  /* 30 %: secondary */
+  --secondary: var(--brand-forest);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--brand-forest);
+  --accent: var(--brand-forest);
+  --accent-foreground: var(--foreground);
+  --border: var(--brand-forest);
+  --input: var(--brand-forest);
+  --sidebar: var(--brand-forest);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-accent: var(--brand-teal);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--brand-teal);
+
+  /* 10 %: accent. Teal text on leaf has contrast 5.4, and on sand 6.5. */
+  --primary: var(--brand-leaf);
+  --primary-foreground: var(--brand-teal);
+  --ring: var(--brand-leaf);
+  --destructive: var(--brand-sand);
+  --sidebar-primary: var(--brand-leaf);
+  --sidebar-primary-foreground: var(--brand-teal);
+  --sidebar-ring: var(--brand-sand);
+
+  --chart-1: var(--brand-leaf);
+  --chart-2: var(--brand-sand);
+  --chart-3: var(--brand-green);
+  --chart-4: var(--foreground);
+  --chart-5: var(--brand-forest);
+
+  --radius: 0.625rem;
 }
 
 @layer base {
@@ -126,5 +126,8 @@
   }
   html {
     @apply font-sans;
+  }
+  ::selection {
+    @apply bg-primary text-primary-foreground;
   }
 }
