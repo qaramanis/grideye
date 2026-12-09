@@ -40,6 +40,37 @@ Render the result using these keys:
 
 Use the checked-in OpenAPI for the full request/response definitions. The backend returns results offline. A local checkout reads the pinned files from `data/reference/financial`. Compose mounts that directory read-only and sets `ENGINE_FINANCIAL_REFERENCE_DIR`. Deployments using the engine image directly can mount the same directory and set that environment variable. The financial endpoint does not change scenario run, action or technical costs. A coordinated follow-up with the scenario/grid owners is needed to update the legacy VoLL, split the legacy blended cost headline, and supply matched dispatch and zonal shedding outputs.
 
+### Enhanced sensitivity contract
+
+`analyzeCostOfDisruption` returns `enhanced_sensitivity` alongside the original `sensitivity` array. Existing clients can continue reading `sensitivity`. New clients should use `enhanced_sensitivity.available_parameters` to populate controls and `points` to display results or explain rejected and unavailable inputs. The scenario identifier is `scenario_spec_hash`. The top-level `inputs_hash` also distinguishes explicitly supplied sensitivity configurations.
+
+This example requests a custom one-way sweep and an absolute two-way grid for a project delay. Pass these options with the usual `scenario` and project assumptions:
+
+```json
+{
+  "sensitivity_options": {
+    "parameters": [
+      {"parameter": "remaining_capex_m_eur", "mode": "relative_pct", "changes": [-20, 20]},
+      {"parameter": "discount_rate_pct", "mode": "percentage_points", "changes": [-1, 1]},
+      {"parameter": "delay_months", "mode": "value", "changes": [0, 6, 12]}
+    ],
+    "two_way": {
+      "delay_months": [0, 6, 12],
+      "equipment_price_shock_pct": [0, 10, 20],
+      "metrics": ["npv_m_eur", "npv_loss_m_eur", "additional_expenditure_m_eur"]
+    }
+  }
+}
+```
+
+- Omit `parameters` for the finance-v4 defaults, including visible no-op points when a central assumption is zero. An explicit array replaces the defaults. Send `[]` for a matrix-only response. `relative_pct` multiplies by `1 + change / 100`. `percentage_points` adds to a percent-valued rate. `value` sets the parameter in its native unit. A 6.5% rate becomes 7.15% with a 10% relative move and 7.5% with a one-point move.
+- Each point returns the variable, label, unit, original value and provenance, requested mode and change, finite effective value when known, status and reason. Valid points include central and adjusted values and signed changes in EUR million. NPV points also include `baseline_npv_m_eur`, `adjusted_npv_m_eur`, `npv_change_m_eur`, `absolute_npv_change_m_eur` and `npv_change_pct`. The percentage is null when the central NPV is zero or negative at finance-v4 reporting precision. Enhanced points use unrounded model values. The original list retains its original rounding.
+- `tornado` ranks parameters within their metric by the largest absolute movement among valid points. Plot each side from its signed `change_m_eur`. `lower` and `upper` refer to parameter values below and above the original input, so either side can have a positive or negative effect and either side may be null. `asymmetric` compares the two endpoint changes and is null when one side is missing.
+- `two_way.cells` is a flat, row-major list ordered by the supplied delay then shock axes. Each cell has the two absolute coordinates, `status`, optional `reason`, and `values_m_eur` containing the requested metrics. Invalid cells retain null metrics. NPV loss is on-schedule NPV minus case NPV, using each cell's corresponding unshocked, on-schedule counterfactual. Additional expenditure is the signed nominal CAPEX increment plus expensed carrying cost. Financing interest and mitigation spend are excluded. Equipment price shocks apply only to the same eligible expenditure used by the detailed valuation.
+- CAPEX and remaining CAPEX are offered according to the valuation perspective. CAPEX escalation requires the valuation-date price basis. Financing and mitigation ranges are opt-in and need a resolved central calculation. They return incremental interest and conditional net benefit respectively. They do not change unlevered NPV.
+- Operational defaults sweep `grid_duration_hours` and `belgian_voll_eur_mwh` only when the scenario supplies Belgian unserved energy and applicable VoLL. Duration scales the observed modelled unserved MW without rerunning the solver. These results belong in the societal section. Operator proxies and unavailable system economics remain separate. With no supported metric, the response explains the limitation and supplies no default points.
+- Limits are 16 one-way ranges of up to 8 values each and an optional grid of up to 8 × 8 cells. Project delay axes support 0 to 72 months. Request-shape or size errors return HTTP 422. Individual unknown or invalid perturbations are returned as `rejected` points, and calculations with missing prerequisites appear as `unavailable`. Neither is plotted in the tornado.
+
 ---
 
 ## 1. Two Complementary Financial Modules in `apps/engine`

@@ -11,6 +11,17 @@ from typing import Annotated, Any, Final, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from engine.financial_analysis import disruption_reference as reference
+from engine.financial_analysis.disruption_sensitivity import (
+    INTEREST_INPUTS,
+    SENSITIVITY_VERSION,
+    EnhancedSensitivity,
+    InputProvenance,
+    Origin,
+    SensitivityOptions,
+    belgian_reliability_cost_m_eur,
+    build_sensitivity,
+    equipment_capex_change,
+)
 from engine.financial_analysis.financing import (
     FINANCING_VERSION,
     calculate_funding_requirements,
@@ -32,7 +43,6 @@ from engine.scenario.spec import ScenarioType, spec_hash
 
 MODEL_VERSION: Final = "cost-of-disruption-v1"
 Status = Literal["complete", "partial", "unavailable", "not_applicable"]
-Origin = Literal["user_input", "project", "mock", "reference", "scenario", "derived", "default"]
 Nonnegative = Annotated[float, Field(ge=0)]
 Percent = Annotated[float, Field(ge=0, le=100)]
 Fraction = Annotated[float, Field(ge=0, le=1)]
@@ -119,14 +129,7 @@ class CostOfDisruptionRequest(_Model):
         default=None,
         description="Explicit user probability for the delay versus an on-schedule case.",
     )
-
-
-class InputProvenance(Assumption):
-    origin: Origin
-    observation_period: str | None = None
-    retrieved_at: str | None = None
-    source_url: str | None = None
-    limitation: str | None = None
+    sensitivity_options: SensitivityOptions = Field(default_factory=SensitivityOptions)
 
 
 class MissingInput(_Model):
@@ -187,6 +190,7 @@ class CostOfDisruptionResponse(EngineResponse):
     societal: SocietalMetrics
     screening: ScreeningEstimates
     sensitivity: list[dict[str, Any]]
+    enhanced_sensitivity: EnhancedSensitivity | None = None
     assumptions: list[InputProvenance]  # type: ignore[assignment]  # Adds provenance to the wire DTO.
     missing_inputs: list[MissingInput]
     limitations: list[str]
@@ -345,7 +349,11 @@ def _resolve_project(
         )
 
 
-def _valuation(analysis: _Analysis, project: ProjectMetrics, delay: float) -> list[dict[str, Any]]:
+def _valuation(
+    analysis: _Analysis,
+    project: ProjectMetrics,
+    delay: float,
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
     data = analysis.values()
     perspective = data.get("valuation_perspective", "forward_looking")
     if "valuation_perspective" not in data:
@@ -372,7 +380,7 @@ def _valuation(analysis: _Analysis, project: ProjectMetrics, delay: float) -> li
             missing,
             "Supply project assumptions or explicitly select a mock profile.",
         )
-        return []
+        return [], None
 
     params = {name: data[name] for name in required}
     params.update(valuation_perspective=perspective, delay_months=delay)
@@ -392,11 +400,13 @@ def _valuation(analysis: _Analysis, project: ProjectMetrics, delay: float) -> li
         analysis.limitations.append(
             "OPEX escalation is zero because no approved assumption or dated SPF proxy was found."
         )
+    before_uplift = params.copy()
     if "equipment_price_shock_pct" in data:
-        capex_base = "remaining_capex_m_eur" if perspective == "forward_looking" else "capex_m_eur"
-        if data["exposed_equipment_m_eur"] > data[capex_base]:
-            raise ValueError("Exposed equipment expenditure exceeds the applicable CAPEX base.")
-        uplift = data["exposed_equipment_m_eur"] * data["equipment_price_shock_pct"] / 100
+        uplift = equipment_capex_change(
+            params,
+            data["exposed_equipment_m_eur"],
+            data["equipment_price_shock_pct"],
+        )
         analysis.set(
             "equipment_capex_change_m_eur",
             uplift,
@@ -426,7 +436,7 @@ def _valuation(analysis: _Analysis, project: ProjectMetrics, delay: float) -> li
         start = max(1, build) + months / 12
         revenue_pvs.append(npv(rate, annual, [start + y for y in range(len(annual))]))
     project.deferred_revenue_pv_loss_m_eur = revenue_pvs[0] - revenue_pvs[1]
-    return list(result["sensitivity"])
+    return list(result["sensitivity"]), before_uplift
 
 
 def _financing(analysis: _Analysis, project: ProjectMetrics) -> None:
@@ -481,20 +491,8 @@ def _financing(analysis: _Analysis, project: ProjectMetrics) -> None:
             analysis.set(
                 scenario, data[baseline] + data[shock], "derived", f"{baseline} plus {shock}"
             )
-    interest = (
-        "existing_fixed_debt_m_eur",
-        "existing_fixed_rate_pct",
-        "existing_floating_debt_m_eur",
-        "baseline_floating_rate_pct",
-        "scenario_floating_rate_pct",
-        "baseline_new_debt_m_eur",
-        "baseline_new_rate_pct",
-        "scenario_new_debt_m_eur",
-        "scenario_new_rate_pct",
-        "exposure_months",
-    )
     data = analysis.values()
-    missing = [name for name in interest if name not in data]
+    missing = [name for name in INTEREST_INPUTS if name not in data]
     if missing:
         analysis.need(
             "interest",
@@ -502,7 +500,9 @@ def _financing(analysis: _Analysis, project: ProjectMetrics) -> None:
             "Supply debt balances, rates or explicit shocks, and the financing horizon.",
         )
     else:
-        project.interest = calculate_interest_exposure(**{name: data[name] for name in interest})
+        project.interest = calculate_interest_exposure(
+            **{name: data[name] for name in INTEREST_INPUTS}
+        )
 
 
 def _risk(req: CostOfDisruptionRequest, analysis: _Analysis, project: ProjectMetrics) -> None:
@@ -657,7 +657,9 @@ def _operational(
             if benchmark:
                 voll = float(benchmark["value"])
                 societal.belgian_voll_eur_mwh = voll
-                societal.belgian_reliability_cost_m_eur = belgian * voll / 1e6
+                societal.belgian_reliability_cost_m_eur = belgian_reliability_cost_m_eur(
+                    belgian, voll
+                )
                 analysis.set(
                     "belgian_voll_eur_mwh",
                     voll,
@@ -691,6 +693,7 @@ def analyze_cost_of_disruption(req: CostOfDisruptionRequest) -> CostOfDisruption
     operator = OperatorMetrics()
     societal = SocietalMetrics()
     sensitivity: list[dict[str, Any]] = []
+    sensitivity_inputs = None
     versions = [*scenario.engines, MODEL_VERSION]
     if scenario.type != scenario.spec.type or scenario.spec_hash != spec_hash(scenario.spec):
         raise ValueError("Scenario result type and hash must match its spec.")
@@ -709,7 +712,7 @@ def analyze_cost_of_disruption(req: CostOfDisruptionRequest) -> CostOfDisruption
             analysis.set("project_kind", legacy.project_kind, "scenario", legacy.model_version)
         analysis.set("delay_months", delay, "scenario", "Scenario spec delay_years times 12")
         _resolve_project(req, analysis, key, kind if legacy and legacy.project_name else None)
-        sensitivity = _valuation(analysis, project, delay)
+        sensitivity, sensitivity_inputs = _valuation(analysis, project, delay)
         if project.valuation is not None:
             _financing(analysis, project)
             _risk(req, analysis, project)
@@ -752,12 +755,23 @@ def analyze_cost_of_disruption(req: CostOfDisruptionRequest) -> CostOfDisruption
         system = SystemMetrics(status="unavailable")
         status = _operational(req, analysis, operator, system, societal)
     assumptions = list(analysis.assumptions.values())
+    enhanced = build_sensitivity(
+        scenario.spec_hash,
+        req.sensitivity_options,
+        analysis.assumptions,
+        valuation_inputs=sensitivity_inputs,
+        interest_available=project is not None and project.interest is not None,
+        mitigation=project.mitigation if project is not None else None,
+        is_project=scenario.type == "project_delay",
+    )
     digest_input = {
         "scenario": scenario.model_dump(mode="json"),
         "as_of": req.as_of.isoformat(),
         "assumptions": [a.model_dump(mode="json") for a in assumptions],
         "model_version": MODEL_VERSION,
     }
+    if req.sensitivity_options.model_fields_set:
+        digest_input["sensitivity_options"] = req.sensitivity_options.model_dump(mode="json")
     return CostOfDisruptionResponse(
         status=status,
         scenario_type=scenario.type,
@@ -776,8 +790,9 @@ def analyze_cost_of_disruption(req: CostOfDisruptionRequest) -> CostOfDisruption
             assumptions=scenario.assumptions,
         ),
         sensitivity=sensitivity,
+        enhanced_sensitivity=enhanced,
         assumptions=assumptions,
         missing_inputs=analysis.missing,
         limitations=list(dict.fromkeys([*analysis.limitations, *scenario.notes])),
-        model_versions=list(dict.fromkeys(versions)),
+        model_versions=list(dict.fromkeys([*versions, SENSITIVITY_VERSION])),
     )

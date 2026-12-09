@@ -88,6 +88,15 @@ def test_mock_matches_offline_validator(
     assert result.screening.outputs == scenario.outputs
     assert result.event_id == "event-1"
     assert len(result.sensitivity) == 26
+    enhanced = result.enhanced_sensitivity
+    assert enhanced is not None
+    assert enhanced.status == "complete"
+    assert len(enhanced.points) == len(result.sensitivity)
+    assert all(point.status == "valid" for point in enhanced.points)
+    assert all(point.scenario_spec_hash == scenario.spec_hash for point in enhanced.points)
+    assert [round(point.adjusted_npv_m_eur or 0, 1) for point in enhanced.points] == [
+        point["npv_m_eur"] for point in result.sensitivity
+    ]
     project = result.project_financial
     assert project
     assert project.valuation
@@ -259,6 +268,19 @@ def test_outage_prices_only_belgian_mwh_once() -> None:
     assert all(item.item == "Redispatch" for item in result.operator_financial.expenditure_proxies)
     assert result.system_economic.adjusted_economic_cost_m_eur is None
     assert result.screening.outputs == scenario.outputs
+    enhanced = result.enhanced_sensitivity
+    assert enhanced is not None
+    assert enhanced.status == "complete"
+    assert {point.metric for point in enhanced.points} == {"belgian_reliability_cost_m_eur"}
+    assert all(point.adjusted_npv_m_eur is None for point in enhanced.points)
+    duration = next(
+        p
+        for p in enhanced.points
+        if p.parameter == "grid_duration_hours" and p.requested_change == 10
+    )
+    assert duration.adjusted_value_m_eur == pytest.approx(
+        old_voll.unserved_mwh * 1.1 * 12832.48 / 1e6
+    )
     historical = analyze_cost_of_disruption(
         CostOfDisruptionRequest.model_validate(
             {
@@ -279,6 +301,8 @@ def test_outage_prices_only_belgian_mwh_once() -> None:
     unpriced = analyze_cost_of_disruption(CostOfDisruptionRequest(scenario=other_country))
     assert unpriced.societal.belgian_reliability_cost_m_eur is None
     assert any(item.field == "local_voll_eur_mwh" for item in unpriced.missing_inputs)
+    assert unpriced.enhanced_sensitivity is not None
+    assert unpriced.enhanced_sensitivity.status == "unavailable"
 
 
 @pytest.mark.parametrize(
@@ -317,6 +341,7 @@ def test_api_is_additive_and_rejects_unsupported_or_mismatched_results(client: T
     assert response.status_code == 200
     assert response.json()["status"] == "unavailable"
     assert response.json()["model_version"] == "cost-of-disruption-v1"
+    assert response.json()["enhanced_sensitivity"]["status"] == "unavailable"
     assert (
         client.post(
             endpoint, json={"scenario": scenario.model_dump(mode="json") | {"type": "other"}}
@@ -336,3 +361,186 @@ def test_api_is_additive_and_rejects_unsupported_or_mismatched_results(client: T
     document = client.get("/openapi.json").json()["paths"]
     assert document["/v1/scenario/run"]["post"]["operationId"] == "runScenario"
     assert document[endpoint]["post"]["operationId"] == "analyzeCostOfDisruption"
+
+
+@pytest.mark.parametrize(("capex", "expected_baseline"), [(0, 0), (100, -100)])
+def test_zero_and_negative_npv_and_zero_assumptions(capex: float, expected_baseline: float) -> None:
+    request = CostOfDisruptionRequest.model_validate(
+        {
+            "scenario": delay_run(),
+            "overrides": {
+                "valuation_perspective": "full_project",
+                "capex_m_eur": capex,
+                "construction_years": 1,
+                "annual_revenue_m_eur": 0,
+                "opex_m_eur_per_year": 0,
+                "delay_cost_m_eur_per_month": 0,
+                "discount_rate_pct": 5,
+                "lifetime_years": 1,
+            },
+            "sensitivity_options": {
+                "parameters": [
+                    {"parameter": "annual_revenue_m_eur", "mode": "relative_pct", "changes": [20]},
+                    {"parameter": "delay_cost_m_eur_per_month", "mode": "value", "changes": [1]},
+                ]
+            },
+        }
+    )
+    result = analyze_cost_of_disruption(request).enhanced_sensitivity
+    assert result is not None
+    revenue, carrying = result.points
+    assert revenue.original_value == revenue.effective_value == 0
+    assert revenue.npv_change_m_eur == 0
+    assert carrying.status == "valid"
+    assert carrying.baseline_npv_m_eur == expected_baseline
+    assert carrying.npv_change_m_eur is not None
+    assert carrying.npv_change_m_eur < 0
+    assert carrying.absolute_npv_change_m_eur == -carrying.npv_change_m_eur
+    assert carrying.npv_change_pct is None
+
+
+def test_point_validation_and_rate_change_units() -> None:
+    options = {
+        "parameters": [
+            {"parameter": "discount_rate_pct", "mode": "relative_pct", "changes": [10]},
+            {
+                "parameter": "discount_rate_pct",
+                "mode": "percentage_points",
+                "changes": [-1, 1, -120],
+            },
+            {"parameter": "annual_revenue_m_eur", "mode": "percentage_points", "changes": [1]},
+            {"parameter": "exposed_equipment_m_eur", "mode": "value", "changes": [0, 450, 451]},
+            {"parameter": "remaining_capex_m_eur", "mode": "value", "changes": [10]},
+            {"parameter": "delay_months", "mode": "value", "changes": [0, -1, 73]},
+            {"parameter": "capex_escalation_pct", "mode": "value", "changes": [3]},
+            {"parameter": "capex_m_eur", "mode": "value", "changes": [600]},
+            {"parameter": "unrecognised", "mode": "value", "changes": [1]},
+        ]
+    }
+    result = analyze_cost_of_disruption(
+        CostOfDisruptionRequest.model_validate(
+            {
+                "scenario": delay_run(),
+                "mock_project_id": "mock_onshore_line",
+                "overrides": {"equipment_price_shock_pct": 10},
+                "sensitivity_options": options,
+            }
+        )
+    ).enhanced_sensitivity
+    assert result is not None
+    assert result.status == "partial"
+    points = result.points
+    assert points[0].effective_value == pytest.approx(7.15)
+    assert points[1].effective_value == 5.5
+    assert points[2].effective_value == 7.5
+    assert points[0].npv_change_pct == pytest.approx(
+        100 * (points[0].npv_change_m_eur or 0) / (points[0].baseline_npv_m_eur or 1)
+    )
+    assert [p.status for p in points[3:]] == [
+        "rejected",
+        "rejected",
+        "valid",
+        "valid",
+        "rejected",
+        "rejected",
+        "valid",
+        "rejected",
+        "rejected",
+        "unavailable",
+        "unavailable",
+        "rejected",
+    ]
+    assert all(p.reason for p in points if p.status != "valid")
+    assert points[0].provenance is not None
+    assert points[0].provenance.origin == "mock"
+    rank = [bar.rank for bar in result.tornado]
+    assert rank == list(range(1, len(rank) + 1))
+    discount_bar = next(bar for bar in result.tornado if bar.parameter == "discount_rate_pct")
+    assert discount_bar.lower is not None
+    assert discount_bar.upper is not None
+    assert discount_bar.lower.change_m_eur > 0 > discount_bar.upper.change_m_eur
+    assert discount_bar.asymmetric
+
+
+def test_two_way_matrix_matches_central_and_changes_expenditure_once(client: TestClient) -> None:
+    scenario = delay_run()
+    request = {
+        "scenario": scenario.model_dump(mode="json"),
+        "mock_project_id": "mock_onshore_line",
+        "overrides": {"equipment_price_shock_pct": 10},
+    }
+    endpoint = "/v1/financial-analysis/cost-of-disruption"
+    unchanged = client.post(endpoint, json=request).json()
+    options = {
+        "parameters": [],
+        "two_way": {
+            "delay_months": [0, 6, 12, -1],
+            "equipment_price_shock_pct": [0, 10, -101],
+        },
+    }
+    response = client.post(endpoint, json={**request, "sensitivity_options": options})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["inputs_hash"] != unchanged["inputs_hash"]
+    assert result["sensitivity"] == unchanged["sensitivity"]
+    assert result["screening"] == unchanged["screening"]
+    matrix = result["enhanced_sensitivity"]["two_way"]
+    cells = {
+        (cell["delay_months"], cell["equipment_price_shock_pct"]): cell for cell in matrix["cells"]
+    }
+    assert len(cells) == 12
+    assert cells[0, 0]["values_m_eur"]["npv_loss_m_eur"] == pytest.approx(0)
+    assert cells[0, 0]["values_m_eur"]["additional_expenditure_m_eur"] == pytest.approx(0)
+    assert cells[6, 10]["values_m_eur"]["npv_m_eur"] == pytest.approx(350.9, abs=0.05)
+    assert cells[6, 10]["values_m_eur"]["npv_loss_m_eur"] == pytest.approx(61.2, abs=0.05)
+    assert cells[6, 10]["values_m_eur"]["additional_expenditure_m_eur"] == pytest.approx(38.1)
+    assert cells[12, 10]["values_m_eur"]["additional_expenditure_m_eur"] == pytest.approx(57.3)
+    assert cells[6, -101]["status"] == cells[-1, 10]["status"] == "rejected"
+    assert cells[-1, 10]["reason"]
+    assert all(value is None for value in cells[-1, 10]["values_m_eur"].values())
+    oversized = {"two_way": {"delay_months": list(range(9)), "equipment_price_shock_pct": [10]}}
+    assert (
+        client.post(endpoint, json={**request, "sensitivity_options": oversized}).status_code == 422
+    )
+    missing = client.post(
+        endpoint,
+        json={
+            "scenario": request["scenario"],
+            "sensitivity_options": options,
+        },
+    )
+    assert missing.status_code == 200
+    incomplete = missing.json()["enhanced_sensitivity"]["two_way"]["cells"]
+    assert all(cell["status"] == "unavailable" and cell["reason"] for cell in incomplete)
+
+
+def test_financing_and_mitigation_sensitivity_keep_separate_metrics() -> None:
+    body = {
+        "scenario": delay_run(),
+        "mock_project_id": "mock_onshore_line",
+        "residual_project_npv_loss_m_eur": 10,
+        "sensitivity_options": {
+            "parameters": [
+                {
+                    "parameter": "scenario_new_rate_pct",
+                    "mode": "percentage_points",
+                    "changes": [-1, 1],
+                },
+                {"parameter": "mitigation_cost_m_eur", "mode": "value", "changes": [8, 28]},
+            ]
+        },
+    }
+    analysis = analyze_cost_of_disruption(CostOfDisruptionRequest.model_validate(body))
+    assert analysis.enhanced_sensitivity is not None
+    low_rate, high_rate, low_cost, high_cost = analysis.enhanced_sensitivity.points
+    assert low_rate.metric == high_rate.metric == "incremental_interest_m_eur"
+    assert high_rate.change_m_eur == pytest.approx(2.8152)
+    assert low_cost.metric == high_cost.metric == "conditional_net_benefit_m_eur"
+    assert low_cost.change_m_eur == pytest.approx(10)
+    assert high_cost.change_m_eur == pytest.approx(-10)
+    assert all(point.adjusted_npv_m_eur is None for point in analysis.enhanced_sensitivity.points)
+    assert [bar.rank for bar in analysis.enhanced_sensitivity.tornado] == [1, 1]
+    body.pop("residual_project_npv_loss_m_eur")
+    unavailable = analyze_cost_of_disruption(CostOfDisruptionRequest.model_validate(body))
+    assert unavailable.enhanced_sensitivity is not None
+    assert unavailable.enhanced_sensitivity.points[-1].status == "unavailable"

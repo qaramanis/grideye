@@ -56,6 +56,63 @@
         "title": "Assumption",
         "type": "object"
       },
+      "AvailableParameter": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "metric": {
+            "enum": [
+              "npv_m_eur",
+              "incremental_interest_m_eur",
+              "conditional_net_benefit_m_eur",
+              "belgian_reliability_cost_m_eur"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "modes": {
+            "items": {
+              "enum": [
+                "relative_pct",
+                "percentage_points",
+                "value"
+              ],
+              "type": "string"
+            },
+            "title": "Modes",
+            "type": "array"
+          },
+          "original_value": {
+            "title": "Original Value",
+            "type": "number"
+          },
+          "parameter": {
+            "title": "Parameter",
+            "type": "string"
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/InputProvenance"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parameter",
+          "label",
+          "unit",
+          "original_value",
+          "provenance",
+          "modes",
+          "metric"
+        ],
+        "title": "AvailableParameter",
+        "type": "object"
+      },
       "CapexBreakdown": {
         "additionalProperties": false,
         "description": "Explicit CAPEX decomposition in EUR m.",
@@ -388,6 +445,9 @@
           },
           "scenario": {
             "$ref": "#/components/schemas/ScenarioRunResponse"
+          },
+          "sensitivity_options": {
+            "$ref": "#/components/schemas/SensitivityOptions"
           }
         },
         "required": [
@@ -423,6 +483,16 @@
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
+          },
+          "enhanced_sensitivity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EnhancedSensitivity"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "event_id": {
             "anyOf": [
@@ -1250,6 +1320,79 @@
           "period_hours"
         ],
         "title": "EliaCostOutput",
+        "type": "object"
+      },
+      "EnhancedSensitivity": {
+        "additionalProperties": false,
+        "properties": {
+          "available_parameters": {
+            "items": {
+              "$ref": "#/components/schemas/AvailableParameter"
+            },
+            "title": "Available Parameters",
+            "type": "array"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "model_version": {
+            "const": "disruption-sensitivity-v1",
+            "default": "disruption-sensitivity-v1",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/SensitivityPointResult"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "scenario_spec_hash": {
+            "title": "Scenario Spec Hash",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "complete",
+              "partial",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "tornado": {
+            "items": {
+              "$ref": "#/components/schemas/TornadoBar"
+            },
+            "title": "Tornado",
+            "type": "array"
+          },
+          "two_way": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TwoWayResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "scenario_spec_hash",
+          "status",
+          "available_parameters",
+          "points",
+          "tornado",
+          "two_way",
+          "limitations"
+        ],
+        "title": "EnhancedSensitivity",
         "type": "object"
       },
       "EquipmentShockRange": {
@@ -5856,6 +5999,38 @@
         "title": "ScreeningEstimates",
         "type": "object"
       },
+      "SensitivityOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "parameters": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SensitivityRange"
+                },
+                "maxItems": 16,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parameters"
+          },
+          "two_way": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TwoWayOptions"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "SensitivityOptions",
+        "type": "object"
+      },
       "SensitivityPoint": {
         "additionalProperties": false,
         "description": "One deterministic NPV sensitivity perturbation.",
@@ -5902,6 +6077,254 @@
           "npv_m_eur"
         ],
         "title": "SensitivityPoint",
+        "type": "object"
+      },
+      "SensitivityPointResult": {
+        "additionalProperties": false,
+        "properties": {
+          "absolute_npv_change_m_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Absolute Npv Change M Eur"
+          },
+          "adjusted_npv_m_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjusted Npv M Eur"
+          },
+          "adjusted_value_m_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Adjusted Value M Eur"
+          },
+          "baseline_npv_m_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Npv M Eur"
+          },
+          "baseline_value_m_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Value M Eur"
+          },
+          "change_m_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change M Eur"
+          },
+          "effective_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Value"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "metric": {
+            "anyOf": [
+              {
+                "enum": [
+                  "npv_m_eur",
+                  "incremental_interest_m_eur",
+                  "conditional_net_benefit_m_eur",
+                  "belgian_reliability_cost_m_eur"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metric"
+          },
+          "mode": {
+            "enum": [
+              "relative_pct",
+              "percentage_points",
+              "value"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "npv_change_m_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Npv Change M Eur"
+          },
+          "npv_change_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Npv Change Pct"
+          },
+          "original_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Value"
+          },
+          "parameter": {
+            "title": "Parameter",
+            "type": "string"
+          },
+          "provenance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InputProvenance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "requested_change": {
+            "title": "Requested Change",
+            "type": "number"
+          },
+          "scenario_spec_hash": {
+            "title": "Scenario Spec Hash",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "valid",
+              "rejected",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "required": [
+          "parameter",
+          "label",
+          "unit",
+          "original_value",
+          "mode",
+          "requested_change",
+          "scenario_spec_hash",
+          "provenance",
+          "status",
+          "metric"
+        ],
+        "title": "SensitivityPointResult",
+        "type": "object"
+      },
+      "SensitivityRange": {
+        "additionalProperties": false,
+        "properties": {
+          "changes": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Changes",
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "relative_pct",
+              "percentage_points",
+              "value"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "parameter": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Parameter",
+            "type": "string"
+          }
+        },
+        "required": [
+          "parameter",
+          "mode",
+          "changes"
+        ],
+        "title": "SensitivityRange",
         "type": "object"
       },
       "SiteResult": {
@@ -6315,6 +6738,119 @@
         "title": "SystemRunInput",
         "type": "object"
       },
+      "TornadoBar": {
+        "additionalProperties": false,
+        "properties": {
+          "asymmetric": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asymmetric"
+          },
+          "baseline_m_eur": {
+            "title": "Baseline M Eur",
+            "type": "number"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "lower": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TornadoEndpoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "max_absolute_change_m_eur": {
+            "title": "Max Absolute Change M Eur",
+            "type": "number"
+          },
+          "metric": {
+            "enum": [
+              "npv_m_eur",
+              "incremental_interest_m_eur",
+              "conditional_net_benefit_m_eur",
+              "belgian_reliability_cost_m_eur"
+            ],
+            "title": "Metric",
+            "type": "string"
+          },
+          "original_value": {
+            "title": "Original Value",
+            "type": "number"
+          },
+          "parameter": {
+            "title": "Parameter",
+            "type": "string"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "upper": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TornadoEndpoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "parameter",
+          "label",
+          "unit",
+          "metric",
+          "rank",
+          "original_value",
+          "baseline_m_eur",
+          "lower",
+          "upper",
+          "max_absolute_change_m_eur",
+          "asymmetric"
+        ],
+        "title": "TornadoBar",
+        "type": "object"
+      },
+      "TornadoEndpoint": {
+        "additionalProperties": false,
+        "properties": {
+          "assumption_value": {
+            "title": "Assumption Value",
+            "type": "number"
+          },
+          "change_m_eur": {
+            "title": "Change M Eur",
+            "type": "number"
+          },
+          "result_m_eur": {
+            "title": "Result M Eur",
+            "type": "number"
+          }
+        },
+        "required": [
+          "assumption_value",
+          "result_m_eur",
+          "change_m_eur"
+        ],
+        "title": "TornadoEndpoint",
+        "type": "object"
+      },
       "TrackedProject": {
         "additionalProperties": false,
         "description": "One tracked project of the registry.",
@@ -6383,6 +6919,165 @@
           "name"
         ],
         "title": "TrackedProject",
+        "type": "object"
+      },
+      "TwoWayCell": {
+        "additionalProperties": false,
+        "properties": {
+          "delay_months": {
+            "title": "Delay Months",
+            "type": "number"
+          },
+          "equipment_price_shock_pct": {
+            "title": "Equipment Price Shock Pct",
+            "type": "number"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "valid",
+              "rejected",
+              "unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "values_m_eur": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "propertyNames": {
+              "enum": [
+                "npv_m_eur",
+                "npv_loss_m_eur",
+                "additional_expenditure_m_eur"
+              ]
+            },
+            "title": "Values M Eur",
+            "type": "object"
+          }
+        },
+        "required": [
+          "delay_months",
+          "equipment_price_shock_pct",
+          "status",
+          "values_m_eur"
+        ],
+        "title": "TwoWayCell",
+        "type": "object"
+      },
+      "TwoWayOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "delay_months": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Delay Months",
+            "type": "array"
+          },
+          "equipment_price_shock_pct": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Equipment Price Shock Pct",
+            "type": "array"
+          },
+          "metrics": {
+            "items": {
+              "enum": [
+                "npv_m_eur",
+                "npv_loss_m_eur",
+                "additional_expenditure_m_eur"
+              ],
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Metrics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "delay_months",
+          "equipment_price_shock_pct"
+        ],
+        "title": "TwoWayOptions",
+        "type": "object"
+      },
+      "TwoWayResult": {
+        "additionalProperties": false,
+        "properties": {
+          "cells": {
+            "items": {
+              "$ref": "#/components/schemas/TwoWayCell"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "delay_months": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Delay Months",
+            "type": "array"
+          },
+          "equipment_price_shock_pct": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Equipment Price Shock Pct",
+            "type": "array"
+          },
+          "metrics": {
+            "items": {
+              "enum": [
+                "npv_m_eur",
+                "npv_loss_m_eur",
+                "additional_expenditure_m_eur"
+              ],
+              "type": "string"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
+          "provenance": {
+            "items": {
+              "$ref": "#/components/schemas/InputProvenance"
+            },
+            "title": "Provenance",
+            "type": "array"
+          }
+        },
+        "required": [
+          "delay_months",
+          "equipment_price_shock_pct",
+          "metrics",
+          "provenance",
+          "cells"
+        ],
+        "title": "TwoWayResult",
         "type": "object"
       },
       "ValidationError": {
