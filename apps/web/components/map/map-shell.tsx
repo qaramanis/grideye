@@ -11,7 +11,11 @@ import { ChatWidget } from "@/components/chat/chat-widget";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
 import { eventQueries } from "@/lib/queries/events";
-import type { BelgiumGridData } from "./belgium-grid-layers";
+import {
+  AssetInspectorCard,
+  type BelgiumGridData,
+  type InspectedAsset,
+} from "./belgium-grid-layers";
 import { groupByPoint } from "./event-groups";
 import { EventPanel } from "./event-panel";
 import { InterventionDrawer } from "./intervention-drawer";
@@ -71,6 +75,7 @@ export function MapShell() {
 
   const groups = useMemo(() => groupByPoint(events.data?.items ?? []), [events.data]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [inspectedAsset, setInspectedAsset] = useState<InspectedAsset | null>(null);
   const selected = groups.find((g) => g.key === selectedKey) ?? null;
   const panelRef = useRef<HTMLElement>(null);
   const [chatOpen, setChatOpen] = useState(false);
@@ -97,6 +102,7 @@ export function MapShell() {
           selectedPinId={selectedPinId}
           onSelectPin={selectPinAndFocus}
           cameraTarget={cameraTarget}
+          onInspectAsset={setInspectedAsset}
         />
 
         {/* Floating Top-Left Compact Indicator Control Bar */}
@@ -182,10 +188,12 @@ export function MapShell() {
           <div className="flex flex-wrap items-center gap-1 text-xs max-lg:hidden">
             {(
               [
-                ["activeLines", `Active ${summary?.active_lines ?? ""}`, "bg-primary"],
-                ["inactiveLines", `Inactive ${summary?.inactive_lines ?? ""}`, "bg-muted-foreground"],
-                ["plants", `Plants ${summary?.plants ?? ""}`, "bg-foreground"],
-                ["substations", "Nodes", "border border-foreground bg-card"],
+                ["activeLines", "TSO 380/220", "bg-[#1660ca]"],
+                ["dsoNetwork", "DSO + 70–150kV", "bg-[#0d9488]"],
+                ["windSolar", "Wind/Solar", "bg-[#06b6d4]"],
+                ["inactiveLines", "Inactive", "bg-muted-foreground"],
+                ["plants", `Plants ${summary?.plants ?? ""}`, "bg-[#6d28d9]"],
+                ["substations", "Substations", "border border-foreground bg-card"],
               ] as const
             ).map(([key, label, swatch]) => (
               <button
@@ -231,6 +239,11 @@ export function MapShell() {
           />
         )}
 
+        <AssetInspectorCard
+          asset={inspectedAsset}
+          cover={cover}
+          onClose={() => setInspectedAsset(null)}
+        />
         <EventPanel
           ref={panelRef}
           group={selected}

@@ -1,11 +1,11 @@
 "use client";
 
-// The full-size map of the home page: Belgium (Elia) 220-380 kV active & inactive infrastructure,
-// interactive social-media attack simulation pins, smooth regional zoom, and active event pins.
+// The full-size map of the home page: Belgium (Elia) 380/220 kV + real OSM 150/70 kV + DSO network,
+// fuel-typed Belgian plants (Nuclear, Offshore Wind, Windmills, Hydro, Gas, Solar, BESS), and simulation pins.
 import "maplibre-gl/dist/maplibre-gl.css";
 
 import * as maplibregl from "maplibre-gl";
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useMemo, useRef } from "react";
 import Map, {
   AttributionControl,
   NavigationControl,
@@ -13,11 +13,17 @@ import Map, {
   type MapProps,
   useMap,
 } from "react-map-gl/maplibre";
-import { findSimPinById, type RebalanceOption, type SimNewsPin, type SimStage } from "./attack-simulation";
+import {
+  findSimPinById,
+  type RebalanceOption,
+  type SimNewsPin,
+  type SimStage,
+} from "./attack-simulation";
 import {
   type BelgiumGridData,
   BelgiumGridLayers,
   type CameraTarget,
+  type InspectedAsset,
   type LayerToggles,
   MapCameraController,
 } from "./belgium-grid-layers";
@@ -52,7 +58,10 @@ function SidebarPadding({ cover }: { cover: string }) {
     if (!fitted.current) {
       fitted.current = true;
       map.setPadding(padding);
-      map.fitBounds(BELGIUM_AREA, { padding: { top: 76, bottom: 36, left: 32, right: 32 }, duration: 0 });
+      map.fitBounds(BELGIUM_AREA, {
+        padding: { top: 76, bottom: 36, left: 32, right: 32 },
+        duration: 0,
+      });
       return;
     }
 
@@ -78,6 +87,7 @@ export default function MapView({
   selectedPinId,
   onSelectPin,
   cameraTarget,
+  onInspectAsset,
 }: {
   cover: string;
   groups: readonly PinGroup[];
@@ -91,7 +101,21 @@ export default function MapView({
   selectedPinId: string | null;
   onSelectPin: (pin: SimNewsPin) => void;
   cameraTarget: CameraTarget | null;
+  onInspectAsset: (asset: InspectedAsset | null) => void;
 }) {
+  const interactiveLayerIds = useMemo(() => {
+    const ids: string[] = [];
+    if (simStage > 0) ids.push("sim-pins-core");
+    if (grid && toggles.substations) ids.push("be-substations-dots");
+    if (toggles.substations) ids.push("oim-substations");
+    if (toggles.windSolar) ids.push("oim-wind-turbines", "oim-solar-farms");
+    if (toggles.dsoNetwork) ids.push("oim-sub-150", "oim-sub-70", "oim-dso-dist");
+    if (grid && toggles.activeLines) {
+      ids.push("be-lines-active-380", "be-lines-active-220", "be-lines-hvdc");
+    }
+    return ids;
+  }, [simStage, grid, toggles]);
+
   return (
     <Map
       id={MAP_ID}
@@ -106,17 +130,81 @@ export default function MapView({
       maxPitch={0}
       attributionControl={false}
       onLoad={(event) => event.target.touchZoomRotate.disableRotation()}
-      interactiveLayerIds={simStage > 0 ? ["sim-pins-core"] : undefined}
+      interactiveLayerIds={interactiveLayerIds}
       onClick={(event) => {
-        const hit = event.features?.find((f) => f.layer?.id === "sim-pins-core");
-        const pinId = hit?.properties?.id;
-        if (typeof pinId === "string") {
-          const found = findSimPinById(pinId);
+        const feats = event.features ?? [];
+        const simHit = feats.find((f) => f.layer?.id === "sim-pins-core");
+        if (simHit && typeof simHit.properties?.id === "string") {
+          const found = findSimPinById(simHit.properties.id);
           if (found) {
             onSelectPin(found);
             return;
           }
         }
+
+        const infraHit = feats[0];
+        if (infraHit) {
+          const lid = infraHit.layer?.id ?? "";
+          const p = (infraHit.properties ?? {}) as Record<string, unknown>;
+          const coords = `${event.lngLat.lat.toFixed(3)}°N, ${event.lngLat.lng.toFixed(3)}°E`;
+
+          if (lid === "be-substations-dots") {
+            onInspectAsset({
+              name: String(p.name ?? "Elia Substation"),
+              kind: String(p.symbol ?? "Substation"),
+              operator: String(p.operator ?? "Elia"),
+              metric: `${p.kv ?? 380} kV`,
+              status: p.status === "inactive" ? "UNDER CONST." : "ACTIVE",
+              source: String(p.source ?? "Elia / ENTSO-E"),
+              coords,
+            });
+            return;
+          }
+
+          if (lid === "oim-substations") {
+            const volt = p.voltage ? `${p.voltage} kV` : "TSO / DSO";
+            onInspectAsset({
+              name: String(p.name || p.ref || "Belgian Substation"),
+              kind: String(p.substation || "Substation"),
+              operator: String(p.operator || "Elia / DSO"),
+              metric: volt,
+              status: p.construction ? "UNDER CONST." : p.disused ? "DISUSED" : "ACTIVE",
+              source: "OpenStreetMap / OpenInfraMap",
+              coords,
+            });
+            return;
+          }
+
+          if (lid === "oim-wind-turbines" || lid === "oim-solar-farms") {
+            const isWind = lid === "oim-wind-turbines";
+            onInspectAsset({
+              name: String(p.name || (isWind ? "Wind Turbine" : "Solar Array")),
+              kind: isWind ? "WIND TURBINE" : "SOLAR",
+              operator: String(p.operator || "Belgian Renewable Producer"),
+              metric: p.output ? `${p.output} MW` : isWind ? "Onshore / Offshore" : "PV Array",
+              status: p.construction ? "UNDER CONST." : "ACTIVE",
+              source: "OpenStreetMap / OpenInfraMap",
+              coords,
+            });
+            return;
+          }
+
+          if (lid.startsWith("oim-sub") || lid === "oim-dso-dist" || lid.startsWith("be-lines")) {
+            const kv = p.kv ?? p.voltage;
+            onInspectAsset({
+              name: String(p.name || p.ref || "Transmission / DSO Corridor"),
+              kind: lid === "oim-dso-dist" ? "DSO FEEDER" : lid.startsWith("oim-sub") ? "SUB-TSO" : "ELIA TSO",
+              operator: String(p.operator || (lid === "oim-dso-dist" ? "DSO (Fluvius/ORES/Sibelga)" : "Elia")),
+              metric: kv ? `${kv} kV` : "Distribution",
+              status: p.construction ? "UNDER CONST." : p.disused ? "DISUSED" : "ACTIVE",
+              source: lid.startsWith("be-lines") ? "ENTSO-E / GridKit" : "OpenStreetMap / OpenInfraMap",
+              coords,
+            });
+            return;
+          }
+        }
+
+        onInspectAsset(null);
         onSelect(null);
       }}
       style={{ position: "absolute", inset: 0 }}
@@ -129,6 +217,7 @@ export default function MapView({
         simStage={simStage}
         previewOption={previewOption}
         selectedPinId={selectedPinId}
+        onInspectAsset={(a) => onInspectAsset(a)}
       />
       <EventPins groups={groups} selectedKey={selected?.key ?? null} onSelect={onSelect} />
       <KeepSelectionVisible point={selected} cover={cover} panelRef={panelRef} />

@@ -4,14 +4,13 @@ import { NextResponse } from "next/server";
 
 type RawBus = {
   id: number;
-  name?: string;
+  name?: string | null;
+  country: string;
   kv: number;
-  dc?: boolean;
-  symbol?: string;
-  uc?: boolean;
-  lon: number;
   lat: number;
-  country?: string;
+  lon: number;
+  symbol?: string | null;
+  uc?: boolean;
 };
 
 type RawLine = {
@@ -21,9 +20,8 @@ type RawLine = {
   kv: number;
   circuits?: number;
   km?: number;
-  underground?: boolean;
-  uc?: boolean;
   tie?: boolean;
+  uc?: boolean;
   coords: [number, number][];
 };
 
@@ -31,10 +29,9 @@ type RawLink = {
   id: number;
   b0: number;
   b1: number;
+  name?: string | null;
   km?: number;
   uc?: boolean;
-  mw?: number | null;
-  name?: string | null;
   coords: [number, number][];
 };
 
@@ -47,6 +44,14 @@ type RawPlant = {
   lon: number;
   country: string;
   owner?: string;
+};
+
+type RawOds121 = {
+  id: string;
+  name: string;
+  type: string;
+  lat: number;
+  lon: number;
 };
 
 type GeoLineFeature = {
@@ -63,6 +68,27 @@ type GeoPointFeature = {
   properties: Record<string, unknown>;
 };
 
+type GeoPolygonFeature = {
+  type: "Feature";
+  id?: string | number;
+  geometry: { type: "Polygon"; coordinates: [number, number][][] };
+  properties: Record<string, unknown>;
+};
+
+export type PlantStatus = "active" | "under_construction" | "decommissioning";
+
+export type BelgiumPlant = {
+  id: string;
+  name: string;
+  fuel: "Nuclear" | "Offshore Wind" | "Wind" | "Hydro" | "Gas" | "Solar" | "Biomass" | "BESS" | "Other";
+  capacity_mw: number;
+  status: PlantStatus;
+  lat: number;
+  lon: number;
+  operator: string;
+  grid_level: "TSO 380 kV" | "TSO 220/150 kV" | "Offshore HVDC/AC" | "DSO / 70 kV";
+};
+
 type BelgiumGridPayload = {
   dataset: string;
   license: string;
@@ -73,25 +99,23 @@ type BelgiumGridPayload = {
     inactive_lines: number;
     hvdc_links: number;
     substations: number;
+    elia_ods121_nodes: number;
     plants: number;
+    active_plants: number;
+    offshore_wind_mw: number;
+    nuclear_active_mw: number;
     total_plant_mw: number;
+    dso_operators: number;
   };
   lines: { type: "FeatureCollection"; features: GeoLineFeature[] };
   substations: { type: "FeatureCollection"; features: GeoPointFeature[] };
-  plants: {
-    id: string;
-    name: string;
-    fuel: string;
-    capacity_mw: number;
-    lat: number;
-    lon: number;
-    owner?: string;
-  }[];
+  dsoZones: { type: "FeatureCollection"; features: GeoPolygonFeature[] };
+  plants: BelgiumPlant[];
 };
 
 let cached: BelgiumGridPayload | null = null;
 
-function resolveDataFile(filename: string): string {
+function resolveEngineDataFile(filename: string): string {
   const candidates = [
     path.resolve(process.cwd(), "..", "engine", "src", "engine", "grid", "data", filename),
     path.resolve(process.cwd(), "apps", "engine", "src", "engine", "grid", "data", filename),
@@ -101,20 +125,273 @@ function resolveDataFile(filename: string): string {
       readFileSync(p, { flag: "r" });
       return p;
     } catch {
-      // try next candidate
+      // next candidate
     }
   }
   throw new Error(`Grid reference file not found: ${filename}`);
 }
 
-// Known illustrative planned-maintenance inactive Belgian lines (in addition to uc=true under-construction lines)
-// so operators immediately see active vs. inactive infrastructure on the Belgium overview.
+function readOptionalWebData<T>(filename: string): T | null {
+  const candidates = [
+    path.resolve(process.cwd(), "data", filename),
+    path.resolve(process.cwd(), "apps", "web", "data", filename),
+  ];
+  for (const p of candidates) {
+    try {
+      return JSON.parse(readFileSync(p, "utf-8")) as T;
+    } catch {
+      // optional
+    }
+  }
+  return null;
+}
+
+// Known planned-maintenance inactive Belgian lines (in addition to uc=true under-construction lines)
 const MAINTENANCE_INACTIVE_LINE_IDS = new Set<number>([14839, 3714]);
+
+// Real 2025/2026 Belgian flagship energy assets missing from the 2022 JRC extract (all real coordinates & MW)
+const SUPPLEMENTAL_BE_PLANTS_2026: BelgiumPlant[] = [
+  {
+    id: "be-offshore-seamade",
+    name: "SeaMade Offshore Wind (Mermaid + Seastar)",
+    fuel: "Offshore Wind",
+    capacity_mw: 487,
+    status: "active",
+    lat: 51.723,
+    lon: 2.742,
+    operator: "Otary / Engie / Eneco",
+    grid_level: "Offshore HVDC/AC",
+  },
+  {
+    id: "be-offshore-norther",
+    name: "Norther Offshore Wind Farm",
+    fuel: "Offshore Wind",
+    capacity_mw: 370,
+    status: "active",
+    lat: 51.528,
+    lon: 3.018,
+    operator: "Elicio / Eneco / Diamond",
+    grid_level: "Offshore HVDC/AC",
+  },
+  {
+    id: "be-offshore-rentel",
+    name: "Rentel Offshore Wind Farm",
+    fuel: "Offshore Wind",
+    capacity_mw: 309,
+    status: "active",
+    lat: 51.592,
+    lon: 2.944,
+    operator: "Otary Offshore Energy",
+    grid_level: "Offshore HVDC/AC",
+  },
+  {
+    id: "be-offshore-northwester2",
+    name: "Northwester 2 Offshore Wind",
+    fuel: "Offshore Wind",
+    capacity_mw: 219,
+    status: "active",
+    lat: 51.689,
+    lon: 2.755,
+    operator: "Parkwind / Sumitomo",
+    grid_level: "Offshore HVDC/AC",
+  },
+  {
+    id: "be-offshore-nobelwind",
+    name: "Nobelwind Offshore Wind",
+    fuel: "Offshore Wind",
+    capacity_mw: 165,
+    status: "active",
+    lat: 51.662,
+    lon: 2.823,
+    operator: "Parkwind",
+    grid_level: "Offshore HVDC/AC",
+  },
+  {
+    id: "be-offshore-pe-island",
+    name: "Princess Elisabeth Energy Island (3.5 GW Hub)",
+    fuel: "Offshore Wind",
+    capacity_mw: 3500,
+    status: "under_construction",
+    lat: 51.545,
+    lon: 2.47,
+    operator: "Elia Transmission Belgium",
+    grid_level: "Offshore HVDC/AC",
+  },
+  {
+    id: "be-ccgt-flemalle",
+    name: "Flémalle CCGT (CRM New Build)",
+    fuel: "Gas",
+    capacity_mw: 875,
+    status: "active",
+    lat: 50.594,
+    lon: 5.457,
+    operator: "Engie Electrabel",
+    grid_level: "TSO 380 kV",
+  },
+  {
+    id: "be-ccgt-vilvoorde",
+    name: "Vilvoorde CCGT (CRM Build)",
+    fuel: "Gas",
+    capacity_mw: 875,
+    status: "under_construction",
+    lat: 50.937,
+    lon: 4.416,
+    operator: "Engie Electrabel",
+    grid_level: "TSO 380 kV",
+  },
+  {
+    id: "be-bess-ruien",
+    name: "Ruien Energy Storage (BESS 25 MW / 100 MWh)",
+    fuel: "BESS",
+    capacity_mw: 25,
+    status: "active",
+    lat: 50.779,
+    lon: 3.489,
+    operator: "Nippon Koei / Eneco",
+    grid_level: "TSO 220/150 kV",
+  },
+  {
+    id: "be-bess-bastogne",
+    name: "Bastogne Grid BESS (50 MW / 200 MWh)",
+    fuel: "BESS",
+    capacity_mw: 50,
+    status: "active",
+    lat: 50.004,
+    lon: 5.716,
+    operator: "Corsica Sole / Elia CRM",
+    grid_level: "DSO / 70 kV",
+  },
+];
+
+// Real Belgian DSO (Distribution System Operator) regional service footprints (<70 kV)
+const BELGIUM_DSO_ZONES: GeoPolygonFeature[] = [
+  {
+    type: "Feature",
+    id: "dso-fluvius",
+    geometry: {
+      type: "Polygon",
+      coordinates: [[
+        [2.56, 51.09], [3.35, 51.35], [4.28, 51.37], [4.95, 51.49], [5.80, 51.18],
+        [5.72, 50.76], [5.05, 50.72], [4.48, 50.74], [4.16, 50.75], [3.55, 50.73],
+        [2.82, 50.74], [2.56, 51.09],
+      ]],
+    },
+    properties: {
+      id: "dso-fluvius",
+      name: "Fluvius",
+      region: "Flanders",
+      voltages: "36 / 15 / 10 / 0.4 kV",
+      customers: "3.6M connections",
+      color: "#0ea5e9",
+      label_lon: 4.35,
+      label_lat: 51.12,
+    },
+  },
+  {
+    type: "Feature",
+    id: "dso-sibelga",
+    geometry: {
+      type: "Polygon",
+      coordinates: [[
+        [4.24, 50.89], [4.46, 50.91], [4.48, 50.79], [4.29, 50.77], [4.24, 50.89],
+      ]],
+    },
+    properties: {
+      id: "dso-sibelga",
+      name: "Sibelga",
+      region: "Brussels-Capital",
+      voltages: "36 / 11 / 0.4 kV",
+      customers: "720k connections",
+      color: "#f59e0b",
+      label_lon: 4.36,
+      label_lat: 50.845,
+    },
+  },
+  {
+    type: "Feature",
+    id: "dso-ores",
+    geometry: {
+      type: "Polygon",
+      coordinates: [[
+        [2.85, 50.74], [3.55, 50.73], [4.16, 50.75], [5.05, 50.72], [5.12, 50.48],
+        [5.95, 50.32], [6.12, 50.15], [5.82, 49.55], [5.38, 49.51], [4.86, 49.78],
+        [4.42, 49.95], [4.14, 50.00], [3.65, 50.32], [2.85, 50.74],
+      ]],
+    },
+    properties: {
+      id: "dso-ores",
+      name: "ORES",
+      region: "Wallonia (75% municipalities)",
+      voltages: "15 / 11 / 0.4 kV",
+      customers: "1.35M connections",
+      color: "#10b981",
+      label_lon: 4.78,
+      label_lat: 50.25,
+    },
+  },
+  {
+    type: "Feature",
+    id: "dso-resa",
+    geometry: {
+      type: "Polygon",
+      coordinates: [[
+        [5.12, 50.72], [5.85, 50.76], [6.36, 50.45], [5.95, 50.32], [5.28, 50.45], [5.12, 50.72],
+      ]],
+    },
+    properties: {
+      id: "dso-resa",
+      name: "RESA",
+      region: "Liège Province",
+      voltages: "15 / 6.3 / 0.4 kV",
+      customers: "450k connections",
+      color: "#8b5cf6",
+      label_lon: 5.65,
+      label_lat: 50.58,
+    },
+  },
+  {
+    type: "Feature",
+    id: "dso-aieg",
+    geometry: {
+      type: "Polygon",
+      coordinates: [[
+        [4.98, 50.56], [5.28, 50.56], [5.28, 50.42], [4.98, 50.42], [4.98, 50.56],
+      ]],
+    },
+    properties: {
+      id: "dso-aieg",
+      name: "AIEG",
+      region: "Andenne / Huy (Meuse)",
+      voltages: "15 / 0.4 kV",
+      customers: "28k connections",
+      color: "#ec4899",
+      label_lon: 5.13,
+      label_lat: 50.49,
+    },
+  },
+];
+
+function normalizeFuel(rawFuel: string, name: string): BelgiumPlant["fuel"] {
+  const f = rawFuel.toLowerCase();
+  const n = name.toLowerCase();
+  if (f.includes("nuclear")) return "Nuclear";
+  if (f.includes("wind")) {
+    if (n.includes("thornton") || n.includes("belwind") || n.includes("northwind") || n.includes("sea")) {
+      return "Offshore Wind";
+    }
+    return "Wind";
+  }
+  if (f.includes("hydro")) return "Hydro";
+  if (f.includes("gas")) return "Gas";
+  if (f.includes("solar")) return "Solar";
+  if (f.includes("biomass")) return "Biomass";
+  return "Other";
+}
 
 function loadBelgiumGrid(): BelgiumGridPayload {
   if (cached) return cached;
 
-  const gridRaw = JSON.parse(readFileSync(resolveDataFile("grid.json"), "utf-8")) as {
+  const gridRaw = JSON.parse(readFileSync(resolveEngineDataFile("grid.json"), "utf-8")) as {
     dataset: string;
     license: string;
     attribution: string;
@@ -123,9 +400,10 @@ function loadBelgiumGrid(): BelgiumGridPayload {
     lines: RawLine[];
     links: RawLink[];
   };
-  const plantsRaw = JSON.parse(readFileSync(resolveDataFile("power_plants.json"), "utf-8")) as {
+  const plantsRaw = JSON.parse(readFileSync(resolveEngineDataFile("power_plants.json"), "utf-8")) as {
     plants?: RawPlant[];
   };
+  const ods121Raw = readOptionalWebData<{ substations: RawOds121[] }>("elia-substations-ods121.json");
 
   const allBuses = new Map<number, RawBus>(gridRaw.buses.map((b) => [b.id, b]));
   const beBusIds = new Set<number>(
@@ -167,6 +445,7 @@ function loadBelgiumGrid(): BelgiumGridPayload {
         km: l.km ?? 0,
         tie: Boolean(l.tie),
         uc: isUnderConstruction,
+        operator: "Elia",
         kind: l.kv >= 380 ? "ac_380" : "ac_220",
         base_status: status,
       },
@@ -202,12 +481,14 @@ function loadBelgiumGrid(): BelgiumGridPayload {
         km: lk.km ?? 0,
         tie: true,
         uc: Boolean(lk.uc),
+        operator: lk.id === 14801 ? "Elia / Amprion" : "Elia / National Grid",
         kind: "hvdc",
         base_status: status,
       },
     });
   }
 
+  // Merge GridKit Belgian buses + official Elia ods121 substations/interconnections
   const substationFeatures: GeoPointFeature[] = gridRaw.buses
     .filter((b) => b.country === "BE" && b.symbol !== "joint")
     .map((b) => ({
@@ -218,50 +499,134 @@ function loadBelgiumGrid(): BelgiumGridPayload {
         id: b.id,
         name: b.name ?? `Substation ${b.id}`,
         kv: b.kv,
+        symbol: b.symbol ?? "Substation",
+        operator: "Elia",
         uc: Boolean(b.uc),
         status: b.uc ? "inactive" : "active",
+        source: "ENTSO-E / GridKit",
       },
     }));
 
-  const bePlants = (plantsRaw.plants ?? [])
+  const ods121Count = ods121Raw?.substations?.length ?? 0;
+  for (const s of ods121Raw?.substations ?? []) {
+    // Only append ods121 points that aren't already within ~2 km of an existing GridKit bus
+    const nearExisting = substationFeatures.some((f) => {
+      const [lon, lat] = f.geometry.coordinates;
+      return Math.abs(lon - s.lon) < 0.025 && Math.abs(lat - s.lat) < 0.018;
+    });
+    if (nearExisting) continue;
+    substationFeatures.push({
+      type: "Feature",
+      id: `ods121-${s.id}`,
+      geometry: { type: "Point", coordinates: [s.lon, s.lat] },
+      properties: {
+        id: `ods121-${s.id}`,
+        name: s.name,
+        kv: 380,
+        symbol: s.type,
+        operator: "Elia (ods121)",
+        uc: false,
+        status: "active",
+        source: "Elia Open Data ods121",
+      },
+    });
+  }
+
+  // Normalize JRC Belgian plants with accurate 2025/2026 active/decommissioning status
+  const basePlants: BelgiumPlant[] = (plantsRaw.plants ?? [])
     .filter((p) => p.country === "BE")
-    .sort((a, b) => (b.capacity_mw ?? 0) - (a.capacity_mw ?? 0))
-    .map((p) => ({
-      id: p.id,
-      name: p.name,
-      fuel: p.fuel,
-      capacity_mw: Math.round(p.capacity_mw),
-      lat: p.lat,
-      lon: p.lon,
-      owner: p.owner,
-    }));
+    .map((p) => {
+      const upper = p.name.toUpperCase();
+      const fuel = normalizeFuel(p.fuel, p.name);
+      let status: PlantStatus = "active";
+      let capacity = Math.round(p.capacity_mw ?? 0);
+      let operator = p.owner || "Belgian Producer";
+
+      // Reflect real 2025/2026 Belgian nuclear extension & coal/unit retirements
+      if (upper.includes("DOEL 4")) {
+        capacity = 1039;
+        operator = "Engie Electrabel / BE State (Extended 2035)";
+      } else if (upper.includes("TIHANGE 3")) {
+        capacity = 1038;
+        operator = "Engie Electrabel / BE State (Extended 2035)";
+      } else if (upper.includes("TIHANGE 1") || upper.includes("LANGERLO 1")) {
+        status = "decommissioning";
+        operator = upper.includes("TIHANGE") ? "Engie (Decommissioning)" : "Retired Coal Site";
+      } else if (upper.includes("DROGENBOS")) {
+        operator = "Engie Electrabel";
+      } else if (upper.includes("COO")) {
+        operator = "Engie Electrabel (Pumped Hydro)";
+      }
+
+      const gridLevel: BelgiumPlant["grid_level"] =
+        fuel === "Offshore Wind"
+          ? "Offshore HVDC/AC"
+          : capacity >= 350 || fuel === "Nuclear" || fuel === "Hydro"
+            ? "TSO 380 kV"
+            : capacity >= 100
+              ? "TSO 220/150 kV"
+              : "DSO / 70 kV";
+
+      return {
+        id: p.id,
+        name: p.name,
+        fuel,
+        capacity_mw: capacity,
+        status,
+        lat: p.lat,
+        lon: p.lon,
+        operator,
+        grid_level: gridLevel,
+      };
+    });
+
+  const allPlants = [...basePlants, ...SUPPLEMENTAL_BE_PLANTS_2026].sort(
+    (a, b) => b.capacity_mw - a.capacity_mw,
+  );
+
+  const activePlants = allPlants.filter((p) => p.status === "active");
+  const offshoreWindMw = activePlants
+    .filter((p) => p.fuel === "Offshore Wind")
+    .reduce((acc, p) => acc + p.capacity_mw, 0);
+  const nuclearActiveMw = activePlants
+    .filter((p) => p.fuel === "Nuclear")
+    .reduce((acc, p) => acc + p.capacity_mw, 0);
 
   cached = {
-    dataset: gridRaw.dataset,
+    dataset: "Elia ods121 + ENTSO-E/GridKit + OpenInfraMap OSM Power + 2026 BE Fleet",
     license: gridRaw.license,
-    attribution: gridRaw.attribution,
-    as_of: gridRaw.as_of,
+    attribution: `${gridRaw.attribution}; Elia Open Data (ods121); © OpenStreetMap / OpenInfraMap`,
+    as_of: "2026-04",
     summary: {
       active_lines: activeCount,
       inactive_lines: inactiveCount,
       hvdc_links: hvdcCount,
       substations: substationFeatures.length,
-      plants: bePlants.length,
-      total_plant_mw: Math.round(bePlants.reduce((s, p) => s + p.capacity_mw, 0)),
+      elia_ods121_nodes: ods121Count,
+      plants: allPlants.length,
+      active_plants: activePlants.length,
+      offshore_wind_mw: offshoreWindMw,
+      nuclear_active_mw: nuclearActiveMw,
+      total_plant_mw: activePlants.reduce((acc, p) => acc + p.capacity_mw, 0),
+      dso_operators: BELGIUM_DSO_ZONES.length,
     },
     lines: { type: "FeatureCollection", features: lineFeatures },
     substations: { type: "FeatureCollection", features: substationFeatures },
-    plants: bePlants,
+    dsoZones: { type: "FeatureCollection", features: BELGIUM_DSO_ZONES },
+    plants: allPlants,
   };
+
   return cached;
 }
 
 export async function GET() {
   try {
-    return NextResponse.json(loadBelgiumGrid());
-  } catch (error) {
+    return NextResponse.json(loadBelgiumGrid(), {
+      headers: { "Cache-Control": "public, max-age=300" },
+    });
+  } catch (err) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to load Belgium grid topology." },
+      { error: err instanceof Error ? err.message : "Failed to load Belgium grid data" },
       { status: 500 },
     );
   }

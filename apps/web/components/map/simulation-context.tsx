@@ -48,6 +48,8 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
   const [toggles, setToggles] = useState<LayerToggles>({
     activeLines: true,
     inactiveLines: true,
+    dsoNetwork: true,
+    windSolar: true,
     plants: true,
     substations: true,
   });
