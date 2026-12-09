@@ -1,0 +1,476 @@
+"""Scenario builder: spec, rule drafts, run, costs, actions and the HTTP endpoints
+(`scenario-spec-v3`, `scenario-drafter-v1`, `scenario-engine-v2`, `elia-cost-v2`, `actions-v1`).
+
+Ported from the reference project's `tests/test_scenarios.py`, plus the GRIDEYE changes.
+"""
+
+from collections.abc import Mapping
+
+import pytest
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+
+from engine.grid.network import network
+from engine.models import ILLUSTRATIVE_SCREENING_DEFAULT
+from engine.scenario import builder, costs, drafter
+from engine.scenario import run as scenario_run
+from engine.scenario.context import EventContext, GridContext, TrackedProject
+from engine.scenario.spec import spec_hash, validate_spec
+
+PROJECTS = [
+    TrackedProject(
+        key="ventilus", name="Ventilus", kind="onshore_line", terms=["Ventilus"], lat=51.0, lon=3.1
+    ),
+    TrackedProject(
+        key="suedostlink",
+        name="SuedOstLink",
+        kind="onshore_hvdc",
+        terms=["SüdOstLink", "Südostlink"],
+        lat=51.0,
+        lon=12.1,
+    ),
+]
+
+
+def _run(spec: Mapping[str, object], **kwargs: object) -> scenario_run.ScenarioRunResponse:
+    return scenario_run.run(
+        scenario_run.ScenarioRunRequest.model_validate({"spec": spec, **kwargs})
+    )
+
+
+def test_spec_rejects_bad_drafts_and_hashes_inputs_only() -> None:
+    with pytest.raises(ValidationError):
+        validate_spec({"type": "outage", "title": "x", "params": {"disruption": "meteor"}})
+    with pytest.raises(ValidationError):
+        validate_spec({"type": "large_load", "title": "x", "params": {"sites": []}})
+    with pytest.raises(ValidationError):
+        validate_spec({"type": "asset_economics", "title": "x", "params": {}})
+
+    a = validate_spec(
+        {
+            "type": "price_policy",
+            "title": "A",
+            "event_id": "0b8f6f0e-0000-4000-8000-000000000001",
+            "why": {"co2_eur_t": "text"},
+            "params": {"co2_eur_t": 130},
+        }
+    )
+    b = validate_spec({"type": "price_policy", "title": "B", "params": {"co2_eur_t": 130}})
+    assert spec_hash(a) == spec_hash(b)
+    assert spec_hash(a) != spec_hash(
+        validate_spec({"type": "price_policy", "title": "A", "params": {"co2_eur_t": 131}})
+    )
+
+
+def test_rules_draft_five_data_centres_in_france_and_germany() -> None:
+    result = drafter.propose(
+        "Simulate the load if 5 new datacenters are built in France and Germany", None, []
+    )
+
+    assert result.drafted_by == "rules"
+    assert result.classified_as == "large_load"
+    assert len(result.proposals) == 3
+    first = result.proposals[0].spec
+    assert first.type == "large_load"
+    assert len(first.params.sites) == 5
+    assert {s.country for s in first.params.sites} == {"FR", "DE"}
+    assert all(row.source for row in result.proposals[0].params)
+    assert set(result.context.hosting_capacity) == {"DE", "FR"}
+    assert result.exposure is None
+
+
+def test_rule_drafter_reads_count_place_year_and_prices() -> None:
+    load = drafter.propose("Three 300 MW data centres connect near Antwerp in 2028", None, [])
+    spec = load.proposals[0].spec
+    assert spec.type == "large_load"
+    assert len(spec.params.sites) == 3
+    assert spec.params.sites[0].mw == 300
+    assert spec.params.online_year == 2028
+    assert "Antwerp" in spec.title
+    assert all("near near" not in s.name for s in spec.params.sites)
+
+    price = drafter.propose("CO2 price rises to €130/t and gas costs 1.5x today", None, [])
+    first = price.proposals[0].spec
+    assert first.type == "price_policy"
+    assert first.params.co2_eur_t == 130
+    assert first.params.gas_price_factor == 1.5
+    assert [p.spec.params.co2_eur_t for p in price.proposals if p.spec.type == "price_policy"] == [
+        130,
+        80,
+        200,
+    ]
+
+
+def test_rules_draft_an_outage_from_a_named_substation() -> None:
+    result = drafter.propose("Zeebrugge substation out for 3 days with low wind", None, [])
+
+    spec = result.proposals[0].spec
+    assert spec.type == "outage"
+    assert spec.params.disruption == "substation_outage"
+    assert spec.duration_hours == 72
+    assert spec.conditions == "low_wind"
+    assert spec.params.bus_id is not None
+    assert network().buses[spec.params.bus_id]["name"] == "Zeebrugge"
+    substation = next(row for row in result.proposals[0].params if row.key == "bus_id")
+    assert substation.value == "Zeebrugge (380 kV)"
+    assert [p.spec.duration_hours for p in result.proposals] == [72, 168, 168]
+
+
+def test_text_with_no_asset_gives_no_draft_and_says_why() -> None:
+    result = drafter.propose("Something happened somewhere", None, [])
+
+    assert result.proposals == []
+    assert "found no scenario" in result.note
+    with pytest.raises(ValueError, match="Give an event or a request"):
+        drafter.propose("  ", None, [])
+
+
+def test_event_with_a_precise_point_gets_exposure_and_a_nearby_outage() -> None:
+    event = EventContext(
+        id="0b8f6f0e-0000-4000-8000-000000000002",
+        title="Fire reported at a high-voltage site near the port",
+        categories=["sabotage_physical"],
+        evidence_status="unverified",
+        lat=51.33,
+        lon=3.2,
+        location_precision="city",
+    )
+
+    result = drafter.propose(None, event, PROJECTS)
+
+    assert result.exposure is not None
+    assert result.exposure.substations[0].distance_km <= 25
+    assert result.exposure.proposals[0].params.disruption == "substation_outage"
+    assert [p.key for p in result.exposure.projects] == ["ventilus"]
+    assert result.context.nearest_substation is not None
+    spec = result.proposals[0].spec
+    assert spec.type == "outage"
+    assert spec.event_id == event.id
+    assert spec.params.bus_id == result.exposure.proposals[0].params.bus_id
+    assert "asset nearest to the event location" in spec.why["disruption"]
+
+
+def test_event_with_a_country_level_point_gets_no_exposure() -> None:
+    event = EventContext(
+        title="Fire reported at a high-voltage site",
+        categories=["sabotage_physical"],
+        lat=50.5,
+        lon=4.5,
+        location_precision="country",
+    )
+
+    result = drafter.propose(None, event, PROJECTS)
+
+    assert event.point() is None
+    assert result.exposure is None
+    assert result.context.nearest_substation is None
+    assert result.proposals == []
+
+
+def test_project_delay_draft_and_run_use_the_delay_finance_model() -> None:
+    drafts = drafter.propose("Court suspends the Ventilus permit after an appeal", None, PROJECTS)
+    assert drafts.classified_as == "project_delay"
+    assert [
+        p.spec.params.delay_years for p in drafts.proposals if p.spec.type == "project_delay"
+    ] == [
+        1,
+        2,
+        3,
+    ]
+
+    result = scenario_run.run(
+        scenario_run.ScenarioRunRequest(spec=drafts.proposals[1].spec, projects=PROJECTS)
+    )
+
+    assert result.load_flow is None
+    assert result.outputs.overloaded_lines.value is None
+    assert result.outputs.elia_cost_eur.value is None
+    finance = result.delay_finance
+    assert finance is not None
+    assert finance.model_version == "delay-cost-v1"
+    assert finance.origin == ILLUSTRATIVE_SCREENING_DEFAULT
+    assert finance.project_name == "Ventilus"
+    assert finance.delay_months == 24
+    assert finance.npv_loss_m_eur > 0
+    assert "delay-cost-v1" in result.engines
+    assert "illustrative" in result.headline
+    assert len(result.actions.actions) == 3
+    assert result.actions.actions[0].owner == "Project Management"
+
+
+def test_large_load_runs_the_load_flow_and_costs_the_connection() -> None:
+    result = _run(
+        {
+            "type": "large_load",
+            "title": "2 GW in Belgium",
+            "params": {
+                "sites": [
+                    {"name": "A", "lat": 51.2, "lon": 4.4, "country": "BE", "mw": 1000},
+                    {"name": "B", "lat": 50.9, "lon": 4.4, "country": "BE", "mw": 1000},
+                ]
+            },
+        },
+        grid={"be_average_load_mw": 9500},
+    )
+
+    assert result.engines[0] == "dcflow-gridkit-v2"
+    lines = result.outputs.overloaded_lines.value
+    assert lines is not None
+    assert [(line.id, line.loading_pct) for line in lines] == [(537, 119.3), (9958, 109.0)]
+    assert [s.drawn_mw for s in result.sites] == [900.0, 900.0]
+    cost = result.outputs.elia_cost_eur
+    assert cost.unit == "EUR"
+    assert cost.definition
+    items = {i.item: i for i in cost.breakdown}
+    assert items["Grid connection (one-off capex)"].value == 2 * 8_204_000
+    assert items["Redispatch"].value > 0
+    assert cost.value == sum(i.value for i in cost.breakdown if i.kind == "operating")
+    assert cost.one_off_capex_eur == sum(i.value for i in cost.breakdown if i.kind == "capex")
+    assert result.outputs.tariff_eur_mwh.value is not None
+    assert result.outputs.tariff_eur_mwh.value == pytest.approx(
+        costs.annuity(cost.one_off_capex_eur or 0) / (9500 * 8760), rel=1e-3
+    )
+    assert all(i.formula and i.source for i in cost.breakdown)
+    assert {a.owner for a in result.actions.actions} >= {"Grid Development", "Customer Connections"}
+
+
+def test_tariff_effect_is_left_out_without_the_stored_belgian_load() -> None:
+    result = _run(
+        {
+            "type": "large_load",
+            "title": "One site",
+            "params": {
+                "sites": [{"name": "A", "lat": 51.2, "lon": 4.4, "country": "BE", "mw": 100}]
+            },
+        }
+    )
+
+    assert result.outputs.tariff_eur_mwh.value is None
+    assert result.outputs.tariff_eur_mwh.engine is None
+    assert any("Tariff effect left out" in note for note in result.notes)
+
+
+def test_price_shock_uses_the_stated_rule_and_costs_one_year() -> None:
+    result = _run({"type": "price_policy", "title": "CO2 130", "params": {"co2_eur_t": 130}})
+
+    price = result.outputs.price_change_eur_mwh
+    assert price.engine == scenario_run.PRICE_RULE
+    assert price.value is not None
+    assert price.value["BE"] == round(55 * 0.37, 1)
+    assert price.formula is not None
+    assert "75" in price.formula
+    assert result.outputs.overloaded_lines.value is None
+    assert result.load_flow is None
+    cost = result.outputs.elia_cost_eur
+    assert cost.period_hours == 8760
+    loss = next(i for i in cost.breakdown if i.item.startswith("Grid-loss"))
+    assert loss.url
+    assert loss.value == round(price.value["BE"] * costs.LOSSES_MWH_YEAR)
+    assert cost.value == loss.value
+    assert result.actions.actions[0].owner == "Energy Procurement"
+    assert result.actions.actions[0].eur_at_stake == loss.value
+
+
+def test_price_shock_with_no_value_gives_no_number() -> None:
+    result = _run(
+        {"type": "price_policy", "title": "Policy", "params": {"legal_stage": "consultation"}}
+    )
+
+    assert result.outputs.price_change_eur_mwh.value is None
+    assert result.outputs.elia_cost_eur.value is None
+    assert result.actions.actions[0].owner == "Regulatory Affairs"
+    assert "no engine gives a result" in result.headline
+
+
+def test_winter_drafts_with_other_factors_give_other_results() -> None:
+    drafts = drafter.propose("Cold spell and dunkelflaute while Doel is offline", None, [])
+    assert drafts.classified_as == "winter_stress"
+    specs = [p.spec for p in drafts.proposals]
+    assert all(s.type == "winter_stress" and s.params.plants_out == ["DOEL 4"] for s in specs)
+
+    results = [scenario_run.run(scenario_run.ScenarioRunRequest(spec=s)) for s in specs[:2]]
+
+    flows = [r.load_flow for r in results]
+    assert flows[0] is not None
+    assert flows[1] is not None
+    demand = [next(c.demand_mw for c in f.countries if c.country == "BE") for f in flows if f]
+    assert demand[0] != demand[1]
+    assert any("'conditions' field is not used" in note for note in results[0].notes)
+    assert results[0].actions.actions[-1].owner in {"System Operations", "National Control Centre"}
+
+
+def test_evidence_gate_puts_verify_first_and_makes_the_rest_conditional() -> None:
+    net = network()
+    zeebrugge = next(k for k, v in net.buses.items() if v["name"] == "Zeebrugge" and v["kv"] == 380)
+    spec = {
+        "type": "outage",
+        "title": "Zeebrugge out",
+        "params": {"disruption": "substation_outage", "bus_id": zeebrugge},
+    }
+    event = {
+        "title": "Unconfirmed report of damage at Zeebrugge",
+        "categories": ["sabotage_physical"],
+        "evidence_status": "unverified",
+    }
+
+    gated = _run(spec, event=event)
+    confirmed = _run(spec, event={**event, "evidence_status": "confirmed"})
+
+    assert gated.actions.gated is True
+    assert gated.actions.actions[0].kind == "verify"
+    assert all(a.conditional for a in gated.actions.actions[1:])
+    assert all(
+        a.action.startswith("Prepare (do not execute yet)") for a in gated.actions.actions[1:]
+    )
+    assert [a.rank for a in gated.actions.actions] == list(range(1, len(gated.actions.actions) + 1))
+    assert confirmed.actions.gated is False
+    assert not any(a.conditional for a in confirmed.actions.actions)
+    assert any(a.owner == "Corporate Security" for a in confirmed.actions.actions)
+    unserved = next(a for a in confirmed.actions.actions if "restoration" in a.action)
+    assert unserved.eur_at_stake == 15316140
+    assert unserved.eur_basis.startswith("Unserved energy (BE)")
+    assert confirmed.outputs.unserved_mwh.value == 955.3
+
+
+def test_a_calm_case_gives_one_monitor_action() -> None:
+    result = _run(
+        {
+            "type": "outage",
+            "title": "Small derate",
+            "params": {"disruption": "line_derate", "line_id": 5392, "capacity_reduction_pct": 10},
+        }
+    )
+
+    assert [a.kind for a in result.actions.actions] == ["monitor"]
+    assert result.actions.eur_at_stake_total is None
+    assert "no measurable operating cost" in result.headline
+
+
+def test_followup_rules_change_only_what_the_message_asks() -> None:
+    spec = validate_spec(
+        {"type": "price_policy", "title": "CO2 at 80 EUR/t", "params": {"co2_eur_t": 80}}
+    )
+
+    new = drafter.followup(spec, "what about 200 €/t for 2 weeks?")
+
+    assert new.type == "price_policy"
+    assert new.params.co2_eur_t == 200
+    assert new.duration_hours == 336
+    assert new.why["co2_eur_t"].startswith("follow-up")
+    with pytest.raises(ValueError, match="found nothing to change"):
+        drafter.followup(spec, "hmm")
+
+    load = drafter.propose("3 new data centres in Belgium, 200 MW each", None, []).proposals[0].spec
+    more = drafter.followup(load, "make it 5 data centres")
+    assert more.type == "large_load"
+    assert len(more.params.sites) == 5
+    assert more.title.startswith("5 new data centres")
+
+
+def test_parse_reads_a_generation_trip_and_a_line_derate() -> None:
+    trip = builder.parse("Cyber attack trips 4 GW of solar inverters in Germany")
+    assert (trip.disruption, trip.mw, trip.country, trip.missing) == (
+        "generation_trip",
+        4000.0,
+        "DE",
+        None,
+    )
+
+    derate = builder.parse("The line at Zeebrugge is limited by 40% for 2 weeks")
+    assert derate.disruption == "line_derate"
+    assert derate.capacity_reduction_pct == 40
+    assert derate.duration_hours == 336
+    assert derate.line_id is not None
+
+    unknown = builder.parse("A pylon fell")
+    assert unknown.disruption == "line_outage"
+    assert unknown.missing == "line_id"
+
+
+def test_every_run_reports_model_origin_and_sourced_assumptions() -> None:
+    result = _run(
+        {
+            "type": "outage",
+            "title": "DOEL 4 out",
+            "params": {"disruption": "plant_outage", "plant_name": "DOEL 4"},
+        },
+        grid=GridContext(live_load_mw={"be": 9000}).model_dump(),
+    )
+
+    assert result.data_origin == "model"
+    assert result.model_version == "scenario-engine-v2"
+    assert result.spec_version == "scenario-spec-v3"
+    assert result.assumptions
+    assert all(a.source for a in result.assumptions)
+    names = {a.name for a in result.assumptions}
+    assert {"grid_topology", "plant_list", "redispatch_cost", "live_load_be", "duration"} <= names
+    assert result.load_flow is not None
+    assert any("2021" in text for text in result.load_flow.limitations)
+    assert any("outside Belgium and Germany" in note for note in result.notes) or all(
+        set(line.countries) <= {"BE", "DE"} for line in result.load_flow.new_overloads
+    )
+
+
+def test_http_draft_run_and_followup(client: TestClient) -> None:
+    draft = client.post(
+        "/v1/scenario/draft", json={"text": "3 new data centres in Belgium, 200 MW each"}
+    )
+    assert draft.status_code == 200, draft.text
+    body = draft.json()
+    assert body["data_origin"] == "model"
+    assert body["model_version"] == "scenario-drafter-v1"
+    assert body["drafted_by"] == "rules"
+    proposal = body["proposals"][0]
+
+    run = client.post("/v1/scenario/run", json={"spec": proposal["spec"]})
+    assert run.status_code == 200, run.text
+    result = run.json()
+    assert result["spec_hash"] == proposal["spec_hash"]
+    assert set(result["outputs"]) == {
+        "elia_cost_eur",
+        "overloaded_lines",
+        "unserved_mwh",
+        "price_change_eur_mwh",
+        "tariff_eur_mwh",
+    }
+    assert result["engine_version"]
+    assert result["actions"]["model_version"] == "actions-v1"
+
+    follow = client.post(
+        "/v1/scenario/followup",
+        json={"spec": proposal["spec"], "message": "make it 5 data centres"},
+    )
+    assert follow.status_code == 200, follow.text
+    assert len(follow.json()["proposal"]["spec"]["params"]["sites"]) == 5
+
+
+def test_http_rejects_bad_input_with_422(client: TestClient) -> None:
+    bad_spec = client.post(
+        "/v1/scenario/run",
+        json={"spec": {"type": "outage", "title": "x", "params": {"disruption": "meteor"}}},
+    )
+    unknown_line = client.post(
+        "/v1/scenario/run",
+        json={
+            "spec": {
+                "type": "outage",
+                "title": "x",
+                "params": {"disruption": "line_outage", "line_id": -1},
+            }
+        },
+    )
+    no_input = client.post("/v1/scenario/draft", json={})
+    no_change = client.post(
+        "/v1/scenario/followup",
+        json={
+            "spec": {"type": "price_policy", "title": "CO2", "params": {"co2_eur_t": 80}},
+            "message": "hmm",
+        },
+    )
+
+    assert bad_spec.status_code == 422
+    assert unknown_line.status_code == 422
+    assert "Unknown line" in unknown_line.json()["detail"]
+    assert no_input.status_code == 422
+    assert no_change.status_code == 422
+    assert "found nothing to change" in no_change.json()["detail"]

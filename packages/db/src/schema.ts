@@ -5,6 +5,7 @@
 import {
   DATA_ORIGINS,
   EMBEDDING_DIMENSIONS,
+  EVENT_STATUSES,
   EVIDENCE_STATUSES,
   LANGUAGES,
   LEGAL_STAGES,
@@ -16,6 +17,7 @@ import {
 } from "@grideye/shared";
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   check,
@@ -41,6 +43,7 @@ import { bytea, geometry, timestamps } from "./columns";
 
 export const dataOrigin = pgEnum("data_origin", DATA_ORIGINS);
 export const evidenceStatus = pgEnum("evidence_status", EVIDENCE_STATUSES);
+export const eventStatus = pgEnum("event_status", EVENT_STATUSES);
 export const permitStage = pgEnum("permit_stage", PERMIT_STAGES);
 export const legalStage = pgEnum("legal_stage", LEGAL_STAGES);
 export const sourceKind = pgEnum("source_kind", SOURCE_KINDS);
@@ -268,9 +271,28 @@ export const event = pgTable(
   "event",
   {
     id: uuid("id").primaryKey().defaultRandom(),
+    /** Title of the representative article, in its own language. */
     title: text("title").notNull(),
+    /** Our own headline in English, at most 12 words, from Claude (classify-v2, merge-v1). */
+    headline: text("headline"),
     /** At most 40 words (CLAUDE.md §6). */
     summary: text("summary"),
+    /** Life cycle (gate-v1, merge-v1): candidate, active, dismissed or merged. */
+    status: eventStatus("status").notNull().default("candidate"),
+    /** Why the event has its status: a key of EVENT_STATUS_REASONS. */
+    statusReason: text("status_reason"),
+    /** gate-v1 */
+    gateVersion: text("gate_version"),
+    /** EVENT_KINDS key, from Claude. */
+    kind: text("kind"),
+    /** Set on a `merged` event: the event that now holds its articles. */
+    mergedIntoId: uuid("merged_into_id").references((): AnyPgColumn => event.id, {
+      onDelete: "set null",
+    }),
+    /** When the merge step compared this event with its neighbours. Null: it waits. */
+    mergeCheckedAt: timestamp("merge_checked_at", { withTimezone: true }),
+    /** merge-v1, when a merge changed this event. */
+    mergeVersion: text("merge_version"),
     evidenceStatus: evidenceStatus("evidence_status").notNull().default("unverified"),
     /** 0–1, from code rules (the LLM does no arithmetic). */
     confidence: real("confidence"),
@@ -323,6 +345,7 @@ export const event = pgTable(
     check("event_relevance_check", sql`${t.relevance} between 0 and 3`),
     check("event_confidence_check", sql`${t.confidence} between 0 and 1`),
     index("event_last_seen_idx").on(t.lastSeenAt),
+    index("event_status_idx").on(t.status, t.lastSeenAt),
     index("event_categories_idx").using("gin", t.categories),
     index("event_location_gist_idx").using("gist", t.location),
     index("event_embedding_hnsw_idx").using("hnsw", t.embedding.op("vector_cosine_ops")),

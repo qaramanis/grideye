@@ -54,16 +54,6 @@ const GRID_THEMES: ReadonlySet<string> = new Set([
   "WB_2429_SMART_GRIDS",
   "ENV_WINDPOWER",
 ]);
-/** GKG themes for the security use cases. They count only with a place in the core scope area. */
-const SECURITY_THEMES: ReadonlySet<string> = new Set([
-  "PROTEST",
-  "STRIKE",
-  "CYBER_ATTACK",
-  "SABOTAGE",
-  "TERROR",
-]);
-/** FIPS 10-4 country codes of the core scope area (GDELT does not use ISO codes): Belgium, Germany. */
-const CORE_SCOPE_FIPS: ReadonlySet<string> = new Set(["BE", "GM"]);
 /** ISO 639-3 codes of the translated feed that the pipeline keeps (CLAUDE.md §1). */
 const TRANSLATED_LANGUAGES: Record<string, string> = { nld: "nl", fra: "fr", deu: "de" };
 
@@ -145,41 +135,24 @@ function pageTitle(extras: string): string {
   return match?.[1] ? truncate(stripHtml(match[1]), 500) : "";
 }
 
-/** The FIPS country codes in the `Locations` column: `type#name#country#adm1#lat#long#id;…`. */
-function countryCodes(locations: string): Set<string> {
-  const codes = new Set<string>();
-  for (const location of locations.split(";")) {
-    const code = location.split("#")[2];
-    if (code) codes.add(code);
-  }
-  return codes;
-}
-
 /** Why a row was kept. */
-export type GkgKeepReason = "title_signal" | "grid_word" | "grid_theme" | "security_in_scope";
+export type GkgKeepReason = "title_signal" | "grid_word" | "grid_theme";
 
 /**
  * The first test, before an article row exists. A row stays when:
  * - its title passes the pre-filter rules, or
  * - its title has a grid or energy word, or
- * - its title has a risk category word and GDELT gave it a grid theme, or
- * - its title has a risk category word, and GDELT gave it a security theme and a place in Belgium or
- *   Germany.
- * The enrich stage then makes the real decision (prefilter-v1, with the anchor vectors).
+ * - its title has a risk category word and GDELT gave it a grid theme.
+ * A security theme (protest, strike, attack) with a place in Belgium or Germany is not enough: the
+ * product keeps only energy items (prefilter-v2).
+ * The enrich stage then makes the real decision, with the anchor vectors.
  */
-export function keepReason(
-  title: string,
-  themes: ReadonlySet<string>,
-  countries: ReadonlySet<string>,
-): GkgKeepReason | null {
+export function keepReason(title: string, themes: ReadonlySet<string>): GkgKeepReason | null {
   const signals = evaluateRules({ title, lead: null, sourceTier: 3 });
   if (signals.passed) return "title_signal";
   if (signals.gridTerms.length > 0) return "grid_word";
   if (Object.keys(signals.categories).length === 0) return null;
   if ([...themes].some((theme) => GRID_THEMES.has(theme))) return "grid_theme";
-  const inScope = [...countries].some((code) => CORE_SCOPE_FIPS.has(code));
-  if (inScope && [...themes].some((theme) => SECURITY_THEMES.has(theme)))
-    return "security_in_scope";
   return null;
 }
 
@@ -214,7 +187,7 @@ export function parseGkg(csv: string, feed: GkgConfig["feed"]): GkgParseResult {
     const title = pageTitle(columns[COLUMN.extras] ?? "");
     if (!title) continue;
     const themes = new Set((columns[COLUMN.themes] ?? "").split(";").filter(Boolean));
-    const reason = keepReason(title, themes, countryCodes(columns[COLUMN.locations] ?? ""));
+    const reason = keepReason(title, themes);
     if (!reason) continue;
 
     items.push({

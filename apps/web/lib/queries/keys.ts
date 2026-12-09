@@ -9,7 +9,13 @@ export const queryKeys = {
     list: (filters: EventFilters) =>
       [
         ...queryKeys.events.lists(),
-        { category: filters.category ?? null, evidence: filters.evidence ?? null },
+        {
+          category: filters.category ?? null,
+          minConfidence: filters.minConfidence ?? null,
+          view: filters.view ?? "important",
+        },
       ] as const,
+    /** The active events with a point, for the pins of the map. */
+    map: () => [...queryKeys.events.all, "map"] as const,
   },
 } as const;

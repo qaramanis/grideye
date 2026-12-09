@@ -46,6 +46,9 @@ function memoryStore() {
 const item = (id: string, overrides: Partial<ClassifiedItemOutput> = {}): ClassifiedItemOutput => ({
   id,
   language: "en",
+  energy_specific: true,
+  kind: "incident",
+  headline: "Storm damages a transmission line near Ghent",
   relevance: "medium",
   relevance_reason: "A storm damaged a transmission line in the scope area.",
   categories: ["weather_climate"],
@@ -54,6 +57,13 @@ const item = (id: string, overrides: Partial<ClassifiedItemOutput> = {}): Classi
   other_projects: [],
   place_name: "Ghent",
   country: "be",
+  location: {
+    name: "Ghent",
+    latitude: 51.0543,
+    longitude: 3.7174,
+    precision: "city",
+    basis: "event_place",
+  },
   permit_stage: null,
   legal_stage: null,
   security_type: null,
@@ -194,5 +204,41 @@ describe("toClassification", () => {
     expect(result.summary.split(/\s+/).length).toBeLessThanOrEqual(40);
     expect(result.amounts).toEqual([{ value: 3.5, unit: "EUR bn", what: "budget" }]);
     expect(toClassification(item("a1", { country: "Belgium" })).country).toBeNull();
+  });
+
+  it("keeps a valid point of the event, rounded to 5 decimals", () => {
+    const result = toClassification(
+      item("a1", {
+        location: {
+          name: " Gezelle substation ",
+          latitude: 51.27712345,
+          longitude: 3.20001119,
+          precision: "exact",
+          basis: "event_place",
+        },
+      }),
+    );
+    expect(result.location).toEqual({
+      name: "Gezelle substation",
+      latitude: 51.27712,
+      longitude: 3.20001,
+      precision: "exact",
+      basis: "event_place",
+    });
+    expect(toClassification(item("a1", { location: null })).location).toBeNull();
+  });
+
+  it("drops a point that is out of range, at (0, 0) or with no name", () => {
+    const ghent = item("a1").location;
+    if (!ghent) throw new Error("the fixture has a location");
+    const check = (changes: Partial<typeof ghent>) =>
+      toClassification(item("a1", { location: { ...ghent, ...changes } })).location;
+    expect(check({ latitude: 91 })).toBeNull();
+    expect(check({ longitude: -180.5 })).toBeNull();
+    expect(check({ latitude: Number.NaN })).toBeNull();
+    expect(check({ latitude: 0, longitude: 0 })).toBeNull();
+    expect(check({ name: "  " })).toBeNull();
+    // The seat of the actor is a valid point: the basis says what it stands for.
+    expect(check({ name: "Brussels", basis: "actor_seat" })?.basis).toBe("actor_seat");
   });
 });

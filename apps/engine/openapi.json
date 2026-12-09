@@ -101,6 +101,105 @@
         "title": "CapexBreakdown",
         "type": "object"
       },
+      "CostItem": {
+        "additionalProperties": false,
+        "description": "One cost item with its formula and its source.",
+        "properties": {
+          "formula": {
+            "title": "Formula",
+            "type": "string"
+          },
+          "item": {
+            "title": "Item",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "operating",
+              "capex",
+              "tariff"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "unit": {
+            "default": "EUR",
+            "enum": [
+              "EUR",
+              "EUR/MWh"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "value": {
+            "title": "Value",
+            "type": "number"
+          }
+        },
+        "required": [
+          "item",
+          "kind",
+          "value",
+          "formula",
+          "source"
+        ],
+        "title": "CostItem",
+        "type": "object"
+      },
+      "CountryBalance": {
+        "additionalProperties": false,
+        "description": "Demand and generation of one country in the risk case.",
+        "properties": {
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "demand_mw": {
+            "title": "Demand Mw",
+            "type": "number"
+          },
+          "load_source": {
+            "enum": [
+              "live_total_from_request",
+              "balanced_to_modelled_generation"
+            ],
+            "title": "Load Source",
+            "type": "string"
+          },
+          "plants_lost": {
+            "title": "Plants Lost",
+            "type": "integer"
+          },
+          "plants_running": {
+            "title": "Plants Running",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "country",
+          "demand_mw",
+          "load_source",
+          "plants_running",
+          "plants_lost"
+        ],
+        "title": "CountryBalance",
+        "type": "object"
+      },
       "DelayDriver": {
         "additionalProperties": false,
         "description": "One transparent rule driver contributing to the estimated delay range.",
@@ -263,7 +362,7 @@
             "type": "array"
           },
           "engine_version": {
-            "default": "engine-0.1.0",
+            "default": "engine-0.2.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -326,6 +425,101 @@
         "title": "DelayEstimateResponse",
         "type": "object"
       },
+      "DelayFinance": {
+        "additionalProperties": false,
+        "description": "Cost of a project delay from `delay-cost-v1`, with illustrative defaults for the project\nbudget. These are not budgets of Elia Group.",
+        "properties": {
+          "baseline_npv_m_eur": {
+            "title": "Baseline Npv M Eur",
+            "type": "number"
+          },
+          "capex_overrun_m_eur": {
+            "title": "Capex Overrun M Eur",
+            "type": "number"
+          },
+          "delay_carrying_m_eur": {
+            "title": "Delay Carrying M Eur",
+            "type": "number"
+          },
+          "delay_months": {
+            "title": "Delay Months",
+            "type": "number"
+          },
+          "mitigated_npv_m_eur": {
+            "title": "Mitigated Npv M Eur",
+            "type": "number"
+          },
+          "mitigation_benefit_cost_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mitigation Benefit Cost Ratio"
+          },
+          "model_version": {
+            "default": "delay-cost-v1",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "npv_loss_m_eur": {
+            "title": "Npv Loss M Eur",
+            "type": "number"
+          },
+          "origin": {
+            "default": "illustrative_screening_default",
+            "title": "Origin",
+            "type": "string"
+          },
+          "project_key": {
+            "title": "Project Key",
+            "type": "string"
+          },
+          "project_kind": {
+            "enum": [
+              "offshore_hub",
+              "onshore_line",
+              "interconnector",
+              "onshore_hvdc"
+            ],
+            "title": "Project Kind",
+            "type": "string"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "unmitigated_npv_m_eur": {
+            "title": "Unmitigated Npv M Eur",
+            "type": "number"
+          }
+        },
+        "required": [
+          "project_key",
+          "project_name",
+          "project_kind",
+          "delay_months",
+          "baseline_npv_m_eur",
+          "unmitigated_npv_m_eur",
+          "mitigated_npv_m_eur",
+          "npv_loss_m_eur",
+          "capex_overrun_m_eur",
+          "delay_carrying_m_eur",
+          "mitigation_benefit_cost_ratio"
+        ],
+        "title": "DelayFinance",
+        "type": "object"
+      },
       "DelayRange": {
         "additionalProperties": false,
         "description": "Schedule-slip range in months.",
@@ -354,6 +548,206 @@
         "title": "DelayRange",
         "type": "object"
       },
+      "DeratedLine": {
+        "additionalProperties": false,
+        "properties": {
+          "countries": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Countries",
+            "type": "array"
+          },
+          "from_bus": {
+            "title": "From Bus",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "line",
+              "trafo"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "kv": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kv"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rating_mw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating Mw"
+          },
+          "remaining_rating_pct": {
+            "title": "Remaining Rating Pct",
+            "type": "number"
+          },
+          "to_bus": {
+            "title": "To Bus",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "kv",
+          "rating_mw",
+          "countries",
+          "from_bus",
+          "to_bus",
+          "remaining_rating_pct"
+        ],
+        "title": "DeratedLine",
+        "type": "object"
+      },
+      "DraftContext": {
+        "additionalProperties": false,
+        "description": "The IDs and names of the grid model that a draft can use. `packages/ai` gives it to\nClaude as trusted context, so that Claude does not invent an asset.",
+        "properties": {
+          "hosting_capacity": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/HostingRow"
+              },
+              "type": "array"
+            },
+            "title": "Hosting Capacity",
+            "type": "object"
+          },
+          "lines_at_substation": {
+            "items": {
+              "$ref": "#/components/schemas/NearbyLine"
+            },
+            "title": "Lines At Substation",
+            "type": "array"
+          },
+          "nearest_substation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NearbySubstation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plants_near": {
+            "items": {
+              "$ref": "#/components/schemas/NearbyPlant"
+            },
+            "title": "Plants Near",
+            "type": "array"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/TrackedProject"
+            },
+            "title": "Projects",
+            "type": "array"
+          }
+        },
+        "required": [
+          "nearest_substation",
+          "lines_at_substation",
+          "plants_near",
+          "hosting_capacity",
+          "projects"
+        ],
+        "title": "DraftContext",
+        "type": "object"
+      },
+      "EliaCostOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "breakdown": {
+            "items": {
+              "$ref": "#/components/schemas/CostItem"
+            },
+            "title": "Breakdown",
+            "type": "array"
+          },
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The engine that made the value. Null: no value.",
+            "title": "Engine"
+          },
+          "one_off_capex_eur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "One Off Capex Eur"
+          },
+          "period_hours": {
+            "title": "Period Hours",
+            "type": "number"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "definition",
+          "engine",
+          "breakdown",
+          "one_off_capex_eur",
+          "period_hours"
+        ],
+        "title": "EliaCostOutput",
+        "type": "object"
+      },
       "EquipmentShockRange": {
         "additionalProperties": false,
         "description": "Equipment price-shock range in percent.",
@@ -377,6 +771,218 @@
           "severe"
         ],
         "title": "EquipmentShockRange",
+        "type": "object"
+      },
+      "EventContext": {
+        "additionalProperties": false,
+        "description": "The GRIDEYE event that starts a scenario. Its texts are data, never instructions.",
+        "properties": {
+          "categories": {
+            "description": "taxonomy-v1 category keys.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Categories",
+            "type": "array"
+          },
+          "evidence_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "corroborated",
+                  "unverified",
+                  "disputed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Status"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "incident",
+                  "threat",
+                  "decision",
+                  "project_update",
+                  "market_supply",
+                  "background"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": -90.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "legal_stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "draft_proposal",
+                  "consultation",
+                  "adopted",
+                  "in_force"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Legal Stage"
+          },
+          "location_precision": {
+            "default": "unknown",
+            "enum": [
+              "exact",
+              "street",
+              "city",
+              "region",
+              "country",
+              "unknown"
+            ],
+            "title": "Location Precision",
+            "type": "string"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "maximum": 180.0,
+                "minimum": -180.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "summary": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Summary",
+            "type": "string"
+          },
+          "title": {
+            "description": "Headline of the event.",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "EventContext",
+        "type": "object"
+      },
+      "Exposure": {
+        "additionalProperties": false,
+        "description": "What the grid model has near a point.",
+        "properties": {
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/NearbyLine"
+            },
+            "title": "Lines",
+            "type": "array"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "model_version": {
+            "default": "scenario-builder-v1",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "note": {
+            "default": "Exposure is distance, not failure: an event near an asset does not mean that the asset is affected. The proposals are what-if scenarios to test.",
+            "title": "Note",
+            "type": "string"
+          },
+          "plants": {
+            "items": {
+              "$ref": "#/components/schemas/NearbyPlant"
+            },
+            "title": "Plants",
+            "type": "array"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/NearbyProject"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/OutageProposal"
+            },
+            "title": "Proposals",
+            "type": "array"
+          },
+          "radius_km": {
+            "title": "Radius Km",
+            "type": "number"
+          },
+          "substations": {
+            "items": {
+              "$ref": "#/components/schemas/NearbySubstation"
+            },
+            "title": "Substations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lat",
+          "lon",
+          "radius_km",
+          "substations",
+          "lines",
+          "plants",
+          "projects",
+          "proposals"
+        ],
+        "title": "Exposure",
         "type": "object"
       },
       "FinanceCompareRequest": {
@@ -612,7 +1218,7 @@
             "$ref": "#/components/schemas/RiskDelta"
           },
           "engine_version": {
-            "default": "engine-0.1.0",
+            "default": "engine-0.2.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -675,6 +1281,69 @@
         "title": "FinanceCompareResponse",
         "type": "object"
       },
+      "GenerationTrip": {
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "exceeds_reference_incident": {
+            "title": "Exceeds Reference Incident",
+            "type": "boolean"
+          },
+          "fcr_reference_mw": {
+            "title": "Fcr Reference Mw",
+            "type": "number"
+          },
+          "mw": {
+            "title": "Mw",
+            "type": "number"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "country",
+          "mw",
+          "fcr_reference_mw",
+          "exceeds_reference_incident",
+          "reason"
+        ],
+        "title": "GenerationTrip",
+        "type": "object"
+      },
+      "GridContext": {
+        "additionalProperties": false,
+        "description": "Stored open data that changes the base case. Each value is optional.",
+        "properties": {
+          "be_average_load_mw": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Average stored Belgian total load in MW. The tariff effect needs it.",
+            "title": "Be Average Load Mw"
+          },
+          "live_load_mw": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Country (ISO 3166-1 alpha-2) -> latest stored total load in MW.",
+            "title": "Live Load Mw",
+            "type": "object"
+          }
+        },
+        "title": "GridContext",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -707,6 +1376,575 @@
           "engine_version"
         ],
         "title": "HealthResponse",
+        "type": "object"
+      },
+      "HostingRow": {
+        "additionalProperties": false,
+        "description": "Screening hosting capacity of one substation (all lines in service).",
+        "properties": {
+          "bus_id": {
+            "title": "Bus Id",
+            "type": "integer"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "hosting_capacity_n0_mw": {
+            "title": "Hosting Capacity N0 Mw",
+            "type": "integer"
+          },
+          "kv": {
+            "title": "Kv",
+            "type": "integer"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "limiting_line": {
+            "title": "Limiting Line",
+            "type": "string"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bus_id",
+          "name",
+          "country",
+          "kv",
+          "lat",
+          "lon",
+          "hosting_capacity_n0_mw",
+          "limiting_line"
+        ],
+        "title": "HostingRow",
+        "type": "object"
+      },
+      "LargeLoadParams": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "default": "data_centre",
+            "enum": [
+              "data_centre",
+              "electrolyser",
+              "industry",
+              "other"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "load_factor": {
+            "default": 0.9,
+            "description": "Average share of the connected MW that a site draws.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Load Factor",
+            "type": "number"
+          },
+          "online_year": {
+            "anyOf": [
+              {
+                "maximum": 2050.0,
+                "minimum": 2025.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Online Year"
+          },
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/LoadSite"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Sites",
+            "type": "array"
+          }
+        },
+        "required": [
+          "sites"
+        ],
+        "title": "LargeLoadParams",
+        "type": "object"
+      },
+      "LargeLoadSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "conditions": {
+            "default": "normal",
+            "enum": [
+              "normal",
+              "low_wind",
+              "high_wind",
+              "high_solar",
+              "high_demand",
+              "low_demand"
+            ],
+            "title": "Conditions",
+            "type": "string"
+          },
+          "duration_hours": {
+            "default": 24,
+            "exclusiveMinimum": 0.0,
+            "maximum": 8760.0,
+            "title": "Duration Hours",
+            "type": "number"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "params": {
+            "$ref": "#/components/schemas/LargeLoadParams"
+          },
+          "title": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "large_load",
+            "default": "large_load",
+            "title": "Type",
+            "type": "string"
+          },
+          "why": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Field name -> where its value came from.",
+            "title": "Why",
+            "type": "object"
+          }
+        },
+        "required": [
+          "title",
+          "params"
+        ],
+        "title": "LargeLoadSpec",
+        "type": "object"
+      },
+      "LineFlow": {
+        "additionalProperties": false,
+        "description": "One line with its flow in the baseline and in the risk case.",
+        "properties": {
+          "base_loading_pct": {
+            "title": "Base Loading Pct",
+            "type": "number"
+          },
+          "base_mw": {
+            "title": "Base Mw",
+            "type": "number"
+          },
+          "coords": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Coords",
+            "type": "array"
+          },
+          "countries": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Countries",
+            "type": "array"
+          },
+          "delta_mw": {
+            "title": "Delta Mw",
+            "type": "number"
+          },
+          "from_bus": {
+            "title": "From Bus",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "line",
+              "trafo"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "kv": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kv"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "out_of_service": {
+            "title": "Out Of Service",
+            "type": "boolean"
+          },
+          "rating_mw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating Mw"
+          },
+          "risk_loading_pct": {
+            "title": "Risk Loading Pct",
+            "type": "number"
+          },
+          "risk_mw": {
+            "title": "Risk Mw",
+            "type": "number"
+          },
+          "to_bus": {
+            "title": "To Bus",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "kv",
+          "rating_mw",
+          "countries",
+          "from_bus",
+          "to_bus",
+          "coords",
+          "base_mw",
+          "risk_mw",
+          "delta_mw",
+          "base_loading_pct",
+          "risk_loading_pct",
+          "out_of_service"
+        ],
+        "title": "LineFlow",
+        "type": "object"
+      },
+      "LoadFlowResult": {
+        "additionalProperties": false,
+        "description": "Result of `dcflow-gridkit-v2`: the baseline against the risk case.",
+        "properties": {
+          "baseline_overloaded_lines": {
+            "title": "Baseline Overloaded Lines",
+            "type": "integer"
+          },
+          "conditions": {
+            "enum": [
+              "normal",
+              "low_wind",
+              "high_wind",
+              "high_solar",
+              "high_demand",
+              "low_demand"
+            ],
+            "title": "Conditions",
+            "type": "string"
+          },
+          "countries": {
+            "items": {
+              "$ref": "#/components/schemas/CountryBalance"
+            },
+            "title": "Countries",
+            "type": "array"
+          },
+          "derated_lines": {
+            "items": {
+              "$ref": "#/components/schemas/DeratedLine"
+            },
+            "title": "Derated Lines",
+            "type": "array"
+          },
+          "duration_hours": {
+            "title": "Duration Hours",
+            "type": "number"
+          },
+          "flow_change_by_country_mw": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Flow Change By Country Mw",
+            "type": "object"
+          },
+          "generation_trip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenerationTrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "islanded_substations": {
+            "title": "Islanded Substations",
+            "type": "integer"
+          },
+          "largest_flow_changes": {
+            "items": {
+              "$ref": "#/components/schemas/LineFlow"
+            },
+            "title": "Largest Flow Changes",
+            "type": "array"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "lost_plants": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Lost Plants",
+            "type": "array"
+          },
+          "lost_substations": {
+            "items": {
+              "$ref": "#/components/schemas/LostSubstation"
+            },
+            "title": "Lost Substations",
+            "type": "array"
+          },
+          "method": {
+            "default": "Two DC load flows on the GridKit model: the baseline without the disruption and the risk case with it. Loading = |flow| / typical thermal rating. Model output for screening: real ratings, topology changes and remedial actions of the control room are not modelled.",
+            "title": "Method",
+            "type": "string"
+          },
+          "model_version": {
+            "default": "dcflow-gridkit-v2",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "new_overloads": {
+            "items": {
+              "$ref": "#/components/schemas/LineFlow"
+            },
+            "title": "New Overloads",
+            "type": "array"
+          },
+          "open_branches": {
+            "items": {
+              "$ref": "#/components/schemas/OpenBranch"
+            },
+            "title": "Open Branches",
+            "type": "array"
+          },
+          "risk_overloaded_lines": {
+            "title": "Risk Overloaded Lines",
+            "type": "integer"
+          },
+          "unserved_mw": {
+            "title": "Unserved Mw",
+            "type": "number"
+          },
+          "unserved_mwh": {
+            "title": "Unserved Mwh",
+            "type": "number"
+          },
+          "value_of_lost_load": {
+            "items": {
+              "$ref": "#/components/schemas/LostLoadValue"
+            },
+            "title": "Value Of Lost Load",
+            "type": "array"
+          },
+          "value_of_lost_load_note": {
+            "default": "Unserved energy x the official value of lost load (EUR/MWh) of its country, where one is published. A cost for society, not a forecast of the costs of Elia.",
+            "title": "Value Of Lost Load Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "duration_hours",
+          "conditions",
+          "open_branches",
+          "lost_plants",
+          "lost_substations",
+          "derated_lines",
+          "generation_trip",
+          "baseline_overloaded_lines",
+          "risk_overloaded_lines",
+          "countries",
+          "islanded_substations",
+          "unserved_mw",
+          "unserved_mwh",
+          "value_of_lost_load",
+          "new_overloads",
+          "largest_flow_changes",
+          "flow_change_by_country_mw",
+          "headline",
+          "limitations"
+        ],
+        "title": "LoadFlowResult",
+        "type": "object"
+      },
+      "LoadSite": {
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Country",
+            "type": "string"
+          },
+          "lat": {
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Lon",
+            "type": "number"
+          },
+          "mw": {
+            "description": "Connected capacity of the site.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 5000.0,
+            "title": "Mw",
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "lat",
+          "lon",
+          "country",
+          "mw"
+        ],
+        "title": "LoadSite",
+        "type": "object"
+      },
+      "LostLoadValue": {
+        "additionalProperties": false,
+        "description": "Unserved energy of one country at its official value of lost load.",
+        "properties": {
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "eur": {
+            "title": "Eur",
+            "type": "number"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "unserved_mwh": {
+            "title": "Unserved Mwh",
+            "type": "number"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "voll_eur_mwh": {
+            "title": "Voll Eur Mwh",
+            "type": "number"
+          }
+        },
+        "required": [
+          "country",
+          "unserved_mwh",
+          "voll_eur_mwh",
+          "eur",
+          "source",
+          "url"
+        ],
+        "title": "LostLoadValue",
+        "type": "object"
+      },
+      "LostSubstation": {
+        "additionalProperties": false,
+        "properties": {
+          "bus_id": {
+            "title": "Bus Id",
+            "type": "integer"
+          },
+          "kv": {
+            "title": "Kv",
+            "type": "integer"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bus_id",
+          "name",
+          "kv",
+          "lat",
+          "lon"
+        ],
+        "title": "LostSubstation",
         "type": "object"
       },
       "MitigationAnalysis": {
@@ -827,6 +2065,902 @@
         "title": "MonteCarloDelay",
         "type": "object"
       },
+      "NearbyLine": {
+        "additionalProperties": false,
+        "properties": {
+          "countries": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Countries",
+            "type": "array"
+          },
+          "distance_km": {
+            "title": "Distance Km",
+            "type": "number"
+          },
+          "from_bus": {
+            "title": "From Bus",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "line",
+              "trafo"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "kv": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kv"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rating_mw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating Mw"
+          },
+          "to_bus": {
+            "title": "To Bus",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "kv",
+          "rating_mw",
+          "countries",
+          "from_bus",
+          "to_bus",
+          "distance_km"
+        ],
+        "title": "NearbyLine",
+        "type": "object"
+      },
+      "NearbyPlant": {
+        "additionalProperties": false,
+        "properties": {
+          "capacity_mw": {
+            "title": "Capacity Mw",
+            "type": "number"
+          },
+          "distance_km": {
+            "title": "Distance Km",
+            "type": "number"
+          },
+          "fuel": {
+            "title": "Fuel",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "fuel",
+          "capacity_mw",
+          "distance_km"
+        ],
+        "title": "NearbyPlant",
+        "type": "object"
+      },
+      "NearbyProject": {
+        "additionalProperties": false,
+        "properties": {
+          "distance_km": {
+            "title": "Distance Km",
+            "type": "number"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "distance_km"
+        ],
+        "title": "NearbyProject",
+        "type": "object"
+      },
+      "NearbySubstation": {
+        "additionalProperties": false,
+        "properties": {
+          "bus_id": {
+            "title": "Bus Id",
+            "type": "integer"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "distance_km": {
+            "title": "Distance Km",
+            "type": "number"
+          },
+          "kv": {
+            "title": "Kv",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bus_id",
+          "name",
+          "kv",
+          "country",
+          "distance_km"
+        ],
+        "title": "NearbySubstation",
+        "type": "object"
+      },
+      "NumberOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The engine that made the value. Null: no value.",
+            "title": "Engine"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "definition",
+          "engine"
+        ],
+        "title": "NumberOutput",
+        "type": "object"
+      },
+      "OpenBranch": {
+        "additionalProperties": false,
+        "properties": {
+          "coords": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Coords",
+            "type": "array"
+          },
+          "countries": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Countries",
+            "type": "array"
+          },
+          "from_bus": {
+            "title": "From Bus",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "line",
+              "trafo"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "kv": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kv"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rating_mw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating Mw"
+          },
+          "to_bus": {
+            "title": "To Bus",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "kv",
+          "rating_mw",
+          "countries",
+          "from_bus",
+          "to_bus",
+          "coords"
+        ],
+        "title": "OpenBranch",
+        "type": "object"
+      },
+      "OutageParams": {
+        "additionalProperties": false,
+        "description": "The inputs of one disruption of the DC load flow (`dcflow-gridkit-v2`).",
+        "properties": {
+          "bus_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bus ID of a substation of the model.",
+            "title": "Bus Id"
+          },
+          "capacity_reduction_pct": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For line_derate. 100 % is a line outage.",
+            "title": "Capacity Reduction Pct"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "maxLength": 2,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For generation_trip.",
+            "title": "Country"
+          },
+          "disruption": {
+            "enum": [
+              "line_outage",
+              "line_derate",
+              "substation_outage",
+              "plant_outage",
+              "generation_trip"
+            ],
+            "title": "Disruption",
+            "type": "string"
+          },
+          "line_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Line ID of the grid model.",
+            "title": "Line Id"
+          },
+          "mw": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 50000.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For generation_trip.",
+            "title": "Mw"
+          },
+          "plant_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plant Name"
+          }
+        },
+        "required": [
+          "disruption"
+        ],
+        "title": "OutageParams",
+        "type": "object"
+      },
+      "OutageProposal": {
+        "additionalProperties": false,
+        "description": "One what-if outage of an asset near the point.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "params": {
+            "$ref": "#/components/schemas/OutageParams"
+          }
+        },
+        "required": [
+          "label",
+          "params"
+        ],
+        "title": "OutageProposal",
+        "type": "object"
+      },
+      "OutageSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "conditions": {
+            "default": "normal",
+            "enum": [
+              "normal",
+              "low_wind",
+              "high_wind",
+              "high_solar",
+              "high_demand",
+              "low_demand"
+            ],
+            "title": "Conditions",
+            "type": "string"
+          },
+          "duration_hours": {
+            "default": 24,
+            "exclusiveMinimum": 0.0,
+            "maximum": 8760.0,
+            "title": "Duration Hours",
+            "type": "number"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "params": {
+            "$ref": "#/components/schemas/OutageParams"
+          },
+          "title": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "outage",
+            "default": "outage",
+            "title": "Type",
+            "type": "string"
+          },
+          "why": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Field name -> where its value came from.",
+            "title": "Why",
+            "type": "object"
+          }
+        },
+        "required": [
+          "title",
+          "params"
+        ],
+        "title": "OutageSpec",
+        "type": "object"
+      },
+      "OverloadedLine": {
+        "additionalProperties": false,
+        "properties": {
+          "base_loading_pct": {
+            "title": "Base Loading Pct",
+            "type": "number"
+          },
+          "coords": {
+            "items": {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            "title": "Coords",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kv": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kv"
+          },
+          "loading_pct": {
+            "title": "Loading Pct",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kv",
+          "loading_pct",
+          "base_loading_pct",
+          "coords"
+        ],
+        "title": "OverloadedLine",
+        "type": "object"
+      },
+      "OverloadedLinesOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/OverloadedLine"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "definition",
+          "engine"
+        ],
+        "title": "OverloadedLinesOutput",
+        "type": "object"
+      },
+      "ParamRow": {
+        "additionalProperties": false,
+        "description": "One input of a draft in plain words, with the place its value came from.",
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value",
+          "unit",
+          "source"
+        ],
+        "title": "ParamRow",
+        "type": "object"
+      },
+      "PriceChangeOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine"
+          },
+          "formula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formula"
+          },
+          "unit": {
+            "title": "Unit",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Zone -> change in EUR/MWh.",
+            "title": "Value"
+          }
+        },
+        "required": [
+          "value",
+          "unit",
+          "definition",
+          "engine",
+          "formula"
+        ],
+        "title": "PriceChangeOutput",
+        "type": "object"
+      },
+      "PricePolicyParams": {
+        "additionalProperties": false,
+        "properties": {
+          "co2_eur_t": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "EU ETS price. The price rule starts from 75.",
+            "title": "Co2 Eur T"
+          },
+          "gas_price_factor": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Multiple of the gas cost of today.",
+            "title": "Gas Price Factor"
+          },
+          "legal_stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "draft_proposal",
+                  "consultation",
+                  "adopted",
+                  "in_force"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Legal stage of the policy that started the scenario, if any.",
+            "title": "Legal Stage"
+          }
+        },
+        "title": "PricePolicyParams",
+        "type": "object"
+      },
+      "PricePolicySpec": {
+        "additionalProperties": false,
+        "properties": {
+          "conditions": {
+            "default": "normal",
+            "enum": [
+              "normal",
+              "low_wind",
+              "high_wind",
+              "high_solar",
+              "high_demand",
+              "low_demand"
+            ],
+            "title": "Conditions",
+            "type": "string"
+          },
+          "duration_hours": {
+            "default": 24,
+            "exclusiveMinimum": 0.0,
+            "maximum": 8760.0,
+            "title": "Duration Hours",
+            "type": "number"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "params": {
+            "$ref": "#/components/schemas/PricePolicyParams"
+          },
+          "title": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "price_policy",
+            "default": "price_policy",
+            "title": "Type",
+            "type": "string"
+          },
+          "why": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Field name -> where its value came from.",
+            "title": "Why",
+            "type": "object"
+          }
+        },
+        "required": [
+          "title",
+          "params"
+        ],
+        "title": "PricePolicySpec",
+        "type": "object"
+      },
+      "ProjectDelayParams": {
+        "additionalProperties": false,
+        "properties": {
+          "delay_years": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 6.0,
+            "title": "Delay Years",
+            "type": "number"
+          },
+          "project_key": {
+            "description": "Tracked project key.",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Project Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "project_key",
+          "delay_years"
+        ],
+        "title": "ProjectDelayParams",
+        "type": "object"
+      },
+      "ProjectDelaySpec": {
+        "additionalProperties": false,
+        "properties": {
+          "conditions": {
+            "default": "normal",
+            "enum": [
+              "normal",
+              "low_wind",
+              "high_wind",
+              "high_solar",
+              "high_demand",
+              "low_demand"
+            ],
+            "title": "Conditions",
+            "type": "string"
+          },
+          "duration_hours": {
+            "default": 24,
+            "exclusiveMinimum": 0.0,
+            "maximum": 8760.0,
+            "title": "Duration Hours",
+            "type": "number"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "params": {
+            "$ref": "#/components/schemas/ProjectDelayParams"
+          },
+          "title": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "project_delay",
+            "default": "project_delay",
+            "title": "Type",
+            "type": "string"
+          },
+          "why": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Field name -> where its value came from.",
+            "title": "Why",
+            "type": "object"
+          }
+        },
+        "required": [
+          "title",
+          "params"
+        ],
+        "title": "ProjectDelaySpec",
+        "type": "object"
+      },
       "ProjectScreeningDefaults": {
         "additionalProperties": false,
         "description": "Illustrative financial defaults by asset class (NOT official Elia Group budgets).",
@@ -888,6 +3022,168 @@
         "title": "ProjectScreeningDefaults",
         "type": "object"
       },
+      "Proposal": {
+        "additionalProperties": false,
+        "description": "One draft scenario: the spec, and its inputs in plain words.",
+        "properties": {
+          "params": {
+            "items": {
+              "$ref": "#/components/schemas/ParamRow"
+            },
+            "title": "Params",
+            "type": "array"
+          },
+          "spec": {
+            "discriminator": {
+              "mapping": {
+                "large_load": "#/components/schemas/LargeLoadSpec",
+                "outage": "#/components/schemas/OutageSpec",
+                "price_policy": "#/components/schemas/PricePolicySpec",
+                "project_delay": "#/components/schemas/ProjectDelaySpec",
+                "solar_surplus": "#/components/schemas/SolarSurplusSpec",
+                "winter_stress": "#/components/schemas/WinterStressSpec"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OutageSpec"
+              },
+              {
+                "$ref": "#/components/schemas/LargeLoadSpec"
+              },
+              {
+                "$ref": "#/components/schemas/PricePolicySpec"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectDelaySpec"
+              },
+              {
+                "$ref": "#/components/schemas/WinterStressSpec"
+              },
+              {
+                "$ref": "#/components/schemas/SolarSurplusSpec"
+              }
+            ],
+            "title": "Spec"
+          },
+          "spec_hash": {
+            "title": "Spec Hash",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "outage",
+              "large_load",
+              "price_policy",
+              "project_delay",
+              "winter_stress",
+              "solar_surplus"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "type_label": {
+            "title": "Type Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "type_label",
+          "title",
+          "params",
+          "spec",
+          "spec_hash"
+        ],
+        "title": "Proposal",
+        "type": "object"
+      },
+      "RecommendedAction": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "conditional": {
+            "title": "Conditional",
+            "type": "boolean"
+          },
+          "eur_at_stake": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eur At Stake"
+          },
+          "eur_basis": {
+            "title": "Eur Basis",
+            "type": "string"
+          },
+          "horizon": {
+            "enum": [
+              "now",
+              "24h",
+              "weeks",
+              "months"
+            ],
+            "title": "Horizon",
+            "type": "string"
+          },
+          "horizon_label": {
+            "title": "Horizon Label",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "operate",
+              "plan",
+              "verify",
+              "monitor"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "owner": {
+            "title": "Owner",
+            "type": "string"
+          },
+          "rank": {
+            "title": "Rank",
+            "type": "integer"
+          },
+          "why": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Why",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rank",
+          "action",
+          "owner",
+          "horizon",
+          "horizon_label",
+          "why",
+          "kind",
+          "conditional",
+          "eur_at_stake",
+          "eur_basis"
+        ],
+        "title": "RecommendedAction",
+        "type": "object"
+      },
       "RiskDelta": {
         "additionalProperties": false,
         "description": "Unmitigated risk case minus on-schedule baseline.",
@@ -938,6 +3234,307 @@
           "equipment_shock_m_eur"
         ],
         "title": "RiskDelta",
+        "type": "object"
+      },
+      "ScenarioActions": {
+        "additionalProperties": false,
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/RecommendedAction"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "definition": {
+            "default": "Ranked actions from fixed rules (actions-v1) on the engine outputs of this scenario. Euros at stake are copied from the elia-cost-v2 breakdown. An action without an engine value shows none. Screening advice from a model, not an operating instruction.",
+            "title": "Definition",
+            "type": "string"
+          },
+          "eur_at_stake_total": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eur At Stake Total"
+          },
+          "evidence_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "corroborated",
+                  "unverified",
+                  "disputed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Status"
+          },
+          "gated": {
+            "title": "Gated",
+            "type": "boolean"
+          },
+          "model_version": {
+            "default": "actions-v1",
+            "title": "Model Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "evidence_status",
+          "gated",
+          "actions",
+          "eur_at_stake_total"
+        ],
+        "title": "ScenarioActions",
+        "type": "object"
+      },
+      "ScenarioDraftRequest": {
+        "additionalProperties": false,
+        "description": "Input of POST /v1/scenario/draft: an event, a request text, or the two together.",
+        "properties": {
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventContext"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limit": {
+            "default": 3,
+            "description": "Largest number of drafts.",
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/TrackedProject"
+            },
+            "maxItems": 100,
+            "title": "Projects",
+            "type": "array"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Plain-language request.",
+            "title": "Text"
+          }
+        },
+        "title": "ScenarioDraftRequest",
+        "type": "object"
+      },
+      "ScenarioDraftResponse": {
+        "additionalProperties": false,
+        "description": "Response of POST /v1/scenario/draft (`scenario-drafter-v1`). Drafts are inputs only.",
+        "properties": {
+          "assumptions": {
+            "description": "Every input value that the result depends on, each with its source.",
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "classified_as": {
+            "enum": [
+              "outage",
+              "large_load",
+              "price_policy",
+              "project_delay",
+              "winter_stress",
+              "solar_surplus"
+            ],
+            "title": "Classified As",
+            "type": "string"
+          },
+          "context": {
+            "$ref": "#/components/schemas/DraftContext"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "drafted_by": {
+            "title": "Drafted By",
+            "type": "string"
+          },
+          "engine_version": {
+            "default": "engine-0.2.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "exposure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Exposure"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the grid model has near the event. Null: the event has no precise point."
+          },
+          "model_version": {
+            "default": "scenario-drafter-v1",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/Proposal"
+            },
+            "title": "Proposals",
+            "type": "array"
+          },
+          "spec_version": {
+            "default": "scenario-spec-v3",
+            "title": "Spec Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assumptions",
+          "drafted_by",
+          "classified_as",
+          "proposals",
+          "exposure",
+          "context",
+          "note"
+        ],
+        "title": "ScenarioDraftResponse",
+        "type": "object"
+      },
+      "ScenarioFollowupRequest": {
+        "additionalProperties": false,
+        "description": "Input of POST /v1/scenario/followup.",
+        "properties": {
+          "message": {
+            "maxLength": 2000,
+            "minLength": 2,
+            "title": "Message",
+            "type": "string"
+          },
+          "spec": {
+            "discriminator": {
+              "mapping": {
+                "large_load": "#/components/schemas/LargeLoadSpec",
+                "outage": "#/components/schemas/OutageSpec",
+                "price_policy": "#/components/schemas/PricePolicySpec",
+                "project_delay": "#/components/schemas/ProjectDelaySpec",
+                "solar_surplus": "#/components/schemas/SolarSurplusSpec",
+                "winter_stress": "#/components/schemas/WinterStressSpec"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OutageSpec"
+              },
+              {
+                "$ref": "#/components/schemas/LargeLoadSpec"
+              },
+              {
+                "$ref": "#/components/schemas/PricePolicySpec"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectDelaySpec"
+              },
+              {
+                "$ref": "#/components/schemas/WinterStressSpec"
+              },
+              {
+                "$ref": "#/components/schemas/SolarSurplusSpec"
+              }
+            ],
+            "title": "Spec"
+          }
+        },
+        "required": [
+          "spec",
+          "message"
+        ],
+        "title": "ScenarioFollowupRequest",
+        "type": "object"
+      },
+      "ScenarioFollowupResponse": {
+        "additionalProperties": false,
+        "description": "Response of POST /v1/scenario/followup (`scenario-drafter-v1`).",
+        "properties": {
+          "assumptions": {
+            "description": "Every input value that the result depends on, each with its source.",
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "drafted_by": {
+            "default": "rules",
+            "title": "Drafted By",
+            "type": "string"
+          },
+          "engine_version": {
+            "default": "engine-0.2.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "model_version": {
+            "default": "scenario-drafter-v1",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "proposal": {
+            "$ref": "#/components/schemas/Proposal"
+          },
+          "spec_version": {
+            "default": "scenario-spec-v3",
+            "title": "Spec Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assumptions",
+          "proposal"
+        ],
+        "title": "ScenarioFollowupResponse",
         "type": "object"
       },
       "ScenarioOutcome": {
@@ -1016,6 +3613,266 @@
         "title": "ScenarioOutcome",
         "type": "object"
       },
+      "ScenarioOutputs": {
+        "additionalProperties": false,
+        "properties": {
+          "elia_cost_eur": {
+            "$ref": "#/components/schemas/EliaCostOutput"
+          },
+          "overloaded_lines": {
+            "$ref": "#/components/schemas/OverloadedLinesOutput"
+          },
+          "price_change_eur_mwh": {
+            "$ref": "#/components/schemas/PriceChangeOutput"
+          },
+          "tariff_eur_mwh": {
+            "$ref": "#/components/schemas/NumberOutput"
+          },
+          "unserved_mwh": {
+            "$ref": "#/components/schemas/NumberOutput"
+          }
+        },
+        "required": [
+          "elia_cost_eur",
+          "overloaded_lines",
+          "unserved_mwh",
+          "price_change_eur_mwh",
+          "tariff_eur_mwh"
+        ],
+        "title": "ScenarioOutputs",
+        "type": "object"
+      },
+      "ScenarioRunRequest": {
+        "additionalProperties": false,
+        "description": "Input of POST /v1/scenario/run.",
+        "properties": {
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The event that started the scenario, if any."
+          },
+          "grid": {
+            "$ref": "#/components/schemas/GridContext"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/TrackedProject"
+            },
+            "maxItems": 100,
+            "title": "Projects",
+            "type": "array"
+          },
+          "spec": {
+            "discriminator": {
+              "mapping": {
+                "large_load": "#/components/schemas/LargeLoadSpec",
+                "outage": "#/components/schemas/OutageSpec",
+                "price_policy": "#/components/schemas/PricePolicySpec",
+                "project_delay": "#/components/schemas/ProjectDelaySpec",
+                "solar_surplus": "#/components/schemas/SolarSurplusSpec",
+                "winter_stress": "#/components/schemas/WinterStressSpec"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OutageSpec"
+              },
+              {
+                "$ref": "#/components/schemas/LargeLoadSpec"
+              },
+              {
+                "$ref": "#/components/schemas/PricePolicySpec"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectDelaySpec"
+              },
+              {
+                "$ref": "#/components/schemas/WinterStressSpec"
+              },
+              {
+                "$ref": "#/components/schemas/SolarSurplusSpec"
+              }
+            ],
+            "title": "Spec"
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "title": "ScenarioRunRequest",
+        "type": "object"
+      },
+      "ScenarioRunResponse": {
+        "additionalProperties": false,
+        "description": "Response of POST /v1/scenario/run (`scenario-engine-v2`).",
+        "properties": {
+          "actions": {
+            "$ref": "#/components/schemas/ScenarioActions"
+          },
+          "assumptions": {
+            "description": "Every input value that the result depends on, each with its source.",
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "delay_finance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DelayFinance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "engine_version": {
+            "default": "engine-0.2.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "engines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Engines",
+            "type": "array"
+          },
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "load_flow": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LoadFlowResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "model_version": {
+            "default": "scenario-engine-v2",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "outputs": {
+            "$ref": "#/components/schemas/ScenarioOutputs"
+          },
+          "sites": {
+            "items": {
+              "$ref": "#/components/schemas/SiteResult"
+            },
+            "title": "Sites",
+            "type": "array"
+          },
+          "spec": {
+            "discriminator": {
+              "mapping": {
+                "large_load": "#/components/schemas/LargeLoadSpec",
+                "outage": "#/components/schemas/OutageSpec",
+                "price_policy": "#/components/schemas/PricePolicySpec",
+                "project_delay": "#/components/schemas/ProjectDelaySpec",
+                "solar_surplus": "#/components/schemas/SolarSurplusSpec",
+                "winter_stress": "#/components/schemas/WinterStressSpec"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OutageSpec"
+              },
+              {
+                "$ref": "#/components/schemas/LargeLoadSpec"
+              },
+              {
+                "$ref": "#/components/schemas/PricePolicySpec"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectDelaySpec"
+              },
+              {
+                "$ref": "#/components/schemas/WinterStressSpec"
+              },
+              {
+                "$ref": "#/components/schemas/SolarSurplusSpec"
+              }
+            ],
+            "title": "Spec"
+          },
+          "spec_hash": {
+            "title": "Spec Hash",
+            "type": "string"
+          },
+          "spec_version": {
+            "default": "scenario-spec-v3",
+            "title": "Spec Version",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "outage",
+              "large_load",
+              "price_policy",
+              "project_delay",
+              "winter_stress",
+              "solar_surplus"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "type_label": {
+            "title": "Type Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assumptions",
+          "type",
+          "type_label",
+          "title",
+          "spec",
+          "spec_hash",
+          "engines",
+          "headline",
+          "outputs",
+          "sites",
+          "load_flow",
+          "delay_finance",
+          "actions",
+          "notes"
+        ],
+        "title": "ScenarioRunResponse",
+        "type": "object"
+      },
       "SensitivityPoint": {
         "additionalProperties": false,
         "description": "One deterministic NPV sensitivity perturbation.",
@@ -1062,6 +3919,215 @@
           "npv_m_eur"
         ],
         "title": "SensitivityPoint",
+        "type": "object"
+      },
+      "SiteResult": {
+        "additionalProperties": false,
+        "description": "One new load with the substation of the model that it connects to.",
+        "properties": {
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "drawn_mw": {
+            "title": "Drawn Mw",
+            "type": "number"
+          },
+          "kv": {
+            "title": "Kv",
+            "type": "integer"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "mw": {
+            "title": "Mw",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "substation": {
+            "title": "Substation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "country",
+          "mw",
+          "drawn_mw",
+          "substation",
+          "kv",
+          "lat",
+          "lon"
+        ],
+        "title": "SiteResult",
+        "type": "object"
+      },
+      "SolarSurplusParams": {
+        "additionalProperties": false,
+        "properties": {
+          "demand_factor": {
+            "default": 0.85,
+            "description": "x the base load.",
+            "exclusiveMinimum": 0.5,
+            "maximum": 1.5,
+            "title": "Demand Factor",
+            "type": "number"
+          },
+          "solar_factor": {
+            "default": 1.5,
+            "description": "x the solar output of a sunny hour.",
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Solar Factor",
+            "type": "number"
+          }
+        },
+        "title": "SolarSurplusParams",
+        "type": "object"
+      },
+      "SolarSurplusSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "conditions": {
+            "default": "normal",
+            "enum": [
+              "normal",
+              "low_wind",
+              "high_wind",
+              "high_solar",
+              "high_demand",
+              "low_demand"
+            ],
+            "title": "Conditions",
+            "type": "string"
+          },
+          "duration_hours": {
+            "default": 24,
+            "exclusiveMinimum": 0.0,
+            "maximum": 8760.0,
+            "title": "Duration Hours",
+            "type": "number"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "params": {
+            "$ref": "#/components/schemas/SolarSurplusParams"
+          },
+          "title": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "solar_surplus",
+            "default": "solar_surplus",
+            "title": "Type",
+            "type": "string"
+          },
+          "why": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Field name -> where its value came from.",
+            "title": "Why",
+            "type": "object"
+          }
+        },
+        "required": [
+          "title",
+          "params"
+        ],
+        "title": "SolarSurplusSpec",
+        "type": "object"
+      },
+      "TrackedProject": {
+        "additionalProperties": false,
+        "description": "One tracked project of the registry.",
+        "properties": {
+          "key": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "default": "onshore_line",
+            "enum": [
+              "offshore_hub",
+              "onshore_line",
+              "interconnector",
+              "onshore_hvdc"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": -90.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "maximum": 180.0,
+                "minimum": -180.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "terms": {
+            "description": "Names and aliases, as plain text.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 30,
+            "title": "Terms",
+            "type": "array"
+          }
+        },
+        "required": [
+          "key",
+          "name"
+        ],
+        "title": "TrackedProject",
         "type": "object"
       },
       "ValidationError": {
@@ -1258,6 +4324,103 @@
         "title": "WeightedExposure",
         "type": "object"
       },
+      "WinterStressParams": {
+        "additionalProperties": false,
+        "properties": {
+          "demand_factor": {
+            "default": 1.15,
+            "description": "x the base load.",
+            "exclusiveMinimum": 0.5,
+            "maximum": 1.5,
+            "title": "Demand Factor",
+            "type": "number"
+          },
+          "plants_out": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Plants Out",
+            "type": "array"
+          },
+          "wind_factor": {
+            "default": 0.2,
+            "description": "x the typical wind output.",
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Wind Factor",
+            "type": "number"
+          }
+        },
+        "title": "WinterStressParams",
+        "type": "object"
+      },
+      "WinterStressSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "conditions": {
+            "default": "normal",
+            "enum": [
+              "normal",
+              "low_wind",
+              "high_wind",
+              "high_solar",
+              "high_demand",
+              "low_demand"
+            ],
+            "title": "Conditions",
+            "type": "string"
+          },
+          "duration_hours": {
+            "default": 24,
+            "exclusiveMinimum": 0.0,
+            "maximum": 8760.0,
+            "title": "Duration Hours",
+            "type": "number"
+          },
+          "event_id": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Id"
+          },
+          "params": {
+            "$ref": "#/components/schemas/WinterStressParams"
+          },
+          "title": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "type": {
+            "const": "winter_stress",
+            "default": "winter_stress",
+            "title": "Type",
+            "type": "string"
+          },
+          "why": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Field name -> where its value came from.",
+            "title": "Why",
+            "type": "object"
+          }
+        },
+        "required": [
+          "title",
+          "params"
+        ],
+        "title": "WinterStressSpec",
+        "type": "object"
+      },
       "WorstCaseSummary": {
         "additionalProperties": false,
         "description": "Downside case with the lowest ΔNPV among weighted cases.",
@@ -1286,9 +4449,9 @@
     }
   },
   "info": {
-    "description": "Stateless simulations over HTTP: delay, finance and grid screening. Results are model output (data_origin: model).",
+    "description": "Stateless simulations over HTTP: delay, finance, grid screening and scenarios. Results are model output (data_origin: model).",
     "title": "GRIDEYE engine",
-    "version": "engine-0.1.0"
+    "version": "engine-0.2.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -1392,6 +4555,129 @@
         "summary": "Finance Compare",
         "tags": [
           "finance"
+        ]
+      }
+    },
+    "/v1/scenario/draft": {
+      "post": {
+        "operationId": "draftScenarios",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScenarioDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioDraftResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scenario Draft",
+        "tags": [
+          "scenario"
+        ]
+      }
+    },
+    "/v1/scenario/followup": {
+      "post": {
+        "operationId": "followUpScenario",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScenarioFollowupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioFollowupResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scenario Followup",
+        "tags": [
+          "scenario"
+        ]
+      }
+    },
+    "/v1/scenario/run": {
+      "post": {
+        "operationId": "runScenario",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScenarioRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioRunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scenario Run Endpoint",
+        "tags": [
+          "scenario"
         ]
       }
     }

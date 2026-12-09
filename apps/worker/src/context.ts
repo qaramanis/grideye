@@ -1,5 +1,5 @@
 // What every stage handler gets (CLAUDE.md §4). The worker makes it once at start-up.
-import type { ClassifyClient, EmbeddingsClient } from "@grideye/ai";
+import type { ClassifyClient, EmbeddingsClient, MergeClient } from "@grideye/ai";
 import type { Db } from "@grideye/db";
 import type { WorkerEnv } from "@grideye/shared";
 import type { Redis } from "ioredis";
@@ -14,6 +14,8 @@ export interface AppContext {
   queues: Queues;
   logger: Logger;
   embeddings: EmbeddingsClient;
-  /** Null when ANTHROPIC_API_KEY is not set: events then keep their rule-based categories. */
+  /** Null when ANTHROPIC_API_KEY is not set: events then stay candidates with their rule-based categories. */
   classifier: ClassifyClient | null;
+  /** Null when ANTHROPIC_API_KEY is not set: no story merge. */
+  merger: MergeClient | null;
 }

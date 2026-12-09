@@ -14,6 +14,54 @@ export const evidenceStatusSchema = z.enum(EVIDENCE_STATUSES);
 export type EvidenceStatus = z.infer<typeof evidenceStatusSchema>;
 
 /**
+ * Life cycle of an event (`gate-v1`, `merge-v1`). The product shows only `active` events by default.
+ * - candidate: a cluster of articles that Claude did not rate yet.
+ * - active: one energy story that Elia Group must act on or prepare for.
+ * - dismissed: rated, but not an event for this product (not about energy, background, or low value).
+ * - merged: its articles moved to another event that tells the same story.
+ */
+export const EVENT_STATUSES = ["candidate", "active", "dismissed", "merged"] as const;
+export const eventStatusSchema = z.enum(EVENT_STATUSES);
+export type EventStatus = z.infer<typeof eventStatusSchema>;
+
+/**
+ * What kind of news an event is (`classify-v2`). `background` holds no new fact that a person can act
+ * on (an opinion, an explanation, consumer advice, promotion): the gate dismisses it.
+ */
+export const EVENT_KINDS = [
+  "incident",
+  "threat",
+  "decision",
+  "project_update",
+  "market_supply",
+  "background",
+] as const;
+export const eventKindSchema = z.enum(EVENT_KINDS);
+export type EventKind = z.infer<typeof eventKindSchema>;
+
+export const EVENT_KIND_LABELS: Record<EventKind, string> = {
+  incident: "Incident",
+  threat: "Threat or warning",
+  decision: "Decision",
+  project_update: "Project update",
+  market_supply: "Market and supply",
+  background: "Background",
+};
+
+/** Why the gate gave an event its status. */
+export const EVENT_STATUS_REASONS = [
+  "act_now",
+  "prepare",
+  "not_energy",
+  "background",
+  "low_significance",
+  "classification_declined",
+  "same_story",
+] as const;
+export const eventStatusReasonSchema = z.enum(EVENT_STATUS_REASONS);
+export type EventStatusReason = z.infer<typeof eventStatusReasonSchema>;
+
+/**
  * Permit stages of a project, strongest first (troullos `risk/taxonomy.py` PERMIT_STAGES).
  * They stay separate from the legal stages below (CLAUDE.md §11).
  */

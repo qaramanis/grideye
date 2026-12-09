@@ -199,15 +199,19 @@ describe("gdelt file adapter", () => {
 
   it("gives the reason why a row stays", () => {
     const none = new Set<string>();
-    expect(keepReason("Storm cuts power to thousands of homes", none, none)).toBe("title_signal");
-    expect(keepReason("New substation opens next year", none, none)).toBe("grid_word");
+    expect(keepReason("Storm cuts power to thousands of homes", none)).toBe("title_signal");
+    expect(keepReason("New substation opens next year", none)).toBe("grid_word");
     // A risk category word in the title, and the grid signal only in the GDELT themes.
+    expect(keepReason("Storm damage stops the works", new Set(["WB_510_POWER_TRANSMISSION"]))).toBe(
+      "grid_theme",
+    );
+    expect(keepReason("Storm damage stops the works", none)).toBeNull();
     expect(
-      keepReason("Storm damage stops the works", new Set(["WB_510_POWER_TRANSMISSION"]), none),
-    ).toBe("grid_theme");
-    expect(keepReason("Storm damage stops the works", none, none)).toBeNull();
+      keepReason("Football results of the weekend", new Set(["ECON_ELECTRICALGRID"])),
+    ).toBeNull();
+    // A security theme with no energy word is not enough (prefilter-v2).
     expect(
-      keepReason("Football results of the weekend", new Set(["ECON_ELECTRICALGRID"]), none),
+      keepReason("Farmers protest brings Brussels to a standstill", new Set(["PROTEST"])),
     ).toBeNull();
   });
 });

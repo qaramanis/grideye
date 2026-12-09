@@ -166,18 +166,21 @@ What can run in parallel after G1: WS1, WS3, WS5 and WS7. WS7 works with fixture
 
 ## WS2 — AI enrichment (`packages/ai`, queue `enrich`)
 
-Order of the steps for each article: pre-filter (T2.0), embedding (T2.4), clustering (T2.6), then Claude for each new event (T2.2). This order saves tokens (CLAUDE.md §6, "Token budget").
+Order of the steps for each article: pre-filter (T2.0), embedding (T2.4), clustering (T2.6), then Claude for each new event (T2.2), the gate (T2.12) and the story merge (T2.13). This order saves tokens (CLAUDE.md §6, "Token budget").
 
-- [ ] **T2.0** (P0) **Rule pre-filter `prefilter-v1`.** Owner: qaramanis (Claude) · Needs: T0.7, T2.3 · Done: rules, anchors, skip reasons, config. On 2026-12-09 it skipped 523 of 851 articles (61%); the GDELT file adapter selects rows before this step. Open: the hand check of 30 skipped articles (T10.6), and the anchor threshold (0.43) with the eval set.
+An event is one energy story that Elia Group must act on or prepare for (CLAUDE.md §11). The list shows only the events that pass the gate.
+
+- [ ] **T2.0** (P0) **Rule pre-filter `prefilter-v2`.** Owner: qaramanis (Claude) · Needs: T0.7, T2.3 · Done: rules, anchors, skip reasons, config. v2 (2026-12-09): only energy items pass. On 2026-12-09 it skipped 610 of 879 articles (69%); the GDELT file adapter selects rows before this step. Open: the hand check of 30 skipped articles (T10.6), and the anchor threshold (0.43) with the eval set.
   - No LLM. It checks:
     - multilingual taxonomy patterns (port the troullos `risk/taxonomy.py` regexes);
     - gazetteer hits in BE, DE and the neighbours;
     - names of tracked projects and sites;
     - source tier.
-  - After embedding: similarity to topic anchor vectors (one short text for each category).
+  - v2: only energy items pass. An article needs a grid or energy word, a grid incident word (an outage, a failure of grid equipment), a tracked name or an official energy source. A security word with a place in Belgium or Germany is not enough: a protest with no energy link is skipped.
+  - After embedding: similarity to topic anchor vectors (one short text for each category), only together with a grid word or an official source.
   - Store `skipped` with its reason. The thresholds are in config, with a version.
   - Done when: on one day of real articles, at least 70% are skipped, and a hand check of 30 skipped articles finds no relevant one.
-- [ ] **T2.1** (P0) **Claude client.** Owner: qaramanis (Claude) · Needs: T0.7 · Done: all bullets, with tests on a fake SDK client. It calls `client.beta.messages.create` with `betaZodOutputFormat`, not `messages.parse`: server-side fallbacks are only in the beta API, and `parse` loses the usage of a cut output. Open: a call to the live API (no `ANTHROPIC_API_KEY` in `.env` yet).
+- [x] **T2.1** (P0) **Claude client.** Owner: qaramanis (Claude) · Needs: T0.7 · Check: on 2026-12-09 the live API answered 68 requests with no refusal and no error, and a second run with the same input read the cache. It calls `client.beta.messages.create` with `betaZodOutputFormat`, not `messages.parse`: server-side fallbacks are only in the beta API, and `parse` loses the usage of a cut output.
   - `@anthropic-ai/sdk` only. Model ID and effort for each task come from config (default `claude-sonnet-5-5`; `low` for classification, `medium` for synthesis).
   - Structured output: `client.messages.parse` with `zodOutputFormat`.
   - Check `stop_reason` (refusal, max_tokens) and `parsed_output === null`.
@@ -185,14 +188,17 @@ Order of the steps for each article: pre-filter (T2.0), embedding (T2.4), cluste
   - `cache_control` on the fixed system prompt; typed SDK errors; usage log.
   - `llm_result` cache keyed by input hash, task, prompt version and model.
   - Done when: a second call with the same input reads the cache, and the tests mock the SDK.
-- [ ] **T2.2** (P0) **Classification `classify-v1`.** Owner: qaramanis (Claude) · Needs: T2.1, T2.6 · Done: the prompt, the schema, the job (up to 10 events in one request) and unit tests. Open: no run on the live API yet (no key), channels and asset mentions, the check with 20 sample articles.
+- [ ] **T2.2** (P0) **Classification `classify-v4`.** Owner: qaramanis (Claude) · Needs: T2.1, T2.6 · Done: the prompt, the schema, the job (up to 10 events in one request) and unit tests. On 2026-12-09 the live API rated 192 topics in EN, NL, FR and DE with no error. v2: Claude also gives the energy flag, the kind of news, the action level and the headline. v3: the level and its reason must agree. v4: Claude also gives the point of the event for the map (T2.3); the v4 run on 2026-12-09 rated 192 topics with about 180,000 tokens. Open: channels and asset mentions.
   - One call for each new event: send its representative article (the best tier, then the earliest).
-  - Classify again only when a tier-1 source joins the event.
+  - Classify again only when a tier-1 source joins the event, or when the prompt version changes.
   - Input: the title and the lead, at most 1,500 characters. Up to 10 events in one request.
   - Output: enums and IDs, a summary of at most 40 words, and a low `max_tokens`.
   - Zod schema with these fields:
     - language;
-    - relevance to Elia Group (0–3 and a reason);
+    - energy flag: true only when the main subject is the electricity system;
+    - kind of news: incident, threat, decision, project update, market and supply, or background;
+    - headline in English, at most 12 words: what happened, as a statement of fact;
+    - action level for Elia Group (3 act now, 2 prepare, 1 context, 0 not energy) and its reason;
     - risk categories (`taxonomy-v1`) and channels;
     - organizations;
     - project, asset and site mentions;
@@ -203,9 +209,10 @@ Order of the steps for each article: pre-filter (T2.0), embedding (T2.4), cluste
     - a 1–2 sentence summary in English, in our own words.
   - Article text goes in as untrusted data.
   - Done when: 20 sample articles in 4 languages classify without errors.
-- [ ] **T2.3** (P0) **Geocoding.** Owner: _ · Needs: T0.6
-  - Offline gazetteer from GeoNames (CC BY 4.0) for BE, DE and neighbours. Place name to point, with a precision level (exact, city, region, country).
-  - The LLM gives only place names, never coordinates.
+- [ ] **T2.3** (P0) **Geocoding.** Owner: qaramanis (Claude) · Needs: T0.6 · Done: Claude gives the point in the classification (`classify-v4`): latitude and longitude, a precision level and a basis; code checks the range and drops (0, 0); the worker writes `event.location` and `event.location_precision`. On 2026-12-09 all 10 active events got a point. Open: a check of the points against a gazetteer or the country borders; Claude gave the wrong basis for 1 of the 10 active events.
+  - User decision (2026-12-09): Claude gives the coordinates of the place, so that each event can have a pin on the map (as in bloom.ai). This replaces the rule "the LLM gives only place names, never coordinates".
+  - Precision: exact (a named site), city, region or country. Basis: the place of the event, or the seat of the authority or company that acted when the reports give no place (Brussels for the European Commission).
+  - An offline gazetteer from GeoNames (CC BY 4.0) for BE, DE and neighbours can later check the points.
   - Done when: the place names in the sample articles resolve, with the correct precision.
 - [x] **T2.4** (P0) **Embeddings client.** Owner: qaramanis (Claude, session task-revision) · Needs: T0.5 · Check: `pnpm --filter @grideye/ai test:integration` (needs `postgres` and `embeddings`). Open: the enrich step that calls it (T2.6).
   - `POST /api/embed` with role prompts (query / document), `dimensions: 1024`, batches of 32, L2 normalization.
@@ -239,11 +246,25 @@ Order of the steps for each article: pre-filter (T2.0), embedding (T2.4), cluste
   - `pnpm eval`; results in `eval_snapshot`.
 - [ ] **T2.10** (P2) **Batch mode for backfills.** Owner: _ · Needs: T2.1
   - Batch API for more than 200 articles. No `fallbacks` in a batch.
-- [ ] **T2.11** (P0) **Token budget guard.** Owner: qaramanis (Claude) · Needs: T2.1 · Done: `llm_usage`, the check before each call, a test with a tiny budget, the values in `GET /admin/status` of the worker. Open: a test that the waiting jobs run after the reset, and the admin page (T7.9).
+- [ ] **T2.11** (P0) **Token budget guard.** Owner: qaramanis (Claude) · Needs: T2.1 · Done: `llm_usage`, the check before each call, a test with a tiny budget, the values in `GET /admin/status` of the worker. The merge task has its own budget (`LLM_DAILY_TOKEN_BUDGET_MERGE`). On 2026-12-09 the classify task used 456,671 tokens (3 prompt versions) and the merge task 15,793. Open: a test that the waiting jobs run after the reset, and the admin page (T7.9).
   - `llm_usage` counts the tokens for each day, task and model (from `response.usage`, cached tokens included).
   - Before each call, check `LLM_DAILY_TOKEN_BUDGET_<TASK>`. When the budget is used up, the job waits until the next day and logs a warning.
   - The admin page shows the use and the budget of each task.
   - Done when: a test with a tiny budget stops the calls, and the waiting jobs run after the reset.
+- [x] **T2.12** (P0) **Event gate `gate-v1`.** Owner: qaramanis (Claude) · Needs: T2.2 · Check: on 2026-12-09, of 196 topics the gate kept 10 active events and dismissed 182 (91 low value, 61 background, 30 not energy).
+  - Code decides from the Claude classification if an event is shown. No LLM call.
+  - An event is `active` only when it is about the electricity system, it is not background, and its action level is at or above `EVENT_MIN_RELEVANCE` (default 2).
+  - All other events are `dismissed` with the reason: not energy, background or low value. They stay in the database.
+  - An event that Claude declined to rate stays a `candidate`, so that a person can find it.
+  - The web list shows the active events. The view "All signals" also shows the dismissed events and the candidates.
+  - Done when: unit tests cover each decision, and the default list holds only active events.
+- [x] **T2.13** (P0) **Story merge `merge-v1`.** Owner: qaramanis (Claude) · Needs: T2.12 · Check: on 2026-12-09 the merge joined 7 topics into 3 events: the German energy package (3 topics, EN and DE), the EU energy security regulation (2) and the EIB loan for SuedLink (2, with dates 9 days apart).
+  - One event for one story. Vectors cannot tell "the same story" from "the same topic": on 2026-12-09, pairs of one story had a cosine similarity from 0.74 to 0.86, and pairs of two stories reached 0.82.
+  - Code finds the neighbours of each new active event with the HNSW index, inside a 14-day window (never all against all).
+  - Claude says which events tell the same story, and writes one headline and one summary for the story (structured output, own daily token budget, own cache entry for each set of events).
+  - Code accepts only IDs of the request, and each event in one story at most. It moves the articles to one event, marks the syndicated copies again and calculates the evidence again.
+  - The other events get the status `merged` and point to the event that holds their articles.
+  - Done when: two reports of one decision in two languages make 1 event, and two outages in two towns stay 2 events.
 
 ## WS3 — Registry and geo data (`packages/db`, `data/reference`)
 
@@ -366,10 +387,10 @@ Order of the steps for each article: pre-filter (T2.0), embedding (T2.4), cluste
 
 ## WS7 — Web (`apps/web`)
 
-- [ ] **T7.1** (P0) **App shell.** Owner: qaramanis (Claude) · Needs: T0.2 · Done: shadcn/ui, TanStack Query provider, query-key factory, `data_origin` badge, evidence badge, and the home page with the event list (loading, empty and error states). Open: the theme switch, and the navigation entries of the later pages.
+- [ ] **T7.1** (P0) **App shell.** Owner: qaramanis (Claude) · Needs: T0.2 · Done: shadcn/ui, TanStack Query provider, query-key factory, `data_origin` badge (only on a record that is not live data), and the event list (loading, empty and error states). The event page `/events` is one reading column (designed again from zero on 2026-12-09, user request): a sentence with the count of the events to act on, one section for each action level (Act now, Prepare; in "All signals" also No action and Not rated), and each event as text: the kind, the categories and the place, the time with its age, our headline and summary, then the facts "Why it matters", "Confidence" (the percentage with its reason) and "Sources". On 2026-12-09 the percentage replaced the four evidence badges and the LIVE tag (user decision); code calculates it (`evidence-v1`). The list has the views "To act on" and "All signals", a confidence filter and a category filter. The panel "How to read an event" and the pipeline funnel are removed (user decision of 2026-12-09, see T7.12). Open: the theme switch, and the navigation entries of the later pages.
   - Navigation, shadcn/ui, theme, TanStack Query provider, query-key factory, `data_origin` badge.
   - A loading state, an empty state and an error state on each view.
-- [ ] **T7.2** (P0) **Read API.** Owner: qaramanis (Claude) · Needs: T0.6 · Done: `GET /api/events` (cursor, filters, Zod DTO) and the server read for the home page. Open: the endpoints of the later pages.
+- [ ] **T7.2** (P0) **Read API.** Owner: qaramanis (Claude) · Needs: T0.6 · Done: `GET /api/events` (cursor, the filters `category`, `evidence` and `minConfidence`, the `view` parameter, Zod DTO) and the server read for the event page. The list is in the order of the action level, then the time. Open: the endpoints of the later pages.
   - Route handlers or server components that read through `packages/db`. Each response has a Zod DTO.
   - Admin actions need `ADMIN_TOKEN`.
 - [ ] **T7.3** (P0) **`/brief`.** Owner: _ · Needs: T6.1
@@ -384,7 +405,7 @@ Order of the steps for each article: pre-filter (T2.0), embedding (T2.4), cluste
   - Portfolio ranking, the risk index with "not a probability", the signals with their sources.
   - Delay range, and the Baseline / Unmitigated / Mitigated table with the weight inputs.
   - Recommended actions.
-- [ ] **T7.8** (P1) **`/map`.** Owner: _ · Needs: T3.1, T3.2
+- [ ] **T7.8** (P1) **Map (home page `/`).** Owner: qaramanis (Claude) · Needs: T3.1, T3.2 · Done: the map is the home page (OpenFreeMap positron, zoom buttons, scale, chat button), and each active event with a point has a pin (`GET /api/events/map`): the colour is the action level, a ring is the centre of a region or a country, a number is the count of events at one point. A pin opens the event panel. Open: sites, projects, assets, assemblies, hazard layers.
   - MapLibre GL: sites, projects, assets, events (with an honest precision display), assemblies, hazard layers.
 - [ ] **T7.9** (P1) **`/admin`.** Owner: _ · Needs: T1.13, T2.11
   - Sources with their terms status, the last runs, pause and resume, run now, a link to Bull Board.
@@ -392,6 +413,10 @@ Order of the steps for each article: pre-filter (T2.0), embedding (T2.4), cluste
 - [ ] **T7.10** (P1) **`/events/[id]` and `/chat`.** Owner: _ · Needs: T2.7, T6.5
   - Sources, copies, evidence, links and impact; chat with citations.
 - [ ] **T7.11** (P2) **Mobile layout.** Owner: _
+- [ ] **T7.12** (P2) **Event page: reading help and pipeline summary.** Owner: _ · Needs: T7.1
+  - On 2026-12-09 the user removed the panel "How to read an event" and the pipeline numbers from `/events`. They come back later in a different form and layout. Agree the form with the user first: not a side panel, and not a row of stat tiles.
+  - Reading help, the content: the action levels (Act now, Prepare, No action) and how they are made (Claude gives the level and its reason, code decides what the list shows, the level is not a probability); the confidence rule `evidence-v1` (the best source gives the start value: 75% official, 50% established media, 30% other; each more independent publisher adds 10 points, to a maximum of 20; a copy and a social post add nothing; sources that disagree take off 25 points; it is not a probability). The texts are in `ACTION_GROUPS` (`components/events/action-level.tsx`), `CONFIDENCE_DEFINITION` (`components/confidence.tsx`) and `SOURCE_TIER` (`components/source-tier.tsx`).
+  - Pipeline summary, the content: the events to act on and the number of topics, the dismissed topics, the topics joined into events, the articles read and the articles skipped by the rules, the enabled sources, the topics not rated, the last ingest (UTC). Each number has a unit and a definition. The data is in `totals` of `GET /api/events`. The admin page (T7.9) is a possible place.
 
 ## WS8 — Demo and quality
 

@@ -3,11 +3,12 @@
 [project]
 name = "grideye-engine"
 # Keep in step with ENGINE_VERSION in src/engine/version.py (tests/test_version.py checks it).
-version = "0.1.0"
-description = "GRIDEYE engine: stateless simulations over HTTP (delay, finance, grid screening)."
+version = "0.2.0"
+description = "GRIDEYE engine: stateless simulations over HTTP (delay, finance, grid screening, scenarios)."
 requires-python = ">=3.12"
 dependencies = [
     "fastapi>=0.166.0",
+    "numpy>=2.3",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     "uvicorn>=0.56.0",

@@ -1,13 +1,13 @@
 // Enrich handler for one article (CLAUDE.md §4 step 2): rule pre-filter, embedding, anchor check,
 // clustering into an event, syndication check and evidence status. No LLM call. It adds a debounced
 // `classify` job when an event needs Claude.
-import { article, source } from "@grideye/db";
-import { and, eq, inArray } from "drizzle-orm";
+import { article, event, source } from "@grideye/db";
+import { eq, inArray, or, sql } from "drizzle-orm";
 import { CLASSIFY, PREFILTER } from "../config";
 import type { AppContext } from "../context";
 import { addJob, type StageHandler } from "../queues";
 import { createAnchorProvider } from "./anchors";
-import { clusterArticle } from "./cluster";
+import { clusterArticle, detachArticle } from "./cluster";
 import { applyAnchor, closestAnchor, evaluateRules, prefilterText } from "./prefilter";
 
 type ArticlePayload = Extract<Parameters<StageHandler<"enrich">>[0], { kind: "article" }>;
@@ -80,8 +80,11 @@ export function createEnrichArticleHandler(context: AppContext) {
         .update(article)
         .set({ ...common, enrichStatus: "skipped", skipReason: signals.rule })
         .where(eq(article.id, row.id));
-      articleLog.debug({ rule: signals.rule }, "article skipped by the pre-filter");
-      return { status: "skipped", reason: signals.rule };
+      // A new version of the rules can skip an article that is in an event: take it out. An event with
+      // no article left is deleted.
+      const detached = await detachArticle(db, row.id);
+      articleLog.debug({ rule: signals.rule, detached }, "article skipped by the pre-filter");
+      return { status: "skipped", reason: signals.rule, detached };
     }
     await db
       .update(article)
@@ -99,9 +102,15 @@ export function createEnrichArticleHandler(context: AppContext) {
       modelTag: embeddings.modelTag,
       signals,
     });
+    // An article that joins a classified event takes the classification of the event.
     await db
       .update(article)
-      .set({ enrichStatus: "clustered", updatedAt: new Date() })
+      .set({
+        enrichStatus: sql`case when exists (
+          select 1 from ${event} e where e.id = ${result.eventId} and e.classified_at is not null
+        ) then 'classified'::enrich_status else 'clustered'::enrich_status end`,
+        updatedAt: new Date(),
+      })
       .where(eq(article.id, row.id));
     if (result.needsClassification) await requestClassification(context);
 
@@ -121,14 +130,20 @@ export function createEnrichArticleHandler(context: AppContext) {
 }
 
 /**
- * Adds an enrich job for each article that waits (`pending`, `embedded` or `failed`). For a recovery
- * after the embeddings service was down, and after a new version of the rules.
+ * Adds an enrich job for each article that waits: its status is `pending`, `embedded` or `failed`, or
+ * an older version of the pre-filter rules made its result. For a recovery after the embeddings service
+ * was down, and after a new version of the rules.
  */
-export async function enqueuePendingArticles(context: AppContext, limit = 2000): Promise<number> {
+export async function enqueuePendingArticles(context: AppContext, limit = 5000): Promise<number> {
   const rows = await context.db
     .select({ id: article.id, contentHash: article.contentHash })
     .from(article)
-    .where(and(inArray(article.enrichStatus, ["pending", "embedded", "failed"])))
+    .where(
+      or(
+        inArray(article.enrichStatus, ["pending", "embedded", "failed"]),
+        sql`${article.prefilterVersion} is distinct from ${PREFILTER.version}`,
+      ),
+    )
     .limit(limit);
   for (const row of rows) {
     await addJob(context.queues, "enrich", {

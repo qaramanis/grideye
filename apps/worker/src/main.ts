@@ -1,6 +1,11 @@
 // Worker entry point (CLAUDE.md §4): all queues, the stage handlers, schedules, Bull Board, /health and
 // graceful shutdown.
-import { createClassifier, createClaudeClient, createEmbeddingsClient } from "@grideye/ai";
+import {
+  createClassifier,
+  createClaudeClient,
+  createEmbeddingsClient,
+  createMerger,
+} from "@grideye/ai";
 import { createDb } from "@grideye/db";
 import { parseEnv, workerEnvSchema } from "@grideye/shared";
 import { Redis } from "ioredis";
@@ -22,6 +27,10 @@ const redis = new Redis(env.REDIS_URL, { maxRetriesPerRequest: null });
 redis.on("error", (error) => logger.error({ err: error }, "redis error"));
 const queues = createQueues(env.REDIS_URL);
 
+// One Claude client and one store for all LLM tasks. With no key, no LLM task runs.
+const claude = env.ANTHROPIC_API_KEY ? createClaudeClient({ apiKey: env.ANTHROPIC_API_KEY }) : null;
+const llmStore = createLlmStore(db);
+
 const context: AppContext = {
   env,
   db,
@@ -29,14 +38,23 @@ const context: AppContext = {
   queues,
   logger,
   embeddings: createEmbeddingsClient({ url: env.EMBED_URL, model: env.EMBED_MODEL }),
-  // With no key the pipeline still runs: events keep their rule-based categories.
-  classifier: env.ANTHROPIC_API_KEY
+  // With no key the pipeline still runs: events stay candidates with their rule-based categories.
+  classifier: claude
     ? createClassifier({
-        claude: createClaudeClient({ apiKey: env.ANTHROPIC_API_KEY }),
-        store: createLlmStore(db),
+        claude,
+        store: llmStore,
         model: env.LLM_MODEL_CLASSIFY,
         effort: env.LLM_EFFORT_CLASSIFY,
         dailyTokenBudget: env.LLM_DAILY_TOKEN_BUDGET_CLASSIFY,
+      })
+    : null,
+  merger: claude
+    ? createMerger({
+        claude,
+        store: llmStore,
+        model: env.LLM_MODEL_MERGE,
+        effort: env.LLM_EFFORT_MERGE,
+        dailyTokenBudget: env.LLM_DAILY_TOKEN_BUDGET_MERGE,
       })
     : null,
 };

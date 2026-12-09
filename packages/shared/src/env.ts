@@ -59,6 +59,15 @@ export const llmEnvSchema = z.object({
   LLM_EFFORT_CLASSIFY: z.enum(["low", "medium", "high"]).default("low"),
   /** All tokens (input, output, cache write, cache read) for one UTC day. 0 stops all classification calls. */
   LLM_DAILY_TOKEN_BUDGET_CLASSIFY: z.coerce.number().int().min(0).default(1_000_000),
+  /** The merge step (`merge-v1`): Claude says which events tell the same story. */
+  LLM_MODEL_MERGE: z.string().min(1).default("claude-sonnet-5-5"),
+  LLM_EFFORT_MERGE: z.enum(["low", "medium", "high"]).default("medium"),
+  LLM_DAILY_TOKEN_BUDGET_MERGE: z.coerce.number().int().min(0).default(300_000),
+  /**
+   * `gate-v1`: an event is shown only when Claude rates it at this level or higher
+   * (0 none, 1 context, 2 prepare, 3 act now).
+   */
+  EVENT_MIN_RELEVANCE: z.coerce.number().int().min(1).max(3).default(2),
 });
 
 /** apps/worker */

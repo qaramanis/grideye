@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import Link from "next/link";
-import { Logo } from "@/components/logo";
+import { AppSidebar } from "@/components/app-sidebar";
+import { TopBar } from "@/components/top-bar";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { Providers } from "./providers";
 import "./globals.css";
 
@@ -25,52 +27,31 @@ export const metadata: Metadata = {
     "Risk intelligence for grid infrastructure projects from public news and open data: events, evidence and sources.",
 };
 
-// The app has one theme, and it is dark (globals.css). The value is the teal of the palette.
+// The app has one theme, and it is light (globals.css). The value is the grey of the top bar (--sidebar):
+// change them together.
 export const viewport: Viewport = {
-  themeColor: "#073b3a",
-  colorScheme: "dark",
+  themeColor: "#EDF0F4",
+  colorScheme: "light",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
-    >
-      <body className="flex min-h-full flex-col bg-background text-foreground">
-        <header className="bg-secondary text-secondary-foreground">
-          <div className="mx-auto flex w-full max-w-5xl items-center gap-6 px-4 py-2.5 sm:px-6">
-            <Link
-              href="/"
-              className="rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-brand-sand"
-            >
-              <Logo />
-            </Link>
-            <nav aria-label="Main" className="flex items-center gap-4 text-sm">
-              <Link href="/" className="font-medium underline-offset-4 hover:underline">
-                Events
-              </Link>
-            </nav>
-            <span className="ml-auto hidden text-xs text-muted-foreground sm:inline">
-              Elia Group area: Elia (Belgium) and 50Hertz (Germany)
-            </span>
-          </div>
-        </header>
-        <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-          <Providers>{children}</Providers>
-        </main>
-        <footer className="border-t">
-          <div className="mx-auto w-full max-w-5xl space-y-1 px-4 py-4 text-xs text-muted-foreground sm:px-6">
-            <p>
-              Prototype. GRIDEYE does not replace operational grid-control or emergency systems.
-            </p>
-            <p>
-              Each record shows its data origin: live (collected from a public source), reference,
-              model or synthetic. An item with one publisher and no independent source shows
-              UNVERIFIED.
-            </p>
-          </div>
-        </footer>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+      <body className="bg-background text-foreground">
+        {/* The dashboard layout of bloom.ai: a sidebar, and a top bar over the page. */}
+        <TooltipProvider>
+          <SidebarProvider>
+            <AppSidebar />
+            <SidebarInset className="min-w-0">
+              <TopBar />
+              {/* No padding here: the map of the home page fills this area. The other pages get the
+                  page width, the padding and the footer from app/(pages)/layout.tsx. */}
+              <main className="flex min-w-0 flex-1 flex-col">
+                <Providers>{children}</Providers>
+              </main>
+            </SidebarInset>
+          </SidebarProvider>
+        </TooltipProvider>
       </body>
     </html>
   );
