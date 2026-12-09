@@ -308,3 +308,35 @@ Scenarios no longer spread each country's demand equally over its substations.
 - Built in GitHub Actions (`risk-forecast.yml`, daily 04:40 UTC): data 2022-01 to yesterday, cached; result in `market_ingest_runs` source `risk-forecast`. No schema change.
 - First real rolling-origin backtest (24 months, 23 monthly refits, run 291 on 9 Dec 2026): load MAPE 2.4 % (BE and DE) vs 4.2 % for same-weekday-last-week; protest and violence MAE 22-29 % below the naive baseline and 5-11 % below the 28-day mean (German protests: no better than the 28-day mean); P10-P90 bands hit 78-81 %. The "above normal" flag has skill for load only, so the page hides it for event targets.
 - Measured links: weather adds the most to load skill (30 % to 41 % vs the best baseline); EU summit days bring 2.4x the protest events near Elia HQ (43 days); Belgium +133 MW and Germany +667 MW per 1 °C colder.
+
+## Event alerts, likelihood, routing and incident reports (2026-12-09)
+
+- `GET /v1/risk/event-alerts?days=7&demo=true` and page `/event-alerts` ("Event Alerts"): every upcoming event relevant for Elia (Berlin/Dresden police lists, Brussels news, activist announcements such as Code Rouge) with likelihood 0-100 (`likelihood-v1`, every factor shown, not calibrated), credibility, confirmation label, relevance 0-3 and severity 0-3 kept separate.
+- Routing (`routing-v1`): 70+ = automated message to executives and automated call to security operations, control centre, site team and police liaison; below 70 = email. Actions depend on the time left (within 24 h: police, patrols, people on site, secure the substation, switching plan). `POST /v1/risk/event-alerts/{id}/dispatch` logs deliveries as simulated (sandbox); `GET /v1/risk/event-alerts/outbox` lists them. No live call or email adapter exists.
+- `GET /v1/risk/event-alerts/{id}/report?team=all|security|grid_ops|finance|management`: worst case = nearest 220-380 kV substation out (zero flow) on `dcflow-gridkit-v1`; load and consumption, affected substations and lines, re-runs with next-hour and next-day wind/solar from Open-Meteo at the site, mitigation, costs (`event-cost-v1`, company vs societal kept apart), map points and lines, and a rule-built Markdown report paper (download or print from the page).
+- Two synthetic scenario demonstrations (Antwerp port blockade within 24 h, Lubmin rumour in 5 days) show both routes; they carry `data_origin = synthetic` and can be hidden.
+
+## Focus on the event-to-report workflow (2026-12-09)
+
+- The web app now follows one workflow: signals (Daily Threat Brief, Demonstration Forecast, Risk Forecast, Signals Feed, Global Intelligence Map) -> Event Alerts (likelihood, grid impact, team reports, routing) -> Scenario Builder / Infrastructure / Live Grid -> Case Tracking and Alert Bot -> Notifications and Reports.
+- Home is rebuilt as the workflow page: six steps, threat-brief status, upcoming events by likelihood, open cases and the routing outbox.
+- Removed pages: Companies & Partners, Strategy Profile, AI Research, Strategic Scenarios, Market Simulation, Regulatory & Policy, Projects & Portfolio, Innovation & Technology, Organizational Knowledge, Meetings & Calendar, Team & Resources, Project Risk Radar, plus the components only they used. Links to them became plain text; AI citations that point to them render as text.
+- The API is unchanged: the noise filter, AI assistant tools, seed and tests still use the company, knowledge, meeting and finance packages.
+
+## Weather and grid hazards, channels and pop-up (2026-12-09)
+
+- `risk/hazards.py` (`grid-hazards-v1`): rule-based icing table (temperature band x humidity x wind + precipitation) plus storm gusts, wildfire weather, heat sag and neighbouring-blackout cascade per Elia Group region, from the Open-Meteo 72 h forecast and ENTSO-E forced outages. Each hazard at 25 % or more joins `/v1/risk/event-alerts` as an event, is simulated as the nearest line out, and gets hazard-specific actions. The page shows the tables and which failure causes are covered, simulated or only proposed (lightning, flooding, geomagnetic).
+- `routing-v2`: phone call, WhatsApp or email by likelihood, severity and time left (sandbox only).
+- Pop-up (`components/alert-popup.tsx`): a new event with likelihood 70+ (or severity 2+ within 24 h) opens a card that runs its grid scenario and proposes the first actions and the channel; dismissals are remembered per browser.
+- A synthetic icing demonstration (Ardennes, -2.5 °C, RH 97 %, 11 m/s, freezing rain) shows the chain when the real forecast is calm.
+
+## Grid model v2: PyPSA-Eur OSM network and redispatch (2026-12-09)
+
+- **Network** (`grid-osm-v1`): the PyPSA-Eur OSM prebuilt network (Zenodo v0.8, ODbL) replaces GridKit 2022. 1,472 buses (BE 72, NL 61, LU 16, DE 798 in full; FR, AT, CH, CZ, PL, DK as a reduced ring), 2,093 lines with their own thermal ratings and reactances, 21 HVDC links as controllable flows. Rebuilt by the "Grid model" workflow, which commits `grid.json`, `fleet.json` and `grid_validation.json`.
+- **Plants** (`fleet-ppm-v1`): powerplantmatching replaces WRI 2021, with retirements.
+- **Redispatch** (`redispatch-v1`): every scenario now runs market dispatch, then a least-cost redispatch that keeps BE, NL, LU and DE lines within their ratings, on up to 6 observed hours. The card shows redispatch MWh and cost by Elia and 50Hertz area, curtailment, CO2 and the lines that newly reach their limit. On the stylised hour the base case needs about 1.2-1.4 GW of German redispatch and ends with no line over its rating (GridKit had 72 lines over 100%).
+- **Scenario fixes:** tenders and cyber items no longer become outage cards; country-level events no longer pick the nearest 380 kV line; new overloads need 105%, +5 points and +10 MW; climate blockades and drone overflights draft plant or substation unavailability.
+- **Costs** (`elia-cost-v3`): redispatch from the optimiser, by TSO area.
+- **Market model** (`pypsa-zonal-v2`): clustered unit commitment, powerplantmatching units, observed or ENTSO-E NTC.
+- **New endpoints:** `POST /v1/risk/scenario/redispatch`, `GET /v1/risk/grid-model/validation`.
+- **Limits:** steady state only; the 50Hertz area is a box; border-flow validation needs stored Energy-Charts data (runs on Vercel or in Actions); seasonal ratings only (dynamic ratings and ERA5 in v3).
