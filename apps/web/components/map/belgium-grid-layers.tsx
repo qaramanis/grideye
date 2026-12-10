@@ -20,7 +20,7 @@ import {
   type SimulationScenario,
   stagePinSeverity,
 } from "./attack-simulation";
-import { BELGIUM_BOUNDS, ELIA_GROUP_BOUNDS } from "./config";
+import { BELGIUM_BOUNDS, CENTRAL_EUROPE_BOUNDS, ELIA_GROUP_BOUNDS } from "./config";
 import { mapMemory } from "./map-memory";
 
 type GeoLineFeature = {
@@ -87,10 +87,14 @@ export type LayerToggles = {
   windSolar: boolean;
   plants: boolean;
   substations: boolean;
+  /** The 220-380 kV grid of Central Europe around Belgium (europe-grid-layers.tsx). */
+  europeGrid: boolean;
+  /** The active events, as radius circles (europe-grid-layers.tsx). */
+  events: boolean;
 };
 
 export type CameraTarget = {
-  kind: "belgium" | "elia_group" | "incident" | "pin";
+  kind: "belgium" | "elia_group" | "central_europe" | "incident" | "pin";
   seq: number;
   lon?: number;
   lat?: number;
@@ -181,6 +185,16 @@ export function MapCameraController({
     } else if (cameraTarget.kind === "elia_group") {
       map.fitBounds(
         [ELIA_GROUP_BOUNDS[0], ELIA_GROUP_BOUNDS[1], ELIA_GROUP_BOUNDS[2], ELIA_GROUP_BOUNDS[3]],
+        { padding: { top: 72, bottom: bottomPad, left: 32, right: rightPad }, duration: 900 },
+      );
+    } else if (cameraTarget.kind === "central_europe") {
+      map.fitBounds(
+        [
+          CENTRAL_EUROPE_BOUNDS[0],
+          CENTRAL_EUROPE_BOUNDS[1],
+          CENTRAL_EUROPE_BOUNDS[2],
+          CENTRAL_EUROPE_BOUNDS[3],
+        ],
         { padding: { top: 72, bottom: bottomPad, left: 32, right: rightPad }, duration: 900 },
       );
     } else if (cameraTarget.kind === "incident" && zoomCenter && zoomLevel !== null) {

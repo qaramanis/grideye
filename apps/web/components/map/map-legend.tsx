@@ -1,6 +1,7 @@
 "use client";
 
 import type { BelgiumGridData } from "./belgium-grid-layers";
+import { EUROPE_FUEL_COLORS, EUROPE_FUEL_LABELS, EVENT_LEVEL_COLORS } from "./europe-grid-layers";
 
 /** Compact visual legend for Belgium's full real infrastructure (TSO, 70–150 kV, DSO, Plants, Wind/Solar). */
 export function MapLegend({ gridSummary }: { gridSummary?: BelgiumGridData["summary"] }) {
@@ -79,6 +80,58 @@ export function MapLegend({ gridSummary }: { gridSummary?: BelgiumGridData["summ
           <span className="size-2 rounded-full border border-foreground bg-card" />
           Substations
         </span>
+      </div>
+
+      {/* Central Europe (grid-osm-v1, fleet-ppm-v1) */}
+      <div className="mt-2 border-t border-border pt-2">
+        <div className="font-mono text-[9.5px] font-bold tracking-wider uppercase text-foreground">
+          Central Europe
+        </div>
+        <div className="mt-1 space-y-1 text-[10.5px] text-foreground-soft">
+          <div className="flex items-center gap-2">
+            <span className="inline-block h-0.5 w-5 rounded-full bg-[#1660ca]" />
+            <span>380 kV</span>
+            <span className="ml-2 inline-block h-px w-5 rounded-full bg-[#3d7bd9]" />
+            <span>220 kV (OSM)</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="inline-block h-0.5 w-5 border-t-2 border-dashed border-[#694daf]" />
+            <span>HVDC interconnectors</span>
+          </div>
+        </div>
+        <div className="mt-1 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] text-foreground-soft">
+          {Object.entries(EUROPE_FUEL_COLORS).map(([fuel, color]) => (
+            <span key={fuel} className="inline-flex items-center gap-1.5">
+              <span className="size-2 rounded-full" style={{ backgroundColor: color }} />
+              {EUROPE_FUEL_LABELS[fuel]}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* Events: radius = how precise the place is, colour = action level */}
+      <div className="mt-2 border-t border-border pt-2">
+        <div className="font-mono text-[9.5px] font-bold tracking-wider uppercase text-foreground">
+          Events
+        </div>
+        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-foreground-soft">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2.5 rounded-full border-2" style={{ borderColor: EVENT_LEVEL_COLORS.act_now }} />
+            Act now
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2.5 rounded-full border-2" style={{ borderColor: EVENT_LEVEL_COLORS.prepare }} />
+            Prepare
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2.5 rounded-full border-2" style={{ borderColor: EVENT_LEVEL_COLORS.other }} />
+            Context
+          </span>
+        </div>
+        <div className="mt-0.5 text-[9.5px] text-muted-foreground">
+          Circle = place precision: site 3 km, city 10 km, region 40 km, country 120 km. Level is not a
+          probability.
+        </div>
       </div>
 
       <div className="mt-2 border-t border-border pt-1.5 font-mono text-[9.5px] text-muted-foreground">
