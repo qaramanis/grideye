@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import maplibregl, { type GeoJSONSource, type Map as MLMap } from "maplibre-gl";
 import { feature } from "topojson-client";
 import type { Topology, GeometryCollection } from "topojson-specification";
+import { addWeatherIcons } from "./weather-icons";
 import { attachHover, evidenceBadge, mw, originBadge, PRIORITY_TONE, statusBadge, TONE, type HoverBadge, type HoverItem } from "./map-hover";
 
 export type Layers = Record<string, GeoJSON.FeatureCollection>;
@@ -22,8 +23,9 @@ const FUEL_EXPR = ["match", ["get", "fuel"], ...Object.entries({ Nuclear: "#a78b
 const PRECISION_OPACITY = ["match", ["get", "geo_precision"], "exact", 0.9, "city", 0.85, "region", 0.35, 0.22] as unknown as maplibregl.ExpressionSpecification;
 
 // Weather forecast (wx-forecast-v1): colour = what the SOP rulebook makes of it, size = ensemble probability.
-const WX_COLOR = ["match", ["get", "show"], "popup", "#f05252", "map", "#e3a33b", "#8f9bb0"] as unknown as maplibregl.ExpressionSpecification;
-const WX_RADIUS = ["interpolate", ["linear"], ["get", "pct"], 20, 7, 50, 11, 100, 16] as unknown as maplibregl.ExpressionSpecification;
+const WX_RADIUS = ["interpolate", ["linear"], ["get", "pct"], 20, 9, 50, 12, 100, 16] as unknown as maplibregl.ExpressionSpecification;
+// Icon per hazard (wx-<kind>-<show> images from weather-icons.tsx); size = ensemble probability.
+const WX_ICON_SIZE = ["interpolate", ["linear"], ["get", "pct"], 20, 0.5, 50, 0.65, 100, 0.85] as unknown as maplibregl.ExpressionSpecification;
 export const WX_SHOW: Record<string, { label: string; color: string }> = {
   popup: { label: "Pop-up (SOP Act / Emergency)", color: "#f05252" }, map: { label: "On the map (SOP Prepare)", color: "#e3a33b" }, noise: { label: "Noise (SOP Watch)", color: "#8f9bb0" },
 };
@@ -108,8 +110,11 @@ export function IntelMap({ data, show, onSelect, focus, highlight, onBounds }: {
       m.addLayer({ id: "events", type: "circle", source: "events", filter: ["!", ["has", "point_count"]], paint: { "circle-radius": EVENT_RADIUS, "circle-color": PRIORITY_COLOR, "circle-opacity": PRECISION_OPACITY, "circle-stroke-color": PRIORITY_COLOR, "circle-stroke-width": 1.2, "circle-stroke-opacity": 0.9 } });
       // Weather forecast on top of the events: a soft halo for pop-ups, then the dot.
       m.addLayer({ id: "weather-halo", type: "circle", source: "weather", filter: ["==", ["get", "show"], "popup"], paint: { "circle-radius": ["+", WX_RADIUS, 7], "circle-color": "#f05252", "circle-opacity": 0.18, "circle-blur": 0.4 } });
-      m.addLayer({ id: "weather", type: "circle", source: "weather", paint: { "circle-radius": WX_RADIUS, "circle-color": WX_COLOR, "circle-opacity": ["match", ["get", "show"], "noise", 0.35, 0.8],
-        "circle-stroke-color": "#ffffff", "circle-stroke-width": ["match", ["get", "show"], "noise", 0.5, 1.6] } });
+      m.addLayer({ id: "weather", type: "symbol", source: "weather", layout: {
+        "icon-image": ["concat", "wx-", ["get", "kind"], "-", ["get", "show"]], "icon-size": WX_ICON_SIZE, "icon-allow-overlap": true, "icon-ignore-placement": true,
+        "symbol-sort-key": ["match", ["get", "show"], "popup", 3, "map", 2, 1] },
+        paint: { "icon-opacity": ["match", ["get", "show"], "noise", 0.5, 1] } });
+      void addWeatherIcons(m);
       // The event picked in the list: a white ring on top (an unclustered copy, so it shows at any zoom).
       m.addSource("events-highlight", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       m.addLayer({ id: "events-highlight", type: "circle", source: "events-highlight", paint: { "circle-radius": 11, "circle-color": "transparent", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2.2 } });
