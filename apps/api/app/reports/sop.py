@@ -73,6 +73,7 @@ THREAT_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
                                       "permit", "assembly")),
 ]
 HAZARD_THREAT = {"icing": "Extreme weather", "storm": "Extreme weather", "wildfire": "Extreme weather", "heat": "Extreme weather", "flood": "Extreme weather",
+                 "river_flood": "Extreme weather", "rain": "Extreme weather", "snow": "Extreme weather", "cold": "Extreme weather",
                  "cascade": "Cascading events", "geomagnetic": "Space weather"}
 SCENARIO_THREAT = {"winter_stress": "Extreme weather", "outage": "Accidents / dig-ins / equipment failure"}
 

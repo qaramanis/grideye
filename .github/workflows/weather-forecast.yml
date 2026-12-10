@@ -41,7 +41,7 @@ jobs:
         working-directory: apps/api
         run: |
           if [ -n "$DATABASE_URL" ]; then STORE=--store; else STORE=; echo "No GRIDEYE_DATABASE_URL secret: result kept as an artifact only"; fi
-          python -m app.risk.weather_forecast $STORE --out wx_forecast.json
+          python -m app.risk.weather_forecast $STORE --dump --out wx_forecast.json
       - name: Keep the result as an artifact
         if: always()
         uses: actions/upload-artifact@v4

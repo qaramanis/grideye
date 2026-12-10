@@ -8,7 +8,7 @@ import { api, useAction, useApi } from "@/lib/api";
 import { Badge, Button } from "./ui";
 
 type A = { id: string; title: string; horizon: string; place: string; data_origin: string; likelihood: { value: number }; severity: { value: number };
-  routing: { channels: string[] }; actions: { team: string; do: string; by: string }[]; hazard: { label: string } | null };
+  routing: { channels: string[] }; actions: { team: string; do: string; by: string }[]; hazard: { label: string; sop?: { level: string } | null } | null };
 type Board = { threshold: number; alerts: A[] };
 type Rep = { teams: { grid_ops?: { headline: string; grid: { available: boolean; result?: { headline: string } } } } };
 
@@ -22,7 +22,10 @@ export function AlertPopup() {
   const [dismissed, setDismissed] = useState<string[] | null>(null);
   useEffect(() => { try { setDismissed(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch { setDismissed([]); } }, []);
   const board = useApi<Board>("risk/event-alerts?days=7&demo=true", { refetchInterval: 5 * 60_000, enabled: dismissed !== null });
-  const top = board.data?.alerts.find((a) => (a.likelihood.value >= board.data!.threshold || (a.horizon === "within 24 h" && a.severity.value >= 2)) && !dismissed?.includes(a.id));
+  // The daily weather forecast pops up by the SOP rulebook (Act or Emergency); other events by likelihood and time left.
+  const pops = (a: A) => a.hazard?.sop ? ["Act", "Emergency"].includes(a.hazard.sop.level)
+    : a.likelihood.value >= board.data!.threshold || (a.horizon === "within 24 h" && a.severity.value >= 2);
+  const top = board.data?.alerts.find((a) => pops(a) && !dismissed?.includes(a.id));
   const rep = useApi<Rep>(top ? `risk/event-alerts/${encodeURIComponent(top.id)}/report?team=grid_ops&demo=true` : null, { staleTime: 10 * 60_000 });
   const send = useAction(() => api(`risk/event-alerts/${encodeURIComponent(top!.id)}/dispatch?demo=true`, { method: "POST" }), ["risk/event-alerts/outbox"]);
   if (!top || path.startsWith("/login") || path.startsWith("/event-alerts")) return null;

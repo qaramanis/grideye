@@ -7,6 +7,8 @@ import { useApi } from "@/lib/api";
 import { ago, eurM, num } from "@/lib/format";
 import { useShell } from "@/components/shell-context";
 import type { Bounds, Focus, Layers, Toggle } from "@/components/intel-map";
+import { WX_SHOW } from "@/components/intel-map";
+import { IncidentReportButtons } from "@/components/incident-report";
 import { Badge, ErrorState, OriginBadge, PriorityBadge, Select, StatusBadge } from "@/components/ui";
 
 const IntelMap = dynamic(() => import("@/components/intel-map").then((m) => m.IntelMap), { ssr: false, loading: () => <div className="flex h-full items-center justify-center text-[12px] text-faint">Loading map…</div> });
@@ -18,11 +20,19 @@ const LAYERS: { key: keyof Toggle; label: string; swatch: string; note: string }
   { key: "projects", label: "Our projects", swatch: "bg-warn", note: "Ring colour = risk level (synthetic)." },
   { key: "assets", label: "Grid assets", swatch: "bg-cyan", note: "Synthetic substations, storage and generation." },
   { key: "lines", label: "Transmission lines", swatch: "bg-cyan", note: "Synthetic 380 kV model lines, not real routes." },
+  { key: "weather", label: "Extreme weather forecast", swatch: "bg-warn", note: "Next 7 days in BE, NL, DE, FR and DK. Size = ensemble probability (ECMWF ENS, ICON-EPS, GloFAS). Colour = SOP rulebook level: red pops up, amber is on the map, grey is noise. Model output, refreshed daily." },
   { key: "plants", label: "Power plants (real)", swatch: "bg-warn", note: "Plants ≥ 50 MW in BE, DE and neighbours. WRI Global Power Plant Database, CC BY 4.0, data to 2021. Colour = fuel, size = capacity." },
 ];
 
 type EventProps = { id: number; title: string; priority: string; status: string; event_type: string; geo_precision: string; data_origin: string; country?: string | null;
   place?: string | null; published_at?: string | null; publisher?: string | null; url?: string | null; sources?: number };
+type WxModel = { members: number; over: number; pct: number; severe_pct: number; median: number; p10: number; p90: number; extreme: number; q2?: number; q5?: number };
+export type WxItem = { id: string; kind: string; label: string; place: string; country: string; lat: number; lon: number; day: string; days_over: string[]; pct: number;
+  severe_pct: number; ics: number; validation: string; agree: boolean; persistent: boolean; rule: string; unit: string; hours_to_event: number;
+  models: Record<string, WxModel>; show: "popup" | "map" | "noise"; noise_reason: string | null;
+  sop: { level: string; rule_id: string | null; rule: string | null; fit: string | null; who: string; channel: string; first_actions: string[]; steps: { rule: string; effect: string }[] } };
+type Wx = { status: string; generated_at?: string; age_hours?: number; note?: string; counts: { popup: number; map: number; noise: number; total: number }; items: WxItem[];
+  policy?: Record<string, string>; coverage?: { ensembles: Record<string, { points: number }>; rivers: string }; errors?: string[] };
 type MapData = { [k: string]: GeoJSON.FeatureCollection | EventProps[] | undefined; events: GeoJSON.FeatureCollection; unlocated_events?: EventProps[] };
 
 const VIEWS: { label: string; center: [number, number]; zoom: number }[] = [
@@ -52,7 +62,9 @@ function spread(fc?: GeoJSON.FeatureCollection): GeoJSON.FeatureCollection | und
 export default function MapPage() {
   const { filters } = useShell();
   // Synthetic layers (model grid assets, lines, demo projects) start switched off: the map opens on real data only.
-  const [show, setShow] = useState<Toggle>({ events: true, companies: true, relationships: false, assets: false, lines: false, projects: false, plants: false });
+  const [show, setShow] = useState<Toggle>({ events: true, companies: true, relationships: false, assets: false, lines: false, projects: false, plants: false, weather: true });
+  const [wxNoise, setWxNoise] = useState(false);
+  const wx = useApi<Wx>("risk/weather-forecast", { refetchInterval: 30 * 60_000 });
   const [priority, setPriority] = useState("");
   const [status, setStatus] = useState("");
   const [sel, setSel] = useState<{ kind: string; p: Record<string, unknown> } | null>(null);
@@ -69,8 +81,11 @@ export default function MapPage() {
     if (!layers.data) return undefined;
     const events = category ? { ...layers.data.events, features: layers.data.events.features.filter((f) => f.properties?.event_type === category) } : layers.data.events;
     const geo = Object.fromEntries(Object.entries(layers.data).filter(([k]) => k !== "unlocated_events")) as Layers;
-    return { ...geo, events: spread(events)!, plants: plants.data ?? { type: "FeatureCollection", features: [] } };
-  }, [layers.data, plants.data, category]);
+    const weather: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: (wx.data?.items ?? []).filter((i) => wxNoise || i.show !== "noise").map((i) => ({
+      type: "Feature", geometry: { type: "Point", coordinates: [i.lon, i.lat] },
+      properties: { id: i.id, label: i.label, place: i.place, day: i.day, pct: i.pct, ics: i.ics, show: i.show, level: i.sop.level, validation: i.validation } })) };
+    return { ...geo, events: spread(events)!, plants: plants.data ?? { type: "FeatureCollection", features: [] }, weather };
+  }, [layers.data, plants.data, category, wx.data, wxNoise]);
   const q = { ...layers, data };
   const nEvents = q.data?.events?.features.length ?? 0;
   const categories = useMemo(() => [...new Set((layers.data?.events?.features ?? []).map((f) => String(f.properties?.event_type)))].sort(), [layers.data]);
@@ -116,11 +131,15 @@ export default function MapPage() {
           ))}
         </ul>
         {q.error && <div className="mt-3"><ErrorState error={q.error} retry={q.refetch} /></div>}
-        {sel && <Selected sel={sel} onClose={() => setSel(null)} />}
+        {sel && sel.kind === "weather" ? <WeatherDetail item={wx.data?.items.find((i) => i.id === sel.p.id)} onClose={() => setSel(null)} />
+          : sel && <Selected sel={sel} onClose={() => setSel(null)} />}
+        <WeatherPanel wx={wx} noise={wxNoise} setNoise={setWxNoise} selected={sel?.kind === "weather" ? String(sel.p.id) : null}
+          onPick={(i) => { setShow((s) => ({ ...s, weather: true })); setFocus({ center: [i.lon, i.lat], zoom: 6, key: Date.now() }); setSel({ kind: "weather", p: { id: i.id } }); }} />
       </div>
       <div className="relative order-1 h-[58vh] min-w-0 flex-none md:order-none md:h-auto md:flex-1">
         <IntelMap data={q.data} show={show} onSelect={(kind, p) => setSel({ kind, p })} focus={focus} highlight={selectedEvent} onBounds={setBounds} />
         <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border max-md:bottom-auto max-md:left-2 max-md:top-2 border-line bg-panel/90 px-2.5 py-1.5 text-[11px] text-muted">
+          {show.weather && <span className="mr-3 border-r border-line pr-3">Weather: {Object.entries(WX_SHOW).filter(([k]) => wxNoise || k !== "noise").map(([k, v]) => <span key={k} className="ml-2"><span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: v.color }} />{k === "popup" ? "pop-up" : k}</span>)}</span>}
           <span className="mr-3"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-crit" />P0</span><span className="mr-3"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-warn" />P1</span><span className="mr-3"><span className="mr-1 inline-block h-2 w-2 rounded-full bg-blue" />P2</span><span><span className="mr-1 inline-block h-2 w-2 rounded-full bg-muted" />P3</span>
         </div>
       </div>
@@ -191,6 +210,79 @@ function Selected({ sel, onClose }: { sel: { kind: string; p: Record<string, unk
       </>)}
       {(sel.kind === "assets" || sel.kind === "lines") && (<><div className="font-medium">{String(p.name)}</div><p className="text-[11.5px] text-muted">{String(p.asset_type)}{p.voltage_kv ? ` · ${num(Number(p.voltage_kv))} kV` : ""}{p.capacity_mw ? ` · ${num(Number(p.capacity_mw))} MW` : ""} · {String(p.status)}</p><OriginBadge o={String(p.data_origin)} /></>)}
       {sel.kind === "relationships" && <p>{String(p.from)} → {String(p.to)} <span className="text-faint">({String(p.relation)})</span></p>}
+    </div>
+  );
+}
+
+const pctTone = (show: string) => (show === "popup" ? "crit" : show === "map" ? "warn" : "neutral") as "crit" | "warn" | "neutral";
+const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+
+/** The daily ensemble forecast beside the map: what pops up, what is on the map, and how much was set aside as noise (SOP Watch). */
+function WeatherPanel({ wx, noise, setNoise, selected, onPick }: {
+  wx: ReturnType<typeof useApi<Wx>>; noise: boolean; setNoise: (v: boolean) => void; selected: string | null; onPick: (i: WxItem) => void;
+}) {
+  const d = wx.data;
+  const rows = (d?.items ?? []).filter((i) => noise || i.show !== "noise");
+  return (
+    <div className="mt-4 border-t border-line pt-3">
+      <h2 className="text-[11px] font-semibold uppercase tracking-wide text-faint">Extreme weather, next 7 days</h2>
+      {wx.isLoading && <p className="mt-1 text-[11.5px] text-faint">Loading forecast…</p>}
+      {wx.error && <ErrorState error={wx.error} retry={wx.refetch} />}
+      {d && d.status === "not_run" && <p className="mt-1 text-[11.5px] text-faint">{d.note}</p>}
+      {d && d.status !== "not_run" && (<>
+        <p className="mt-1 text-[11.5px] text-muted">
+          Ensemble run {ago(d.generated_at)}{d.status === "stale" ? " (stale: the daily job has not run since)" : ""}. BE, NL, DE, FR, DK.{" "}
+          <b className="text-crit">{d.counts.popup}</b> pop-up, <b className="text-warn">{d.counts.map}</b> on the map, {d.counts.noise} noise.
+        </p>
+        <label className="mt-1 flex items-center gap-2 text-[11.5px] text-muted"><input type="checkbox" checked={noise} onChange={(e) => setNoise(e.target.checked)} />Show noise (SOP Watch)</label>
+        {rows.length === 0 && <p className="mt-2 text-[11.5px] text-faint">No extreme weather passes the consistency check and the SOP rules for the next 7 days.</p>}
+        <ul className="mt-2 space-y-1">
+          {rows.map((i) => (
+            <li key={i.id}>
+              <button onClick={() => onPick(i)} className={`w-full rounded border px-2 py-1.5 text-left text-[12px] hover:bg-panel-2 ${selected === i.id ? "border-line-strong bg-panel-2" : "border-line"}`}>
+                <div className="flex items-center gap-1.5"><Badge tone={pctTone(i.show)}>{i.pct} %</Badge><span className="font-medium">{i.label}</span></div>
+                <div className="mt-0.5 text-[11px] text-faint">{i.place} ({i.country}) · {dayLabel(i.day)} · SOP {i.sop.level} · {i.validation}</div>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-2 text-[10.5px] text-faint">Probability = share of ensemble members (ECMWF ENS, DWD ICON-EPS; GloFAS for rivers) over the threshold: a forecast probability, not a damage probability. Model output.</p>
+      </>)}
+    </div>
+  );
+}
+
+/** One forecast item: the probability per ensemble, the SOP decision, then the workflow: scenario, grid impact, actions and report. */
+function WeatherDetail({ item, onClose }: { item?: WxItem; onClose: () => void }) {
+  if (!item) return null;
+  const q = `${item.label} in ${item.place} (${item.country}) on ${item.day}: ensemble probability ${item.pct} % (${item.rule}). What does it do to the grid and what should we do?`;
+  return (
+    <div className="mt-4 rounded-md border border-line-strong bg-panel-2 p-3 text-[12.5px] max-md:fixed max-md:inset-x-2 max-md:bottom-20 max-md:z-[45] max-md:mt-0 max-md:max-h-[55vh] max-md:overflow-y-auto max-md:shadow-2xl">
+      <div className="mb-1 flex items-center justify-between"><span className="text-[11px] uppercase tracking-wide text-faint">Weather forecast</span><button onClick={onClose} className="text-[11px] text-faint hover:text-fg">close</button></div>
+      <div className="flex flex-wrap gap-1"><Badge tone={pctTone(item.show)}>{item.show === "popup" ? "POP-UP" : item.show === "map" ? "ON MAP" : "NOISE"}</Badge><Badge>SOP {item.sop.level}</Badge>
+        <Badge tone={item.validation === "reported" ? "blue" : "warn"}>{item.validation.toUpperCase()}</Badge><Badge>ICS {item.ics}</Badge><OriginBadge o="model" /></div>
+      <div className="mt-1.5 font-medium">{item.label}: {item.pct} % · {item.place}</div>
+      <p className="text-[11.5px] text-muted">{dayLabel(item.day)}{item.days_over.length > 1 ? ` (also ${item.days_over.filter((d) => d !== item.day).map(dayLabel).join(", ")})` : ""} · in {Math.round(item.hours_to_event)} h · severe level {item.severe_pct} %</p>
+      <p className="mt-1 text-[11px] text-faint">Rule: {item.rule}</p>
+      <table className="mt-1.5 w-full text-[11px]">
+        <thead><tr className="text-left text-faint"><th className="font-normal">Ensemble</th><th className="font-normal">Members over</th><th className="font-normal">Median / p90 ({item.unit})</th></tr></thead>
+        <tbody>{Object.entries(item.models).map(([k, m]) => <tr key={k}><td>{k}</td><td>{m.over} of {m.members} ({m.pct} %)</td><td>{m.median} / {m.p90}{m.q2 ? ` (2-yr ${m.q2}, 5-yr ${m.q5})` : ""}</td></tr>)}</tbody>
+      </table>
+      <p className="mt-1 text-[11px] text-muted">{item.agree ? "Both ensembles agree." : item.persistent ? "The previous daily run had it too." : "Only one source or a new signal: unconfirmed."}</p>
+      <div className="mt-2 border-t border-line pt-2">
+        <div className="text-[11px] font-semibold uppercase tracking-wide text-faint">SOP rulebook</div>
+        <p className="text-[11.5px]">{item.sop.level}{item.sop.rule_id ? ` · ${item.sop.rule_id}: ${item.sop.rule}` : ""}</p>
+        <p className="text-[11px] text-muted">Who: {item.sop.who}. Channel: {item.sop.channel}.</p>
+        {item.sop.first_actions.length > 0 && <ul className="mt-1 list-disc pl-4 text-[11.5px]">{item.sop.first_actions.map((a) => <li key={a}>{a}</li>)}</ul>}
+        {item.noise_reason && <p className="mt-1 text-[11px] text-faint">Why noise: {item.noise_reason}</p>}
+      </div>
+      <div className="mt-2 flex flex-col gap-1.5 border-t border-line pt-2">
+        <Link href={`/scenario-builder?q=${encodeURIComponent(q)}&run=1`} className="text-[12px] text-accent hover:underline">1. Build the scenario →</Link>
+        {item.show !== "noise" ? (<>
+          <Link href={`/event-alerts?pick=${encodeURIComponent(item.id)}`} className="text-[12px] text-accent hover:underline">2. Grid impact, actions and team reports →</Link>
+          <div className="flex items-center gap-2 text-[12px]"><span className="text-muted">3. Incident report with SOP:</span><IncidentReportButtons source={{ kind: "alert", id: item.id }} /></div>
+        </>) : <p className="text-[11px] text-faint">Noise items do not become alerts. Build a what-if scenario if you still want to check it.</p>}
+      </div>
     </div>
   );
 }

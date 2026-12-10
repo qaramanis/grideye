@@ -66,6 +66,7 @@ SNAPSHOT = Path(__file__).with_name("data") / "wx_forecast_latest.json"
 ENSEMBLE_URL = "https://ensemble-api.open-meteo.com/v1/ensemble"
 FLOOD_URL = "https://flood-api.open-meteo.com/v1/flood"
 MODELS = {"ecmwf_ifs025": "ECMWF IFS ENS", "icon_seamless": "DWD ICON-EPS"}
+MODEL_LABEL = {**MODELS, "multimodel": "Multi-model (ECMWF, ICON, GFS, Météo-France, KNMI, DMI, UKMO)"}
 HOURLY = ["temperature_2m", "relative_humidity_2m", "wind_speed_10m", "wind_gusts_10m", "precipitation", "snowfall"]
 DAYS = 7
 FLOOD_DAYS = 10
@@ -183,7 +184,13 @@ def _client() -> httpx.Client:
 
 def _get(c: httpx.Client, url: str, params: dict, tries: int = 5) -> dict | list:
     for k in range(tries):
-        r = c.get(url, params=params)
+        try:
+            r = c.get(url, params=params)
+        except httpx.TransportError:
+            if k == tries - 1:
+                raise
+            time.sleep(15 * (k + 1))
+            continue
         if r.status_code == 429 or r.status_code >= 500:
             time.sleep(min(90, 20 * (k + 1)))
             continue
@@ -217,6 +224,43 @@ def fetch_ensemble(model: str, points: list[dict], chunk: int = 10, pause: float
             if i + chunk < len(points):
                 time.sleep(pause)
     return out
+
+
+#: Fallback when the ensemble API cannot be reached: one run of each national and global model is one member
+#: (a multi-model ensemble). Fewer members, so the probability steps are coarse (1/7).
+MULTI_MODELS = ["ecmwf_ifs025", "icon_seamless", "gfs_seamless", "meteofrance_seamless", "knmi_seamless", "dmi_seamless", "ukmo_seamless"]
+FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+
+
+def fetch_multimodel(points: list[dict], chunk: int = 20, pause: float = 5.0) -> list[dict]:
+    """Deterministic runs of ``MULTI_MODELS`` per point, merged into ensemble-shaped blocks (model k = ``var_memberKK``)."""
+    merged: list[dict] = [{"hourly": {}} for _ in points]
+    used = []
+    with _client() as c:
+        for k, model in enumerate(MULTI_MODELS):
+            try:
+                blocks: list[dict] = []
+                for i in range(0, len(points), chunk):
+                    part = points[i:i + chunk]
+                    j = _get(c, FORECAST_URL, {"latitude": ",".join(f"{p['lat']}" for p in part), "longitude": ",".join(f"{p['lon']}" for p in part),
+                                               "hourly": ",".join(HOURLY), "models": model, "forecast_days": DAYS, "wind_speed_unit": "ms", "timezone": "UTC"})
+                    blocks += j if isinstance(j, list) else [j]
+                    time.sleep(pause)
+            except Exception:
+                continue
+            used.append(model)
+            sfx = "" if k == 0 else f"_member{k:02d}"
+            for m, b in zip(merged, blocks, strict=False):
+                h = b.get("hourly") or {}
+                m["hourly"].setdefault("time", h.get("time"))
+                for v in HOURLY:
+                    if h.get(v) is not None and len(h.get(v) or []) == len(m["hourly"]["time"] or []):
+                        m["hourly"][v + sfx] = h[v]
+    if not used:
+        raise RuntimeError("no model of the multi-model fallback answered")
+    for m in merged:
+        m["models_used"] = used
+    return merged
 
 
 def fetch_flood(rivers: list[dict], today: date, pause: float = 3.0) -> list[dict]:
@@ -405,11 +449,12 @@ def build(ens: dict[str, list[dict]], floods: list[dict] | None, previous: dict 
             if pct < MIN_PCT:
                 continue
             sev = round(statistics.fmean(v["severe_pct"] for v in by_model.values()))
-            agree = len(by_model) >= 2 and all(v["pct"] >= AGREE_PCT for v in by_model.values())
+            agree = (len(by_model) >= 2 and all(v["pct"] >= AGREE_PCT for v in by_model.values())) or \
+                ("multimodel" in by_model and by_model["multimodel"]["over"] >= 3)  # 3 independent models agree
             persistent = prev.get((pt["key"], kind, day), 0) >= MIN_PCT
             it = {"id": f"wx-{kind}-{pt['key']}-{day.replace('-', '')}", "kind": kind, "label": LABEL[kind], "point": pt["key"], "place": pt["name"],
                   "country": pt["country"], "lat": pt["lat"], "lon": pt["lon"], "day": day, "pct": pct, "severe_pct": sev, "ics": ics_for(kind, sev),
-                  "models": {MODELS[m]: v for m, v in by_model.items()}, "agree": agree, "persistent": persistent,
+                  "models": {MODEL_LABEL[m]: v for m, v in by_model.items()}, "agree": agree, "persistent": persistent,
                   "validation": "reported" if agree or persistent else "unconfirmed", "rule": RULES[kind]["text"], "unit": RULES[kind]["unit"]}
             if kind not in best or (pct, sev, best[kind]["day"]) > (best[kind]["pct"], best[kind]["severe_pct"], day):  # ties: the earliest day
                 best[kind] = {**it, "days_over": []}
@@ -460,6 +505,12 @@ def run(previous: dict | None = None, now: datetime | None = None, with_floods: 
             ens[m] = fetch_ensemble(m, POINTS)
         except Exception as e:  # one ensemble may fail; the other still gives probabilities
             errors.append(f"{MODELS[m]}: {type(e).__name__}: {str(e)[:200]}")
+    if not ens:
+        try:
+            ens["multimodel"] = fetch_multimodel(POINTS)
+            errors.append(f"Ensemble API unreachable: multi-model fallback with {', '.join(ens['multimodel'][0]['models_used'])}")
+        except Exception as e:
+            errors.append(f"Multi-model fallback: {type(e).__name__}: {str(e)[:200]}")
     floods = None
     if with_floods:
         try:
@@ -526,6 +577,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", default="", help="write the result as JSON to this path")
     ap.add_argument("--previous", default="", help="previous result JSON (for the persistence check); default: the database or the snapshot")
     ap.add_argument("--no-floods", action="store_true")
+    ap.add_argument("--dump", action="store_true", help="also print the result gzip+base64 on one log line (to copy it as the snapshot)")
     a = ap.parse_args(argv)
     previous = None
     if a.previous and Path(a.previous).exists():
@@ -545,6 +597,11 @@ def main(argv: list[str] | None = None) -> int:
         Path(a.out).write_text(json.dumps(res, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
     if a.store:
         print("stored run", store(res))
+    if a.dump:
+        import base64
+        import gzip
+
+        print("WXDUMP " + base64.b64encode(gzip.compress(json.dumps(res, ensure_ascii=False, default=str).encode())).decode())
     print(json.dumps({"counts": res["counts"], "coverage": res["coverage"], "errors": res["errors"], "runtime_s": res["runtime_s"],
                       "top": [(i["label"], i["place"], i["day"], i["pct"], i["sop"]["level"], i["show"]) for i in res["items"][:15]]}, indent=1, ensure_ascii=False))
     return 0
