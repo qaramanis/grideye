@@ -300,27 +300,103 @@ export const scenarioChatMessageSchema = z.object({
 });
 export type ScenarioChatMessage = z.infer<typeof scenarioChatMessageSchema>;
 
-/** Body of POST /api/scenario-chat. */
-export const scenarioChatBodySchema = z.object({
-  message: z.string().trim().min(1).max(2000),
-  /** The event that the person selected to start from. */
-  eventId: z.uuid().optional(),
-  /**
-   * The stored run of the current scenario of the page, if any (`scenario-chat-v3`: a chat can have
-   * many scenarios, and the person chooses the current one). The server reads its spec from `sim_run`:
-   * `update_scenario` changes that spec.
-   */
-  currentRunId: z.uuid().optional(),
-  /** The version of the current scenario: 1 after `create_scenario`, +1 for each update. */
-  currentVersion: z.number().int().min(1).max(1000).optional(),
-  /** The conversation so far, as the earlier answers gave it. */
-  history: z.array(scenarioChatMessageSchema).max(300),
+/** A number that the person types when they choose an option, for example the MW that a plant loses. */
+export const scenarioQuestionInputSchema = z.object({
+  unit: z.string().trim().min(1).max(16),
+  min: z.number().finite().optional(),
+  max: z.number().finite().optional(),
 });
+
+/** One option of a question of Claude (`ask_person`, `scenario-chat-v4`). */
+export const scenarioQuestionOptionSchema = z.object({
+  label: z.string().trim().min(1).max(80),
+  /** A short note under the label, for example the voltage of a line or the capacity of a plant. */
+  detail: z.string().trim().max(140).optional(),
+  input: scenarioQuestionInputSchema.optional(),
+});
+
+/**
+ * One question of Claude: the page shows it as one step of the form that takes the place of the box.
+ * The person chooses an option or writes an answer of their own ("Something else").
+ */
+export const scenarioQuestionSchema = z
+  .object({
+    id: z.string().trim().min(1).max(40),
+    /** A short name of the step, for example "What fails". */
+    header: z.string().trim().min(1).max(30),
+    question: z.string().trim().min(1).max(200),
+    options: z.array(scenarioQuestionOptionSchema).min(2).max(6),
+    /** The index of the option that is selected at the start. */
+    default: z.number().int().min(0),
+  })
+  .refine((question) => question.default < question.options.length, {
+    message: "The default must be the index of an option.",
+    path: ["default"],
+  });
+export type ScenarioQuestion = z.infer<typeof scenarioQuestionSchema>;
+
+/** The questions of one `ask_person` call: one to four steps. The ids are different. */
+export const scenarioQuestionsSchema = z
+  .array(scenarioQuestionSchema)
+  .min(1)
+  .max(4)
+  .refine((items) => new Set(items.map((item) => item.id)).size === items.length, {
+    message: "Each question needs its own id.",
+  });
+
+/** The answer of the person to one question. */
+export const scenarioAnswerSchema = z.object({
+  questionId: z.string().min(1).max(40),
+  /** The index of the chosen option. Null: the person wrote an answer of their own. */
+  option: z.number().int().min(0).nullable(),
+  /** The number of an option with an input. */
+  value: z.number().finite().nullable(),
+  /** The answer of their own ("Something else"). */
+  text: z.string().trim().max(500).nullable(),
+});
+export type ScenarioAnswer = z.infer<typeof scenarioAnswerSchema>;
+
+/**
+ * The reply to an `ask_person` call: the answers of the form, or a text that the person wrote in the box
+ * in place of the form. The server reads the questions from the conversation.
+ */
+export const scenarioReplySchema = z.object({
+  /** The id of the `ask_person` call, from the `questions` line of the answer stream. */
+  toolUseId: z.string().min(1).max(100),
+  answers: z.array(scenarioAnswerSchema).max(4),
+  text: z.string().trim().max(2000).optional(),
+});
+export type ScenarioReply = z.infer<typeof scenarioReplySchema>;
+
+/** Body of POST /api/scenario-chat: a message, or the reply to the questions of Claude. */
+export const scenarioChatBodySchema = z
+  .object({
+    message: z.string().trim().max(2000).default(""),
+    /** The reply to the questions of the last answer (`ask_person`). */
+    reply: scenarioReplySchema.optional(),
+    /** The event that the person selected to start from. */
+    eventId: z.uuid().optional(),
+    /**
+     * The stored run of the current scenario of the page, if any (`scenario-chat-v3`: a chat can have
+     * many scenarios, and the person chooses the current one). The server reads its spec from `sim_run`:
+     * `update_scenario` changes that spec.
+     */
+    currentRunId: z.uuid().optional(),
+    /** The version of the current scenario: 1 after `create_scenario`, +1 for each update. */
+    currentVersion: z.number().int().min(1).max(1000).optional(),
+    /** The conversation so far, as the earlier answers gave it. */
+    history: z.array(scenarioChatMessageSchema).max(300),
+  })
+  .refine((body) => body.message.length > 0 || body.reply !== undefined, {
+    message: "Write a message.",
+  });
 export type ScenarioChatBody = z.infer<typeof scenarioChatBodySchema>;
 
 /** How a turn ended. */
 export const scenarioChatStatusSchema = z.enum([
   "done",
+  /** Claude asked the person (`ask_person`): the next message is the reply. */
+  "asked",
   "refused",
   "truncated",
   "rounds",
@@ -358,6 +434,15 @@ export const scenarioChatEventSchema = z.discriminatedUnion("type", [
     version: z.number().int().min(1),
     answer: scenarioRunAnswerSchema,
     inputs: z.array(scenarioInputRowSchema),
+  }),
+  /**
+   * Claude asks the person for the numbers (`ask_person`). The page shows the questions as a form in
+   * place of the box. The turn then ends with the status `asked`.
+   */
+  z.object({
+    type: z.literal("questions"),
+    id: z.string(),
+    questions: scenarioQuestionsSchema,
   }),
   /** The turn ended. `messages` go at the end of the conversation, unchanged. */
   z.object({
