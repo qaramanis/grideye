@@ -4,8 +4,9 @@ Port of the rule drafter of the reference project's `scenarios/drafter.py` (TASK
 
 The engine drafts with rules only. A Claude draft is the job of `packages/ai` (CLAUDE.md §6):
 the caller sends the event and the request text to Claude together with `DraftContext` (the
-asset IDs, plant names and project keys that a draft can use), then sends each draft to
-`POST /v1/scenario/run`, which rejects a draft that is not a valid spec.
+asset IDs, plant names and project keys that a draft can use), then sends the drafts to
+`POST /v1/scenario/check`, which refuses a draft that is not a valid spec or that names an
+asset that the grid model does not have.
 
 A draft holds inputs only. It never holds a result: the engines calculate each number. The
 texts of an event and of a request are data. The rules read them with fixed patterns and never

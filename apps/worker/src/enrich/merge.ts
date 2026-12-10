@@ -11,6 +11,7 @@ import { MERGE } from "../config";
 import type { AppContext } from "../context";
 import type { Logger } from "../logger";
 import { addJob } from "../queues";
+import { requestAlertScan } from "../score/alerts";
 import { lockClustering, markSyndicatedCopies, refreshEvent } from "./cluster";
 
 const LOCK_KEY = "lock:merge";
@@ -312,6 +313,8 @@ export async function runMergeJob(context: AppContext, log: Logger) {
     const remaining = left?.count ?? 0;
     // Go on only after progress.
     if (remaining > 0 && !stop && checked > 0) await requestMerge(context);
+    // The checked events can now alert (alert-v0 waits for the merge check).
+    if (checked > 0) await requestAlertScan(context);
     log.info({ checked, stories, merged, requests, failed, remaining, stop }, "merge job done");
     return { status: "done", checked, stories, merged, requests, failed, remaining, stop };
   } finally {

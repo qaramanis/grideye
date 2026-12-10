@@ -159,15 +159,20 @@
   --balanced-subtle: #ecfdf3;
   --balanced-border: #abefc6;
 
-  /* Pure White Cloudflare Sidebar & Top Bar Chrome */
-  --sidebar: #ffffff;
+  /* The frame: the sidebar and the top bar are one grey (the user rule of 2026-12-09: grey, not
+     blue; set again on 2026-12-10). The hover fill is a darker grey; the current entry is white with
+     a hairline, and its mark is blue. The muted text has its own value here, because the muted text
+     of the page (4.35 on the frame) is too light for the grey.
+     Contrast (WCAG 2): ink on frame 14.4, on hover 13.1 · muted on frame 5.2, on hover 4.7
+     · blue on frame 6.2, on white 7.1 (non-text minimum: 3). */
+  --sidebar: #edf0f4;
   --sidebar-foreground: var(--foreground);
-  --sidebar-muted-foreground: var(--muted-foreground);
+  --sidebar-muted-foreground: #5e656f;
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #f3f4f6;
+  --sidebar-accent: #e1e6eb;
   --sidebar-accent-foreground: var(--foreground);
-  --sidebar-border: #e5e7eb;
+  --sidebar-border: #d9dde2;
   --sidebar-ring: var(--primary);
 
   /* Charts */

@@ -3,11 +3,15 @@
 import { migrateEnvSchema, parseEnv } from "@grideye/shared";
 import { createDb } from "./index";
 import { logger } from "./logger";
+import { seedScenarioStories } from "./seeds/scenario-stories";
 import { seedSources } from "./seeds/sources";
 
 type SeedStep = { name: string; run: (db: ReturnType<typeof createDb>["db"]) => Promise<number> };
 
-const steps: SeedStep[] = [{ name: "sources", run: seedSources }];
+const steps: SeedStep[] = [
+  { name: "sources", run: seedSources },
+  { name: "scenario stories", run: seedScenarioStories },
+];
 
 const env = parseEnv(migrateEnvSchema);
 const { db, close } = createDb(env.DATABASE_URL, { max: 1 });

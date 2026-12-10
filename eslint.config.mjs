@@ -7,7 +7,15 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  globalIgnores(["**/dist/**", "**/.turbo/**", "**/coverage/**", "apps/web/**", "apps/engine/**"]),
+  globalIgnores([
+    "**/dist/**",
+    "**/.turbo/**",
+    "**/coverage/**",
+    "apps/web/**",
+    "apps/engine/**",
+    // Generated from the engine's OpenAPI file (`pnpm gen:engine`).
+    "packages/engine-client/src/schema.d.ts",
+  ]),
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

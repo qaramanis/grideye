@@ -193,9 +193,15 @@ importers:
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.9.0(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@grideye/ai':
+        specifier: workspace:*
+        version: link:../../packages/ai
       '@grideye/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@grideye/engine-client':
+        specifier: workspace:*
+        version: link:../../packages/engine-client
       '@grideye/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -380,6 +386,12 @@ importers:
       drizzle-kit:
         specifier: 0.31.11
         version: 0.31.11
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
+  packages/engine-client:
+    devDependencies:
       typescript:
         specifier: ^5
         version: 5.9.3

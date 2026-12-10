@@ -379,6 +379,30 @@ def _targets(case: FlowCase) -> tuple[set[int], set[str], set[int], dict[int, fl
     return opened, lost_plants, lost_buses, derate
 
 
+GENERATION_TRIP_NEEDS = (
+    "A generation trip needs a modelled country (BE, DE, NL, FR, ...) and a MW > 0."
+)
+
+
+def check_targets(case: FlowCase) -> None:
+    """`ValueError` when the case names an asset that the grid model does not have.
+
+    `run` makes the same checks. This function is for a caller that must refuse a draft before
+    a person sees it (POST /v1/scenario/check). An unknown name in `lost_plant_names` is also an
+    error here: `run` ignores it, and the result would then not agree with the draft.
+    """
+    _targets(case)
+    names = {p.name for p in attached_plants()}
+    unknown = [name for name in case.lost_plant_names if name not in names]
+    if unknown:
+        msg = f"Unknown plant, or it is not attached to the modelled network: {unknown[0]}"
+        raise ValueError(msg)
+    if case.disruption == "generation_trip":
+        cc = (case.country or "BE").upper()
+        if cc not in network().country or (case.mw or 0.0) <= 0:
+            raise ValueError(GENERATION_TRIP_NEEDS)
+
+
 def run(case: FlowCase, top: int = 15) -> LoadFlowResult:
     """Baseline and risk-case flows for one disruption."""
     net = network()
@@ -396,8 +420,7 @@ def run(case: FlowCase, top: int = 15) -> LoadFlowResult:
         mw = case.mw or 0.0
         cc_idx = np.array([i for i, c in enumerate(net.country) if c == cc], dtype=np.intp)
         if not len(cc_idx) or mw <= 0:
-            msg = "A generation trip needs a modelled country (BE, DE, NL, FR, ...) and a MW > 0."
-            raise ValueError(msg)
+            raise ValueError(GENERATION_TRIP_NEEDS)
         inj1[cc_idx] -= mw / len(cc_idx)  # distributed units: equal parts over the substations
         running = [p for p in plants if p.name not in lost_plants]
         weights = np.array([p.mw for p in running])

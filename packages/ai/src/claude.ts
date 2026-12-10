@@ -53,7 +53,7 @@ export interface ClaudeClient {
   ): Promise<StructuredResult<z.infer<Schema>>>;
 }
 
-function toUsage(usage: Anthropic.Beta.BetaUsage): LlmTokenUsage {
+export function toUsage(usage: Anthropic.Beta.BetaUsage): LlmTokenUsage {
   return {
     inputTokens: usage.input_tokens,
     outputTokens: usage.output_tokens,
@@ -62,7 +62,7 @@ function toUsage(usage: Anthropic.Beta.BetaUsage): LlmTokenUsage {
   };
 }
 
-function toLlmError(error: unknown): LlmError {
+export function toLlmError(error: unknown): LlmError {
   // The most specific classes first. The SDK already tried a retriable error again (maxRetries).
   if (
     error instanceof Anthropic.AuthenticationError ||

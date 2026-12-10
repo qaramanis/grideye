@@ -36,6 +36,13 @@
       "when": 1796839677288,
       "tag": "0004_event_gate_merge",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796894601491,
+      "tag": "0005_scenario_story",
+      "breakpoints": true
     }
   ]
 }

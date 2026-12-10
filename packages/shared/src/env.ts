@@ -70,6 +70,37 @@ export const llmEnvSchema = z.object({
   EVENT_MIN_RELEVANCE: z.coerce.number().int().min(1).max(3).default(2),
 });
 
+/** An optional URL. An empty value in .env means "not set". */
+const optionalUrl = (options: Parameters<typeof z.url>[0]) =>
+  z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.url(options).optional(),
+  );
+
+/**
+ * The alert bot (CLAUDE.md §4 `notify`, TASKS.md T6.2). The channels are Slack (decision D1, 2026-12-10)
+ * and Microsoft Teams; each one is on when its webhook is set. In `sandbox` mode the worker only records
+ * each message. It contacts a channel only in `live` mode.
+ */
+export const notifyEnvSchema = z.object({
+  NOTIFY_MODE: notifyModeSchema.default("sandbox"),
+  /**
+   * A Slack incoming webhook (a secret: it lets anyone post to the channel). Only a
+   * `https://hooks.slack.com/...` address is accepted.
+   */
+  SLACK_WEBHOOK_URL: optionalUrl({ protocol: /^https$/, hostname: /^hooks\.slack\.com$/ }),
+  /**
+   * A Teams Workflows webhook (template "Send webhook alerts to a channel"; a secret too). Only a Power
+   * Automate address is accepted: `*.environment.api.powerplatform.com`, or the older `*.logic.azure.com`.
+   */
+  TEAMS_WEBHOOK_URL: optionalUrl({
+    protocol: /^https$/,
+    hostname: /\.(environment\.api\.powerplatform\.com|logic\.azure\.com)$/,
+  }),
+  /** Base URL of the web app, for the links in the messages. */
+  APP_PUBLIC_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3000"),
+});
+
 /** apps/worker */
 export const workerEnvSchema = baseEnvSchema
   .extend(databaseEnvSchema.shape)
@@ -77,18 +108,53 @@ export const workerEnvSchema = baseEnvSchema
   .extend(embeddingsEnvSchema.shape)
   .extend(ingestEnvSchema.shape)
   .extend(llmEnvSchema.shape)
+  .extend(notifyEnvSchema.shape)
   .extend({
     WORKER_PORT: port.default(3001),
     /** Protects Bull Board and the admin actions. At least 16 characters. */
     ADMIN_TOKEN: z.string().min(16),
     /** Base URL of the engine (apps/engine). */
     ENGINE_URL: z.url().default("http://127.0.0.1:8000"),
-    NOTIFY_MODE: notifyModeSchema.default("sandbox"),
+  })
+  .superRefine((env, ctx) => {
+    if (env.NOTIFY_MODE === "live" && !env.SLACK_WEBHOOK_URL && !env.TEAMS_WEBHOOK_URL) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["NOTIFY_MODE"],
+        message: "NOTIFY_MODE=live needs SLACK_WEBHOOK_URL or TEAMS_WEBHOOK_URL",
+      });
+    }
   });
 export type WorkerEnv = z.infer<typeof workerEnvSchema>;
 
+/**
+ * The scenario chat of apps/web (TASKS.md T7.14): Claude with the scenario builder as its tools. With no
+ * key, the page /scenario-builder says that the chat is off, and the page /scenarios still works.
+ */
+export const scenarioChatEnvSchema = z.object({
+  ANTHROPIC_API_KEY: optionalSecret,
+  LLM_MODEL_SCENARIO: z.string().min(1).default("claude-sonnet-5-5"),
+  LLM_EFFORT_SCENARIO: z.enum(["low", "medium", "high"]).default("medium"),
+  /** All tokens of the chat for one UTC day. 0 stops the chat. */
+  LLM_DAILY_TOKEN_BUDGET_SCENARIO: z.coerce.number().int().min(0).default(500_000),
+  /**
+   * The Claude draft of the page /scenarios (`scenario-draft-v1`, TASKS.md T6.6): one structured call
+   * for each new event or request, with the model LLM_MODEL_SCENARIO. With no key, or with the budget
+   * used, the page shows the rule drafts of the engine.
+   */
+  LLM_EFFORT_SCENARIO_DRAFT: z.enum(["low", "medium", "high"]).default("low"),
+  /** All tokens of the scenario draft for one UTC day. 0 stops the Claude draft. */
+  LLM_DAILY_TOKEN_BUDGET_SCENARIO_DRAFT: z.coerce.number().int().min(0).default(200_000),
+});
+
 /** apps/web (server side) */
-export const webEnvSchema = baseEnvSchema.extend(databaseEnvSchema.shape);
+export const webEnvSchema = baseEnvSchema
+  .extend(databaseEnvSchema.shape)
+  .extend(scenarioChatEnvSchema.shape)
+  .extend({
+    /** Base URL of the engine (apps/engine). The scenario builder calls it (TASKS.md T6.6). */
+    ENGINE_URL: z.url().default("http://127.0.0.1:8000"),
+  });
 export type WebEnv = z.infer<typeof webEnvSchema>;
 
 /** packages/db migrate script and the `migrate` container */

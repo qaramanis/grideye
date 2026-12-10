@@ -18,4 +18,18 @@ export const queryKeys = {
     /** The active events with a point, for the pins of the map. */
     map: () => [...queryKeys.events.all, "map"] as const,
   },
+  scenarios: {
+    all: ["scenarios"] as const,
+    /** The list of the stored scenario runs. */
+    runs: () => [...queryKeys.scenarios.all, "runs"] as const,
+    /** One stored run with its result. A stored run does not change. */
+    run: (runId: string) => [...queryKeys.scenarios.all, "run", runId] as const,
+    /** The scenario picker of the live map. It is under `runs`, so a new run refreshes it too. */
+    mapList: () => [...queryKeys.scenarios.runs(), "map"] as const,
+    /** The saved runs that match a search text (the start of the Scenario Builder). Under `runs`. */
+    search: (q: string, limit: number) =>
+      [...queryKeys.scenarios.runs(), "search", { q, limit }] as const,
+    /** One run for the live map, with its story. */
+    map: (runId: string) => [...queryKeys.scenarios.all, "map", runId] as const,
+  },
 } as const;

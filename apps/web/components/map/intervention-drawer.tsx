@@ -6,7 +6,6 @@ import {
   ArrowUpRight,
   Check,
   CheckCircle2,
-  Clock,
   MapPin,
   MessageSquare,
   Newspaper,
@@ -19,7 +18,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import {
-  type RebalanceOption,
+  type ScenarioAction,
   type SimNewsPin,
   type SimSourceType,
   type SimStage,
@@ -32,6 +31,14 @@ function PinSourceIcon({ type }: { type: SimSourceType }) {
   if (type === "local_news") return <Newspaper className="size-3 shrink-0" />;
   if (type === "police_alert") return <Siren className="size-3 shrink-0" />;
   return <Zap className="size-3 shrink-0" />;
+}
+
+const eur = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
+const whole = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
+
+/** A euro amount in millions (engine numbers in EUR). */
+function meur(value: number): string {
+  return `€${eur.format(value / 1_000_000)}m`;
 }
 
 /** Visual 0-120% thermal load gauge with a 100% thermal limit notch. */
@@ -69,27 +76,31 @@ function ThermalBar({
 
 export function InterventionDrawer({
   scenario,
+  status,
+  error,
   stage,
   selectedPinId,
-  previewOption,
-  approvedOption,
+  previewAction,
+  approvedAction,
   approvedAt,
   onJumpStage,
   onSelectPin,
-  onPreviewOption,
-  onApproveOption,
+  onPreviewAction,
+  onApproveAction,
   onReset,
 }: {
-  scenario: SimulationScenario;
+  scenario: SimulationScenario | null;
+  status: "pending" | "error" | "success";
+  error: Error | null;
   stage: SimStage;
   selectedPinId: string | null;
-  previewOption: RebalanceOption | null;
-  approvedOption: RebalanceOption | null;
+  previewAction: ScenarioAction | null;
+  approvedAction: ScenarioAction | null;
   approvedAt: string | null;
   onJumpStage: (s: SimStage) => void;
   onSelectPin: (pin: SimNewsPin) => void;
-  onPreviewOption: (opt: RebalanceOption) => void;
-  onApproveOption: (opt: RebalanceOption) => void;
+  onPreviewAction: (action: ScenarioAction) => void;
+  onApproveAction: (action: ScenarioAction) => void;
   onReset: () => void;
 }) {
   const pins = useMemo(() => visibleScenarioPins(scenario, stage), [scenario, stage]);
@@ -102,10 +113,36 @@ export function InterventionDrawer({
 
   if (stage === 0) return null;
 
-  const activeOption = approvedOption ?? previewOption ?? scenario.rebalanceOptions[0];
-  const baseTel = scenario.telemetry[stage];
-  const livePeakPct =
-    stage === 4 && approvedOption ? approvedOption.maxLoadingAfterPct : baseTel.peakLoadPct;
+  const shell =
+    "absolute top-3 right-3 bottom-3 z-10 flex w-[316px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-lg border border-border-strong bg-card text-card-foreground shadow-sm";
+
+  if (!scenario) {
+    return (
+      <aside aria-label="Scenario panel" className={shell}>
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground">
+          {status === "error" ? (
+            <>
+              <p className="text-critical">The scenario did not load.</p>
+              <p>{error?.message ?? "Try again, or choose another scenario."}</p>
+              <Button size="xs" variant="outline" onClick={onReset}>
+                Reset
+              </Button>
+            </>
+          ) : status === "success" ? (
+            <p>There is no scenario to play. Calculate one on the Scenarios page.</p>
+          ) : (
+            <p>Loading the scenario…</p>
+          )}
+        </div>
+      </aside>
+    );
+  }
+
+  const telemetry = scenario.telemetry[stage];
+  const result = scenario.result;
+  const cost = result.outputs.elia_cost_eur;
+  const unserved = result.outputs.unserved_mwh;
+  const activeAction = approvedAction ?? previewAction;
 
   const tone: "primary" | "warning" | "critical" | "balanced" =
     stage === 3 ? "critical" : stage === 2 ? "warning" : stage === 4 ? "balanced" : "primary";
@@ -129,10 +166,7 @@ export function InterventionDrawer({
           : "bg-primary";
 
   return (
-    <aside
-      aria-label="Map SCADA indicator HUD"
-      className="absolute top-3 right-3 bottom-3 z-10 flex w-[316px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-lg border border-border-strong bg-card text-card-foreground shadow-sm"
-    >
+    <aside aria-label="Scenario panel" className={shell}>
       {/* 1. Compact LED + Clickable 4-Step Escalation Indicator */}
       <div className={`shrink-0 border-b px-3 py-2.5 ${headerTone}`}>
         <div className="flex items-center justify-between gap-2">
@@ -153,11 +187,11 @@ export function InterventionDrawer({
               ) : (
                 <Radio className="size-3.5" />
               )}
-              {baseTel.code}
+              {telemetry.code}
             </span>
           </div>
-          <span className="truncate rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[9px] font-semibold text-muted-foreground">
-            SIM · {scenario.target.shortName}
+          <span className="truncate rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[9px] font-semibold text-model">
+            MODEL · {scenario.target.shortName}
           </span>
         </div>
 
@@ -165,16 +199,15 @@ export function InterventionDrawer({
         <div className="mt-2 grid grid-cols-4 gap-1">
           {([1, 2, 3, 4] as const).map((stepNum, i) => {
             const active = stage >= stepNum;
-            const segColor =
-              !active
-                ? "bg-muted"
-                : stepNum === 4
-                  ? "bg-balanced"
-                  : stepNum === 3
-                    ? "bg-critical"
-                    : stepNum === 2
-                      ? "bg-warning"
-                      : "bg-primary";
+            const segColor = !active
+              ? "bg-muted"
+              : stepNum === 4
+                ? "bg-balanced"
+                : stepNum === 3
+                  ? "bg-critical"
+                  : stepNum === 2
+                    ? "bg-warning"
+                    : "bg-primary";
             return (
               <button
                 key={stepNum}
@@ -193,12 +226,15 @@ export function InterventionDrawer({
         </div>
       </div>
 
-      {/* 2. Live SCADA Telemetry Strip */}
+      {/* 2. Engine numbers of the stage: baseline (stages 1-2) or risk case (stages 3-4) */}
       <div className="shrink-0 border-b border-border bg-background px-3 py-2">
-        <div className="flex items-center justify-between text-[10.5px]">
+        <div
+          className="flex items-center justify-between text-[10.5px]"
+          title="Highest loading of the lines of this scenario, in % of the line rating (engine DC load flow)"
+        >
           <span className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide text-muted-foreground">
             <Activity className="size-3" />
-            Peak 380 kV
+            Peak line loading
           </span>
           <span
             className={`font-mono text-xs font-bold tabular-nums ${
@@ -211,139 +247,176 @@ export function InterventionDrawer({
                     : "text-primary"
             }`}
           >
-            {livePeakPct}%
-            {stage === 3 && activeOption ? (
-              <span className="ml-1 text-balanced">→ {activeOption.maxLoadingAfterPct}%</span>
-            ) : null}
+            {telemetry.peakLoadPct === null ? "—" : `${whole.format(telemetry.peakLoadPct)}%`}
           </span>
         </div>
-        <div className="mt-1">
-          <ThermalBar pct={livePeakPct} tone={tone} />
-        </div>
+        {telemetry.peakLoadPct !== null ? (
+          <div className="mt-1">
+            <ThermalBar pct={telemetry.peakLoadPct} tone={tone} />
+          </div>
+        ) : null}
 
-        <div className="mt-1.5 grid grid-cols-4 gap-1 text-center font-mono tabular-nums">
-          <div className="rounded border border-border bg-card py-1">
-            <div className="text-[8px] uppercase text-muted-foreground">Freq</div>
+        <div className="mt-1.5 grid grid-cols-3 gap-1 text-center font-mono tabular-nums">
+          <div
+            className="rounded border border-border bg-card py-1"
+            title="Lines above 100% of their rating in the risk case that are not above it in the baseline (count)"
+          >
+            <div className="text-[8px] uppercase text-muted-foreground">New overloads</div>
             <div
               className={`text-[10.5px] font-bold ${
-                stage === 3 ? "text-critical" : stage === 2 ? "text-warning" : "text-foreground"
+                telemetry.newOverloads > 0 ? "text-critical" : "text-foreground"
               }`}
             >
-              {baseTel.freqHz.toFixed(2)}
+              {telemetry.newOverloads}
             </div>
           </div>
-          <div className="rounded border border-border bg-card py-1">
-            <div className="text-[8px] uppercase text-muted-foreground">MW</div>
+          <div
+            className="rounded border border-border bg-card py-1"
+            title="Load that the event cuts off, in MW (engine DC load flow)"
+          >
+            <div className="text-[8px] uppercase text-muted-foreground">Cut off, MW</div>
             <div
               className={`text-[10.5px] font-bold ${
-                baseTel.mwDelta < -100
-                  ? "text-critical"
-                  : baseTel.mwDelta < 0
-                    ? "text-warning"
-                    : "text-balanced"
+                telemetry.unservedMw > 0 ? "text-critical" : "text-foreground"
               }`}
             >
-              {baseTel.mwDelta === 0 ? "0" : baseTel.mwDelta}
+              {whole.format(telemetry.unservedMw)}
             </div>
           </div>
-          <div className="rounded border border-border bg-card py-1">
-            <div className="text-[8px] uppercase text-muted-foreground">VoLL/h</div>
-            <div
-              className={`text-[10.5px] font-bold ${
-                baseTel.vollRiskMeurHr >= 5
-                  ? "text-critical"
-                  : baseTel.vollRiskMeurHr > 0
-                    ? "text-warning"
-                    : "text-balanced"
-              }`}
-            >
-              €{baseTel.vollRiskMeurHr.toFixed(1)}M
-            </div>
-          </div>
-          <div className="rounded border border-border bg-card py-1">
+          <div
+            className="rounded border border-border bg-card py-1"
+            title="Synthetic posts of the demo story on the map (count). Not real data."
+          >
             <div className="text-[8px] uppercase text-muted-foreground">Posts</div>
             <div className="text-[10.5px] font-bold text-foreground">{pins.length}</div>
           </div>
         </div>
+        <p className="mt-1.5 text-[10px] leading-4 text-muted-foreground">
+          {stage >= 3 ? "Risk case" : "Baseline"} of the engine (
+          {result.load_flow?.model_version ?? result.engine_version}). Model output, not a
+          measurement.
+        </p>
       </div>
 
-      {/* 3. Action Area + Compact Selected Signal Context */}
+      {/* 3. Engine result, actions and the selected post */}
       <div className="flex min-h-0 flex-1 flex-col space-y-2 overflow-y-auto px-3 py-2 text-xs">
-        {stage === 3 ? (
+        {stage >= 3 ? (
+          <section className="space-y-1 rounded-lg border border-border bg-background p-2 text-[11px]">
+            <p className="line-clamp-3 leading-4 text-foreground">{scenario.headline}</p>
+            <dl className="grid grid-cols-2 gap-1 font-mono text-[10px] tabular-nums">
+              <div title={cost.definition}>
+                <dt className="text-muted-foreground">Cost for Elia</dt>
+                <dd className="font-bold text-foreground">
+                  {cost.value === null ? "not calculated" : meur(cost.value)}
+                  {cost.value !== null ? (
+                    <span className="font-normal text-muted-foreground">
+                      {" "}
+                      / {cost.period_hours} h
+                    </span>
+                  ) : null}
+                </dd>
+              </div>
+              <div title={unserved.definition}>
+                <dt className="text-muted-foreground">Energy not served</dt>
+                <dd className="font-bold text-foreground">
+                  {unserved.value === null
+                    ? "not calculated"
+                    : `${whole.format(unserved.value)} ${unserved.unit}`}
+                </dd>
+              </div>
+            </dl>
+          </section>
+        ) : null}
+
+        {stage === 3 && scenario.actions.length > 0 ? (
           <section className="space-y-1.5 rounded-lg border border-critical-border bg-critical-subtle p-2">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-critical">
                 <Zap className="size-3" />
-                Quick Reroute
+                Engine actions
               </span>
               <Link
-                href="/balancer"
+                href="/operations/grid-balancer"
                 className="inline-flex items-center gap-0.5 font-mono text-[9.5px] font-semibold text-primary hover:underline"
               >
                 Full Balancer
                 <ArrowUpRight className="size-3" />
               </Link>
             </div>
+            {scenario.actionsGated ? (
+              <p className="text-[10px] leading-4 text-foreground-soft">
+                The evidence is weak, so each action waits for a confirmation.
+              </p>
+            ) : null}
 
-            <div className="grid grid-cols-3 gap-1">
-              {scenario.rebalanceOptions.map((opt) => {
-                const isSelected = activeOption?.id === opt.id;
+            <div className="space-y-1">
+              {scenario.actions.map((action) => {
+                const isSelected = activeAction?.id === action.id;
                 return (
                   <button
-                    key={opt.id}
+                    key={action.id}
                     type="button"
-                    onClick={() => onPreviewOption(opt)}
-                    className={`cursor-pointer rounded-md border px-1.5 py-1.5 text-center transition-colors ${
+                    onClick={() => onPreviewAction(action)}
+                    className={`w-full cursor-pointer rounded-md border px-2 py-1.5 text-left transition-colors ${
                       isSelected
                         ? "border-balanced bg-card ring-1 ring-balanced"
                         : "border-border bg-card hover:border-border-strong"
                     }`}
                   >
-                    <div className="font-mono text-[10px] font-bold text-foreground">
-                      Opt {opt.code}
+                    <div className="line-clamp-2 text-[10.5px] leading-4 font-medium text-foreground">
+                      {action.rank}. {action.label}
                     </div>
-                    <div className="font-mono text-xs font-bold tabular-nums text-balanced">
-                      {opt.maxLoadingAfterPct}%
-                    </div>
-                    <div className="inline-flex items-center gap-0.5 font-mono text-[9px] text-muted-foreground">
-                      <Clock className="size-2.5" />
-                      {opt.dispatchTimeMinutes}m
+                    <div className="mt-0.5 flex items-center justify-between gap-1 font-mono text-[9px] text-muted-foreground">
+                      <span className="truncate">
+                        {action.owner} · {action.horizonLabel}
+                      </span>
+                      {action.eurAtStake !== null ? (
+                        <span className="shrink-0" title={action.eurBasis}>
+                          {meur(action.eurAtStake)} at stake
+                        </span>
+                      ) : null}
                     </div>
                   </button>
                 );
               })}
             </div>
 
-            {activeOption ? (
+            {activeAction ? (
               <Button
                 size="sm"
                 className="h-7 w-full gap-1 bg-balanced text-[11px] font-bold text-balanced-foreground hover:bg-balanced"
-                onClick={() => onApproveOption(activeOption)}
+                onClick={() => onApproveAction(activeAction)}
               >
                 <Check className="size-3.5" />
-                Confirm {activeOption.code} · {activeOption.shortLabel}
+                Set action {activeAction.rank}
               </Button>
             ) : null}
           </section>
         ) : null}
 
-        {stage === 4 && approvedOption ? (
+        {stage === 4 && approvedAction ? (
           <section className="space-y-1.5 rounded-lg border border-balanced-border bg-balanced-subtle p-2">
-            <div className="flex items-center justify-between gap-1">
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-balanced">
-                <CheckCircle2 className="size-3.5" />
-                {approvedOption.code} · {approvedOption.shortLabel}
+            <div className="flex items-start justify-between gap-1">
+              <span className="inline-flex items-start gap-1 text-[11px] font-bold text-balanced">
+                <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" />
+                <span className="line-clamp-3">
+                  {approvedAction.rank}. {approvedAction.label}
+                </span>
               </span>
               {approvedAt ? (
-                <span className="font-mono text-[9px] text-muted-foreground">{approvedAt}</span>
+                <span className="shrink-0 font-mono text-[9px] text-muted-foreground">
+                  {approvedAt}
+                </span>
               ) : null}
             </div>
-            <div className="flex items-center justify-between font-mono text-[10px] tabular-nums">
-              <span className="font-bold text-balanced">{approvedOption.maxLoadingAfterPct}% peak</span>
-              <span className="font-bold text-balanced">
-                €{(approvedOption.avoidedVollMeurPerHr - approvedOption.estimatedCostMeurPerHr).toFixed(2)}M/h saved
-              </span>
-              <Button size="xs" variant="outline" onClick={onReset} className="h-5 px-1.5 text-[9.5px]">
+            <div className="flex items-center justify-between gap-2 text-[10px] text-foreground-soft">
+              <span>The engine did not calculate the grid after this action.</span>
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={onReset}
+                className="h-5 shrink-0 px-1.5 text-[9.5px]"
+              >
                 Reset
               </Button>
             </div>
@@ -370,53 +443,59 @@ export function InterventionDrawer({
           </section>
         ) : null}
 
-        <section className="space-y-1">
-          <div className="flex items-center justify-between font-mono text-[9.5px] uppercase text-muted-foreground">
-            <span>Latest Signals</span>
-            <Link
-              href="/signals"
-              className="inline-flex items-center gap-0.5 font-semibold text-primary hover:underline"
-            >
-              All {pins.length}
-              <ArrowUpRight className="size-3" />
-            </Link>
-          </div>
-          {newestPins.map((pin) => (
-            <button
-              key={pin.id}
-              type="button"
-              onClick={() => onSelectPin(pin)}
-              className={`flex w-full cursor-pointer items-center gap-1.5 rounded border px-2 py-1 text-left transition-colors ${
-                inspectedPin?.id === pin.id
-                  ? "border-primary-border bg-primary-subtle"
-                  : "border-border bg-card hover:bg-muted"
-              }`}
-            >
-              <span className="text-muted-foreground">
-                <PinSourceIcon type={pin.sourceType} />
-              </span>
-              <span className="flex-1 truncate text-[10.5px] font-medium text-foreground">
-                {pin.shortTag}
-              </span>
-              <span className="shrink-0 font-mono text-[9px] text-muted-foreground">
-                {pin.timestampOffset}
-              </span>
-            </button>
-          ))}
-        </section>
+        {scenario.pins.length > 0 ? (
+          <section className="space-y-1">
+            <div className="flex items-center justify-between font-mono text-[9.5px] uppercase text-muted-foreground">
+              <span>Latest posts · synthetic</span>
+              <Link
+                href="/monitoring/signals"
+                className="inline-flex items-center gap-0.5 font-semibold text-primary hover:underline"
+              >
+                All {pins.length}
+                <ArrowUpRight className="size-3" />
+              </Link>
+            </div>
+            {newestPins.map((pin) => (
+              <button
+                key={pin.id}
+                type="button"
+                onClick={() => onSelectPin(pin)}
+                className={`flex w-full cursor-pointer items-center gap-1.5 rounded border px-2 py-1 text-left transition-colors ${
+                  inspectedPin?.id === pin.id
+                    ? "border-primary-border bg-primary-subtle"
+                    : "border-border bg-card hover:bg-muted"
+                }`}
+              >
+                <span className="text-muted-foreground">
+                  <PinSourceIcon type={pin.sourceType} />
+                </span>
+                <span className="flex-1 truncate text-[10.5px] font-medium text-foreground">
+                  {pin.shortTag}
+                </span>
+                <span className="shrink-0 font-mono text-[9px] text-muted-foreground">
+                  {pin.timestampOffset}
+                </span>
+              </button>
+            ))}
+          </section>
+        ) : (
+          <p className="text-[10.5px] leading-4 text-muted-foreground">
+            This scenario has no story, so the map shows no posts.
+          </p>
+        )}
       </div>
 
       {/* Footer Quick Sub-Page Switcher */}
       <div className="grid shrink-0 grid-cols-2 gap-1.5 border-t border-border bg-background p-2">
         <Link
-          href="/signals"
+          href="/monitoring/signals"
           className="inline-flex items-center justify-center gap-1 rounded-md border border-border bg-card px-2 py-1.5 font-mono text-[10.5px] font-semibold text-foreground hover:bg-muted"
         >
           Signals ({pins.length})
           <ArrowUpRight className="size-3" />
         </Link>
         <Link
-          href="/balancer"
+          href="/operations/grid-balancer"
           className="inline-flex items-center justify-center gap-1 rounded-md border border-border bg-card px-2 py-1.5 font-mono text-[10.5px] font-semibold text-foreground hover:bg-muted"
         >
           Grid Balancer

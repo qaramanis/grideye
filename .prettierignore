@@ -7,6 +7,7 @@ pnpm-lock.yaml
 **/next-env.d.ts
 apps/web/AGENTS.md
 apps/engine/
+packages/engine-client/src/schema.d.ts
 
 # Team documents keep their own layout
 CLAUDE.md

@@ -779,7 +779,7 @@ export const simRun = pgTable(
   "sim_run",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    /** delay_estimate, finance_compare, grid_screen or grid_zonal. */
+    /** delay_estimate, finance_compare, grid_screen, grid_zonal or scenario_run. */
     kind: text("kind").notNull(),
     projectId: uuid("project_id").references(() => project.id, { onDelete: "set null" }),
     inputHash: text("input_hash").notNull(),
@@ -796,6 +796,33 @@ export const simRun = pgTable(
     index("sim_run_project_idx").on(t.projectId),
   ],
 );
+
+/**
+ * The story of a demo scenario of the live map (TASKS.md T7.15): the made-up posts and stage names that
+ * play around one engine scenario. The posts are synthetic (`data_origin`), never real data. The engine
+ * calculates the grid of the story from `spec`, and `sim_run_id` points to that run. The seed command
+ * owns the rows (`seeds/scenario-stories.ts`): change a story there.
+ */
+export const scenarioStory = pgTable("scenario_story", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** Stable key, for example `drogenbos_attack`. */
+  key: text("key").notNull().unique(),
+  /** Order in the scenario list of the map. */
+  position: integer("position").notNull().default(0),
+  title: text("title").notNull(),
+  shortTitle: text("short_title").notNull(),
+  category: text("category").notNull(),
+  /** The `scenario-spec-v3` document that the engine runs for this story. */
+  spec: jsonb("spec").notNull(),
+  /** Stage names, the asset and its area, and the synthetic posts (`mapStoryContentSchema`). */
+  content: jsonb("content").notNull(),
+  dataOrigin: dataOrigin("data_origin").notNull().default("synthetic"),
+  /** Where the story comes from. */
+  source: text("source").notNull(),
+  /** The engine run of `spec`. Null until the web app runs it (again after a change of `spec`). */
+  simRunId: uuid("sim_run_id").references(() => simRun.id, { onDelete: "set null" }),
+  ...timestamps,
+});
 
 // ─── Operations ─────────────────────────────────────────────────────────────────────────────────
 

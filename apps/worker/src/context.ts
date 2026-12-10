@@ -4,6 +4,7 @@ import type { Db } from "@grideye/db";
 import type { WorkerEnv } from "@grideye/shared";
 import type { Redis } from "ioredis";
 import type { Logger } from "./logger";
+import type { ChannelAdapter } from "./notify/message";
 import type { Queues } from "./queues";
 
 export interface AppContext {
@@ -18,4 +19,6 @@ export interface AppContext {
   classifier: ClassifyClient | null;
   /** Null when ANTHROPIC_API_KEY is not set: no story merge. */
   merger: MergeClient | null;
+  /** The alert-bot channels (Slack, Teams): one for each webhook that is set. Empty: messages are only recorded. */
+  notifiers: ChannelAdapter[];
 }
