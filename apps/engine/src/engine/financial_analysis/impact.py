@@ -6,8 +6,25 @@ from collections.abc import Mapping
 from typing import Any
 
 from engine.financial_analysis.valuation import _number
+from engine.models import EngineResponse
 
 IMPACT_VERSION = "impact-v1"
+
+
+class SystemImpactResponse(EngineResponse):
+    model_version: str
+    simulation_hours: float
+    baseline_system_cost_m_eur: float
+    scenario_system_cost_m_eur: float
+    incremental_model_cost_m_eur: float
+    incremental_unserved_energy_mwh: float
+    embedded_penalty_m_eur: float
+    incremental_non_shedding_cost_m_eur: float
+    incremental_societal_loss_m_eur: float | None
+    adjusted_economic_cost_m_eur: float | None
+    voll_eur_mwh: float | None
+    model_penalty_eur_mwh: float
+    perspective: str
 
 
 def calculate_system_impact(

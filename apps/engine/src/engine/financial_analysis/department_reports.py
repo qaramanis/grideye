@@ -897,12 +897,7 @@ def _alternatives(
     return out
 
 
-def generate_department_reports(
-    req: DepartmentReportsRequest,
-    *,
-    generated_at: datetime | None = None,
-) -> DepartmentReportsResponse:
-    scenario, analysis = req.scenario, req.analysis
+def validate_analysis_run(scenario: ScenarioRunResponse, analysis: CostOfDisruptionResponse) -> str:
     digest = scenario_run_hash(scenario)
     if (
         scenario.spec_hash != spec_hash(scenario.spec)
@@ -916,6 +911,31 @@ def generate_department_reports(
         or analysis.screening.assumptions != scenario.assumptions
     ):
         raise ValueError("Cost of Disruption analysis must come from this exact scenario run.")
+    return digest
+
+
+def financial_report_metrics(
+    scenario: ScenarioRunResponse, analysis: CostOfDisruptionResponse
+) -> list[ReportMetric]:
+    assumptions = {item.name: item for item in analysis.assumptions}
+    return [
+        *_project_metrics(analysis, assumptions),
+        *_operational_metrics(scenario, analysis),
+        *_societal_metrics(analysis, assumptions, has_grid=scenario.load_flow is not None),
+    ]
+
+
+def departments_for_metric(metric_id: str) -> list[Department]:
+    return [department for department, metrics in _SELECTION.items() if metric_id in metrics]
+
+
+def generate_department_reports(
+    req: DepartmentReportsRequest,
+    *,
+    generated_at: datetime | None = None,
+) -> DepartmentReportsResponse:
+    scenario, analysis = req.scenario, req.analysis
+    digest = validate_analysis_run(scenario, analysis)
     evidence = req.evidence
     status = scenario.actions.evidence_status
     if evidence is not None:
@@ -927,11 +947,7 @@ def generate_department_reports(
     applicable = _applicable(req)
     selected = list(_LABELS) if req.department == "all" else [req.department]
     assumptions = {item.name: item for item in analysis.assumptions}
-    metrics = [
-        *_project_metrics(analysis, assumptions),
-        *_operational_metrics(scenario, analysis),
-        *_societal_metrics(analysis, assumptions, has_grid=scenario.load_flow is not None),
-    ]
+    metrics = financial_report_metrics(scenario, analysis)
     if any(
         department in applicable
         for department in selected

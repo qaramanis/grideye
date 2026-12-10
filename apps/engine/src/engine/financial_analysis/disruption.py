@@ -257,9 +257,16 @@ _VALUATION_DEFAULTS = {
 
 
 def _resolve_project(
-    req: CostOfDisruptionRequest, analysis: _Analysis, key: str, kind: str | None
+    analysis: _Analysis,
+    key: str,
+    kind: str | None,
+    *,
+    as_of: date,
+    mock_project_id: str | None,
+    project: ProjectProfile | None,
+    overrides: ProjectInputs,
 ) -> None:
-    mock_id = req.mock_project_id or (key if key.startswith("mock_") else None)
+    mock_id = mock_project_id or (key if key.startswith("mock_") else None)
     if mock_id:
         mock = reference.mock_project(mock_id)
         if mock is None:
@@ -298,7 +305,6 @@ def _resolve_project(
                     observation_period=dataset["valuation_date"],
                     limitation=dataset["limitation"],
                 )
-    project = req.project_assumptions
     if project:
         if project.project_key != key:
             raise ValueError("Project assumptions must match the scenario project key.")
@@ -314,14 +320,14 @@ def _resolve_project(
                 else None,
                 limitation=project.limitation,
             )
-    for name, value in req.overrides.model_dump(exclude_none=True).items():
+    for name, value in overrides.model_dump(exclude_none=True).items():
         analysis.set(name, value, "user_input", "Explicit request override")
 
     def use_macro(name: str, series: str, limitation: str, *, replace_mock: bool = False) -> None:
         previous = analysis.assumptions.get(name)
         if previous is not None and not (replace_mock and previous.origin == "mock"):
             return
-        row = reference.macro_observation(series, req.as_of.isoformat())
+        row = reference.macro_observation(series, as_of.isoformat())
         if row:
             analysis.set(
                 name,
@@ -350,6 +356,22 @@ def _resolve_project(
         )
 
 
+def _project_valuation_requirements(perspective: str) -> list[str]:
+    capital = (
+        ["actual_capex_m_eur", "remaining_capex_m_eur", "remaining_construction_years"]
+        if perspective == "forward_looking"
+        else ["capex_m_eur", "construction_years"]
+    )
+    return [
+        *capital,
+        "annual_revenue_m_eur",
+        "opex_m_eur_per_year",
+        "lifetime_years",
+        "discount_rate_pct",
+        "delay_cost_m_eur_per_month",
+    ]
+
+
 def _valuation(
     analysis: _Analysis,
     project: ProjectMetrics,
@@ -359,19 +381,7 @@ def _valuation(
     perspective = data.get("valuation_perspective", "forward_looking")
     if "valuation_perspective" not in data:
         analysis.set("valuation_perspective", perspective, "default", MODEL_VERSION)
-    capital = (
-        ["actual_capex_m_eur", "remaining_capex_m_eur", "remaining_construction_years"]
-        if perspective == "forward_looking"
-        else ["capex_m_eur", "construction_years"]
-    )
-    required = [
-        *capital,
-        "annual_revenue_m_eur",
-        "opex_m_eur_per_year",
-        "lifetime_years",
-        "discount_rate_pct",
-        "delay_cost_m_eur_per_month",
-    ]
+    required = _project_valuation_requirements(perspective)
     missing = [key for key in required if key not in data]
     if "equipment_price_shock_pct" in data and "exposed_equipment_m_eur" not in data:
         missing.append("exposed_equipment_m_eur")
@@ -428,7 +438,9 @@ def _valuation(
     # Isolate the timing effect at unchanged operating volumes. Reuse valuation's schedule
     # and discounting so escalation and first-receipt conventions remain consistent.
     timing = dict(params, incremental_revenue_m_eur_per_year=0.0)
-    build = params[capital[-1]]
+    build = params[
+        "remaining_construction_years" if perspective == "forward_looking" else "construction_years"
+    ]
     rate = params["discount_rate_pct"] / 100
     revenue_pvs = []
     for months in (0.0, delay):
@@ -600,7 +612,7 @@ def _operational(
             operator.investment_proxies.append(item)
         elif item.kind == "tariff":
             operator.tariff_proxies.append(item)
-        elif item.item == "Redispatch" or item.item.startswith("Grid-loss purchases"):
+        elif item.item.startswith(("Redispatch", "Grid-loss purchases")):
             operator.expenditure_proxies.append(item)
     analysis.limitations.extend(
         [
@@ -718,7 +730,15 @@ def analyze_cost_of_disruption(req: CostOfDisruptionRequest) -> CostOfDisruption
         if legacy is not None:
             analysis.set("project_kind", legacy.project_kind, "scenario", legacy.model_version)
         analysis.set("delay_months", delay, "scenario", "Scenario spec delay_years times 12")
-        _resolve_project(req, analysis, key, kind if legacy and legacy.project_name else None)
+        _resolve_project(
+            analysis,
+            key,
+            kind if legacy and legacy.project_name else None,
+            as_of=req.as_of,
+            mock_project_id=req.mock_project_id,
+            project=req.project_assumptions,
+            overrides=req.overrides,
+        )
         sensitivity, sensitivity_inputs = _valuation(analysis, project, delay)
         if project.valuation is not None:
             _financing(analysis, project)

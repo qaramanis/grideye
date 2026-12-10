@@ -26,6 +26,7 @@ from engine.financial_analysis.financing import (
     calculate_interest_exposure,
 )
 from engine.financial_analysis.impact import (
+    SystemImpactResponse,
     calculate_deferred_benefits,
     calculate_system_impact,
 )
@@ -318,22 +319,6 @@ class SystemImpactRequest(BaseModel):
     scenario: SystemRunInput
     model_penalty_eur_mwh: float = Field(ge=0.0)
     voll_eur_mwh: float | None = Field(default=None, ge=0.0)
-
-
-class SystemImpactResponse(EngineResponse):
-    model_version: str
-    simulation_hours: float
-    baseline_system_cost_m_eur: float
-    scenario_system_cost_m_eur: float
-    incremental_model_cost_m_eur: float
-    incremental_unserved_energy_mwh: float
-    embedded_penalty_m_eur: float
-    incremental_non_shedding_cost_m_eur: float
-    incremental_societal_loss_m_eur: float | None
-    adjusted_economic_cost_m_eur: float | None
-    voll_eur_mwh: float | None
-    model_penalty_eur_mwh: float
-    perspective: str
 
 
 @router.post(

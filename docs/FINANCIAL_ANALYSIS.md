@@ -8,6 +8,105 @@ This document explains how the financial analysis modules fit into the `qaramani
 
 The [financial reference manifest](../data/reference/financial/MANIFEST.md) links the pinned data, mock project inputs and offline validation command. Its benchmark table distinguishes the historical Belgian VoLL used in D4 from the value set by Belgium's 2022 amendment.
 
+## Financial relevance and reassessment
+
+Import the typed contracts from `engine.financial_analysis.relevance`. The app can call these
+functions from its server-side integration once it has mapped its event and scenario records.
+The existing HTTP endpoints and OpenAPI contracts are used for their existing calculations.
+
+1. **Intelligence and application API.** Pass an `AssessmentContext` with the available record IDs
+   and independent event and scenario origins. Supply one or more `ImpactLink` values with the
+   exposed project, asset or business activity, its potential consequence and the source of the
+   linkage. A plausible but unconfirmed link goes to analyst review. A scenario spec can also
+   identify a project delay, a named outage or another explicit technical stress. An event with no
+   identified pathway can remain in the intelligence queue.
+2. **Financial eligibility.** Call `assess_financial_eligibility(EligibilityRequest(...))` before
+   paying for any additional analysis. It returns a readiness state, applicable model versions,
+   resolved input provenance and gaps. `eligible_ready` describes input readiness for the selected
+   pathway, and the actual model still validates and executes the calculation. An existing grid
+   screen can satisfy the operational screening input. Matched economics have additional input
+   requirements. Pass project assumptions in `ProjectProfile` or `ProjectInputs`. A compatible
+   mock can be offered without using it. Select it explicitly or use a scenario whose project key
+   already identifies a mock.
+3. **Application API and reporting.** Call `assess_financial_materiality(MaterialityRequest(...))`
+   with the exact engine run and its Cost of Disruption result. The same binding used for
+   departmental reports checks the event, scenario and run identity. With no analysis, coverage
+   is `unknown`. When available, a `MatchedSystemImpact` can carry the existing
+   `SystemImpactResponse`, run hash, scope and input provenance. The caller verifies the link to
+   the underlying matched technical runs and the VoLL geography before attaching it. Its
+   non-shedding system cost and societal reliability valuation are separate metrics. Cost of
+   Disruption gaps still describe that calculator's own screening coverage.
+4. **Frontend.** Use `filter_materiality` for the coverage filter, including unassessed rows.
+   To sort values, supply a `MetricComparison` matching metric ID, perspective, unit, horizon,
+   scope, source, basis, scenario/event origins and illustrative flag. Set a common
+   `comparison_scope` only for assessments with a comparable exposure and calculation basis.
+   Operator line items and geographic reliability estimates retain their own scopes. Use the
+   signed value convention of the displayed metric, such as positive for adverse `npv_loss`.
+   The supported models price in EUR. No currency conversion is provided. Render null or absent
+   metrics as unavailable and render numeric zero as zero. Use `departments` to link interested
+   audiences to the result. The alert service retains its own severity, urgency, confidence and
+   notification priority.
+5. **Application API reassessment.** Capture `financial_assessment_snapshot` when you retain the
+   result, including available dataset versions and any bound matched system result. Put external
+   calculation inputs such as a commissioning date in the applicable input group and descriptive
+   edits in `metadata`. Compare old and new snapshots using
+   `assess_financial_reassessment(previous, updated)`. Keep stable event and scenario record IDs.
+   The result reports changed values and recalculation categories. A numeric change has a direction
+   and absolute magnitude in the original unit. A change in the source class from mock to approved
+   project inputs can matter even when the value is identical. The caller decides when to schedule
+   work and which previously assessed case to update.
+
+Example response excerpts follow.
+
+```json
+{
+  "context": {"event_id": "permit-example", "event_origin": "historical"},
+  "status": "eligible_partial",
+  "models": ["finance-v4"],
+  "missing_inputs": ["remaining_capex_m_eur", "annual_revenue_m_eur"],
+  "mock_assumptions_available": true,
+  "analyst_confirmation_required": false
+}
+```
+
+```json
+{
+  "context": {"event_origin": "synthetic", "scenario_origin": "synthetic"},
+  "coverage": "partial",
+  "illustrative": true,
+  "metrics": [
+    {"id": "system_resource_cost", "perspective": "system_economic", "value": 0.3,
+     "currency": "EUR", "unit": "EUR million", "horizon": {"basis": "period", "hours": 24}},
+    {"id": "incremental_unserved_energy", "perspective": "societal", "value": -100,
+     "currency": null, "unit": "MWh", "horizon": {"basis": "period", "hours": 24}}
+  ]
+}
+```
+
+```json
+{
+  "current": false,
+  "reassessment_recommended": true,
+  "changes": [
+    {"group": "financial", "field": "delay_months", "previous": 6, "updated": 8,
+     "direction": "increased", "magnitude": 2}
+  ],
+  "recalculation": ["financial"]
+}
+```
+
+| Rule | Existing support | Financial addition and remaining integration | Coverage |
+|---|---|---|---|
+| **61 · Scenario analysis trigger** | Scenario Builder and analyst-driven run/confirmation | Eligibility exposes a potential consequence and missing technical input. The application owns the scenario trigger and consent to run. | Financial support |
+| **62 · Financial analysis trigger** | Existing calculators and project input resolver | Deterministic exposure and feasibility assessment. Intelligence/API must supply identified exposure and invoke it. | Financial side implemented |
+| **63 · Financial materiality** | Cost of Disruption and financial/economic outputs | Signed, scoped metrics, coverage and comparable sorting. Application must attach the assessment to the analyst workflow. | Financial side implemented |
+| **64 · Material change** | Scenario spec/run and financial input hashes | Field-level comparison with provenance transitions. Application must capture changed inputs and decide whether to alert. | Financial side implemented |
+| **65 · Financial data availability** | Model validation and structured missing inputs | Pre-run readiness, mock availability and post-run coverage. The app supplies project and simulation fields and displays gaps. | Financial side implemented |
+| **66 · Financial data provenance** | Input sources, observation dates, mock labels and pinned references | Event and scenario origin kept alongside financial assumptions. The app provides origin from the event record and the scenario workflow. | Financial side implemented |
+| **67 · Financial uncertainty** | One-way ranges, tornado, two-way points and explicit weighted cases | Reuse calculated sensitivity and available alternatives. The UI presents caveats and weighted results only with their supplied probabilities. | Financial side implemented |
+| **68 · Cost classification** | Departmental metric definitions and lenses for project, operator, system and societal cost | Per-metric departments and comparison basis, with financing identified separately and matched non-shedding cost kept distinct. System and operator integration still depends on scoped outputs. | Financial side implemented |
+| **69 · Financial reassessment** | Run identity and reusable calculation requests | Snapshot comparison recommends which inputs to recalculate. Persistence and rerun decisions remain application responsibilities. | Financial side implemented |
+
 ## Wave 2 — Cost of Disruption in Scenario Lab
 
 The backend adds `POST /v1/financial-analysis/cost-of-disruption` (OpenAPI operation `analyzeCostOfDisruption`). The existing `/v1/scenario/run` contract stays intact. The Scenario Lab server can send the successful **engine-produced** `ScenarioRunResponse` to the new endpoint after the scenario run. It should use the result of its own engine call or a stored run, since the financial endpoint consumes the supplied technical results without rerunning the grid solver.
