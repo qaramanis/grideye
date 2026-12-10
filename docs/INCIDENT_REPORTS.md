@@ -1,6 +1,6 @@
 # Incident report PDFs (`incident-report-v1`, `sop-v1`)
 
-GridEye makes a 2-page A4 incident report for any event alert or scenario result. People preview it in the app and download it as a PDF. The content follows the team template `GridEye_Incident_Report_Template.pdf` (eye logo top left, no sources paragraph). The look follows Elia Group's own reports (user, 10 Dec): Montserrat, orange bold section titles, dash bullets, tables with a slate header row in white bold text and thin grey row lines, a plain white page. No tinted boxes, coloured bars, chips or square dots. A client logo goes top right when `apps/api/app/reports/assets/client-logo.png` exists.
+GridEye makes a 2-page A4 incident report for any event alert or scenario result. People preview it in the app and download it as a PDF. The content follows the team template `GridEye_Incident_Report_Template.pdf` (eye logo top left, no sources paragraph). The look follows Elia Group's own reports (user, 10 Dec): Montserrat, orange bold section titles, dash bullets, tables with a slate header row in white bold text and thin grey row lines, a plain white page. No tinted boxes, coloured bars, chips or square dots. The Elia Group logo is top right on every page (`apps/api/app/reports/assets/client-logo.png`, supplied by the team).
 
 ## Where to find it in the app
 
