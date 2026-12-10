@@ -20,7 +20,7 @@ GridEye makes a 2-page A4 incident report for any event alert or scenario result
 | Actions: Now / Next 24 h / Before event | The app's own actions first (by their deadline), then the matched SOP rule (immediate actions, physical measures, grid actions) |
 | Standard operating procedure, stand-down criteria | The matched SOP rule (`sop.match`) |
 
-Every number comes from a rule or a model. What-if reports carry a banner, demonstration cases say so in the bottom note, and model values say "model output".
+Every number comes from a rule or a model. What-if reports carry a banner, and model values say "model output".
 
 ## SOP rulebook as data
 

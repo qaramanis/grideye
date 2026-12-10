@@ -612,18 +612,7 @@ def _page2(d: _Doc):
     d.set_text_color(*INK)
     d.multi_cell(rw, 4.2, m["stand_down"], align="L")
     d.set_xy(LEFT, max(left_end, yy + bh) + 3)
-    d.set_auto_page_break(False)  # the caveat always stays on page 2, above the footer
-    d.set_y(min(d.get_y(), 297 - 14 - 11))
-    # one-line caveat (the template's Sources paragraph was removed on 10 Dec by the user)
-    d.set_draw_color(*LINE)
-    d.line(LEFT, d.get_y(), LEFT + W, d.get_y())
-    d.set_y(d.get_y() + 1.2)
-    d.set_font("Mont", "", 7.3)
-    d.set_text_color(*MUTED)
-    demo = "Demonstration case, not a real event. " if m.get("synthetic") else ""
-    d.multi_cell(W, 3.2, demo + "Rule-based report: every number comes from the GridEye rules and models named here. Thresholds, levels and roles are starting "
-                         "assumptions to agree with Elia and 50Hertz security, grid operations and the authorities. It does not replace operator procedures "
-                         "or the system-defence plan.", align="L")
+    # no caveat paragraph under a line at the end of page 2 (removed on 10 Dec by the user)
 
 
 def _affected(d: _Doc):
