@@ -21,12 +21,13 @@ through it), on the DC load-flow model (``dcflow-gridkit-v2``) of the public Gri
 re-runs the same outage with wind and solar availability from the Open-Meteo forecast for the next hour and the next
 day at the site. Results are model outputs for screening, never Elia measurements.
 
-Costs (``event-cost-v1``) keep company cost (security deployment, redispatch) apart from societal cost (value of lost
+Costs (``event-cost-v2``) keep company cost (security deployment, redispatch) apart from societal cost (value of lost
 load), so nothing is counted twice. All rates are planning assumptions listed with the result.
 """
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 from datetime import UTC, date, datetime, timedelta
@@ -48,7 +49,8 @@ from .threat_brief import LABELS, OFFICES
 VERSION = "event-alerts-v1"
 LIKELIHOOD_VERSION = "likelihood-v1"
 ROUTING_VERSION = "routing-v2"
-COST_VERSION = "event-cost-v1"
+log = logging.getLogger(__name__)
+COST_VERSION = "event-cost-v2"
 THRESHOLD = 70
 OUTBOX_SOURCE = "event-alert-outbox"
 TEAMS = ("security", "grid_ops", "finance", "management")
@@ -541,6 +543,15 @@ def grid_impact(alert: dict, db: Session | None = None, duration_hours: float = 
     else:
         params = {"disruption": "substation_outage", "bus_id": site["bus_id"], "conditions": "normal", "duration_hours": duration_hours}
     base = simulate.run(params, db, top=12)
+    # Optimised view of the same outage: market dispatch, then least-cost redispatch within line ratings (redispatch-v2).
+    optimised = None
+    try:
+        from . import redispatch
+
+        rd = redispatch.run(params, db, top=8, n_hours=3)
+        optimised = {k: rd[k] for k in ("engine", "headline", "base_case", "totals", "physics", "new_binding_lines", "notes", "definition")}
+    except Exception as e:  # the screening result still stands
+        log.warning("redispatch for event alert failed: %s", e)
     hours, wx_error = [], None
     try:
         hours = renewable_hours((weather_fetcher or fetch_weather)(site["lat"], site["lon"]), now)
@@ -560,10 +571,21 @@ def grid_impact(alert: dict, db: Session | None = None, duration_hours: float = 
     excess = sum(max(0.0, abs(o["risk_mw"]) - (o.get("rating_mw") or 0)) for o in over if o.get("rating_mw"))
     lowest = min(outlook, key=lambda o: (o["new_overloads"], o["unserved_mw"])) if outlook else None
     mitigation = []
-    if base["risk"]["unserved_mw"] > 0:
+    if optimised and optimised["physics"]["unserved_mw"]["without_backfeed"] > 0:
+        u = optimised["physics"]["unserved_mw"]
+        mitigation.append({"what": "Back-feed the cut-off load", "detail": f"Up to {u['without_backfeed']:,.0f} MW is cut off; the 150/70 kV grid from neighbouring substations "
+                           f"could carry about {u['backfed_mw']:,.0f} MW of it (model assumption), leaving {u['with_backfeed']:,.0f} MW: plan DSO switching and a mobile transformer."})
+    elif base["risk"]["unserved_mw"] > 0:
         mitigation.append({"what": "Restore supply to the cut-off load", "detail": f"{base['risk']['unserved_mw']:,.0f} MW is cut off in the model: plan DSO back-feeding "
                            "from neighbouring substations and a mobile transformer; prevention (keeping the site in service) matters most."})
-    if excess > 0:
+    if optimised and optimised["totals"]["redispatch_mwh"] >= 1:
+        t = optimised["totals"]
+        mitigation.append({"what": "Redispatch to keep lines within ratings", "detail": f"The optimiser moves {t['redispatch_mwh'] / duration_hours:,.0f} MW "
+                           f"(Elia area EUR {t['redispatch_cost_by_tso_eur'].get('Elia', 0):,.0f}, 50Hertz area EUR {t['redispatch_cost_by_tso_eur'].get('50Hertz', 0):,.0f} "
+                           f"over {duration_hours:g} h) so that no line exceeds its rating."})
+    elif optimised:
+        mitigation.append({"what": "No redispatch needed", "detail": "The optimiser keeps every line within its rating without moving generation."})
+    elif excess > 0:
         mitigation.append({"what": "Redispatch to relieve overloads", "detail": f"About {excess:,.0f} MW above typical ratings on {len(over)} line(s): "
                            "reduce generation upstream and raise it downstream (screening estimate, not an optimised redispatch)."})
     elif not over:
@@ -614,7 +636,8 @@ def grid_impact(alert: dict, db: Session | None = None, duration_hours: float = 
         "result": {"headline": base["impact"]["headline"], "unserved_mw": base["risk"]["unserved_mw"], "unserved_mwh": base["risk"]["unserved_mwh"],
                    "islanded_substations": base["risk"]["islanded_substations"], "new_overloads": over, "largest_flow_changes": base["impact"]["largest_flow_changes"],
                    "value_of_lost_load": base["risk"]["value_of_lost_load"], "open_branches": base["disruption"]["open_branches"]},
-        "redispatch_mw": round(excess, 1), "renewable_outlook": outlook, "weather_note": wx_error or ("Open-Meteo forecast at the substation: wind at 100 m and solar "
+        "redispatch_mw": round(optimised["totals"]["redispatch_mwh"] / duration_hours, 1) if optimised else round(excess, 1),
+        "redispatch_source": "redispatch-v2 optimisation" if optimised else "screening: MW above typical ratings", "optimised": optimised, "renewable_outlook": outlook, "weather_note": wx_error or ("Open-Meteo forecast at the substation: wind at 100 m and solar "
                                                                                                     "radiation, turned into capacity factors (assumed power curves)."),
         "mitigation": mitigation, "assumptions": base["assumptions"] + [
             ("The hazard is assumed to trip the modelled line nearest to the region's weather point; real exposure depends on the span, conductor and terrain."
@@ -645,24 +668,37 @@ def deployment(hz: str, high: bool) -> dict:
 
 
 def costs(alert: dict, grid: dict) -> dict:
-    """Company cost (security, redispatch) and societal cost (value of lost load), kept apart (``event-cost-v1``)."""
+    """Company cost (security, redispatch) and societal cost (value of lost load), kept apart (``event-cost-v2``)."""
     a = {k: v[0] for k, v in COST_ASSUMPTIONS.items()}
     dep = deployment(alert["horizon"], alert["likelihood"]["value"] >= THRESHOLD)
     sec = dep["hours"] * (dep["guards"] * a["guard_eur_h"] + dep["patrol_vehicles"] * a["patrol_vehicle_eur_h"] + dep["technicians"] * a["technician_eur_h"])
     hours = grid.get("duration_hours", 0) if grid.get("available") else 0
+    opt = grid.get("optimised") if grid.get("available") else None
     red_mwh = (grid.get("redispatch_mw") or 0) * hours
-    red = red_mwh * a["redispatch_eur_mwh"]
+    if opt:
+        red = float(opt["totals"]["redispatch_cost_by_tso_eur"].get("Elia", 0) + opt["totals"]["redispatch_cost_by_tso_eur"].get("50Hertz", 0))
+        red_basis = (f"{red_mwh:,.0f} MWh of least-cost redispatch (redispatch-v2), cost in the Elia and 50Hertz areas; "
+                     "marginal costs are stated assumptions")
+    else:
+        red = red_mwh * a["redispatch_eur_mwh"]
+        red_basis = f"{red_mwh:,.0f} MWh above typical ratings x EUR {a['redispatch_eur_mwh']:.0f}/MWh"
     voll = sum(v["eur"] for v in (grid.get("result") or {}).get("value_of_lost_load") or [])
+    voll_low = None
+    if opt and voll:
+        u = opt["physics"]["unserved_mw"]
+        voll_low = voll * u["with_backfeed"] / u["without_backfeed"] if u["without_backfeed"] > 0 else 0.0
     return {
         "version": COST_VERSION,
         "company": [
             {"item": "Security deployment (prevention)", "eur": round(sec), "basis": f"{dep['guards']} guards, {dep['patrol_vehicles']} patrol vehicle(s), "
              f"{dep['technicians']} technician(s) for {dep['hours']} h", "when": "spent whether or not the event happens"},
-            {"item": "Redispatch if the substation is lost", "eur": round(red), "basis": f"{red_mwh:,.0f} MWh above typical ratings x EUR {a['redispatch_eur_mwh']:.0f}/MWh",
+            {"item": "Redispatch if the substation is lost", "eur": round(red), "basis": red_basis,
              "when": "only if the worst case happens"},
         ],
         "societal": [{"item": "Value of lost load if the substation is lost", "eur": round(voll),
-                      "basis": "Unserved energy x official VoLL (Belgium only, Commission Decision (EU) 2022/639)" if voll else "No unserved energy, or no official VoLL for this country",
+                      "basis": ("Unserved energy x official VoLL (Belgium only, Commission Decision (EU) 2022/639)" if voll else "No unserved energy, or no official VoLL for this country")
+                      + (f"; EUR {voll_low:,.0f} if the 150/70 kV grid back-feeds what nearby substations can carry (backfeed-v1)" if voll_low is not None else ""),
+                      "eur_with_backfeed": round(voll_low) if voll_low is not None else None,
                       "when": "only if the worst case happens"}],
         "note": "Company and societal costs are separate views of the same outage and must not be added. Not multiplied by the likelihood, "
                 "because the likelihood is not calibrated.",

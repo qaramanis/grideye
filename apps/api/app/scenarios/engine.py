@@ -203,7 +203,7 @@ def run(spec: S.ScenarioSpec, db: Session | None = None, pypsa_result: dict | No
         "badge": badge, "badge_text": S.BADGES[badge], "engines": list(dict.fromkeys(engines)), "headline": _headline(spec, outputs, dc),
         "outputs": outputs, "surrogate": surrogate_info, "extra": extra, "zonal": {"changes": changes, "note": mapping, "confirmable": changes is not None},
         "load_flow": {"headline": dc["impact"]["headline"], "assumptions": dc["assumptions"], "limitations": dc["limitations"]} if dc else None,
-        "redispatch": {k: rd[k] for k in ("headline", "base_case", "hours", "totals", "per_hour_spread", "definition", "assumptions", "limitations", "notes", "tso_note", "fleet")}
+        "redispatch": {k: rd[k] for k in ("headline", "base_case", "hours", "totals", "per_hour_spread", "physics", "definition", "assumptions", "limitations", "notes", "tso_note", "fleet")}
         if rd else None,
         "notes": notes, "data_origin": "model",
     }

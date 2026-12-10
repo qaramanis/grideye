@@ -1,6 +1,6 @@
 """Cost for Elia of a scenario (``elia-cost-v3``). Deterministic; no LLM produces these numbers.
 
-v3 (2026-12-09): when the redispatch optimisation ran (``redispatch-v1``), the redispatch item is its cost in the Elia
+v3 (2026-12-09): when the redispatch optimisation ran (``redispatch-v2``), the redispatch item is its cost in the Elia
 and 50Hertz areas (plants moved up x their marginal cost - plants moved down x the fuel they save + curtailed
 renewables x compensation), scenario minus base case of the same hours. The v2 proxy (MW above the rating x hours x
 101 EUR/MWh) is used only when the optimiser did not run.
@@ -90,9 +90,9 @@ def compute(dc: dict | None, hours: float, db: Session | None = None, *, connect
         by = t.get("redispatch_cost_by_tso_eur") or {}
         for op in ("Elia", "50Hertz"):
             items.append({"item": f"Redispatch ({op} area)", "kind": "operating", "value": round(by.get(op, 0)),
-                          "formula": f"least-cost redispatch (redispatch-v1), scenario minus base on {len(redispatch['hours'])} observed hours, median hour x {hours:g} h: "
+                          "formula": f"least-cost redispatch (redispatch-v2), scenario minus base on {len(redispatch['hours'])} observed hours, median hour x {hours:g} h: "
                                      "plants up x marginal cost - plants down x fuel saved + curtailed renewables x compensation",
-                          "source": "redispatch-v1 optimisation (marginal costs and compensation are stated assumptions)"})
+                          "source": "redispatch-v2 optimisation (marginal costs and compensation are stated assumptions)"})
         for cc, mwh in (t.get("unserved_by_country_mwh") or {}).items():
             from ..risk.simulate import VOLL_EUR_MWH
 
