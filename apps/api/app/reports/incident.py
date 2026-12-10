@@ -192,6 +192,83 @@ def _rekey(pts: list[dict]) -> None:
             p["key"] = "T" if p["kind"] == "target" else "P"
 
 
+# ============================================================================================ affected assets (affected-v1)
+
+AFFECTED_VERSION = "affected-v1"
+FIRE_SPREAD_KMH = 2.0  # planning assumption: wind-driven vegetation fire front, km per hour
+FIRE_WORDS = ("fire", "arson", "molotov", "incendiary", "burn", "brand", "wildfire")
+SPREAD_RULE = {
+    "human": "Sabotage by people: the next likely targets are the critical substations near the target (same group, same area, within 30 km).",
+    "fire": f"Fire: assets inside the spread rings ({FIRE_SPREAD_KMH:g} km/h front, planning assumption) and lines crossing them.",
+    "cyber": "Cyber: outside GridEye's physical scope; the CSIRT (NIS2) leads. Listed: substations in the same control area within 50 km (assumption: shared control systems).",
+    "weather": "Weather: lines and substations in the same hazard region, exposed to the same icing, wind or heat.",
+    "grid": "Grid cascade: substations cut off or taking rerouted flow in the model.",
+}
+
+
+def threat_mode(threat: str | None, text: str, hazard_kind: str | None) -> str:
+    low = text.lower()
+    if hazard_kind == "wildfire" or (threat in ("Sabotage / arson", "Accidents / dig-ins / equipment failure", "Extreme weather") and any(w in low for w in FIRE_WORDS)):
+        return "fire"
+    if threat == "Cyber (out of scope)":
+        return "cyber"
+    if threat in ("Extreme weather", "Space weather"):
+        return "weather"
+    if threat == "Cascading events":
+        return "grid"
+    return "human"
+
+
+def _bus_loads(country: str | None, demand_mw: float | None) -> dict[int, float]:
+    """Estimated MW per substation: the country's modelled demand x the bus share (load-allocation, model estimate)."""
+    if not country or not demand_mw:
+        return {}
+    try:
+        from ..infra import load_allocation
+
+        return {b: v["share"] * demand_mw for b, v in load_allocation.shares(country).items()}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def affected_assets(mode: str, centre: dict | None, *, target_bus: int | None, grid_subs: list[dict], country: str | None, demand_mw: float | None,
+                    n: int = 6) -> dict:
+    """Short list of the assets the threat can reach next, with distance, estimated load and why each matters."""
+    out: dict = {"version": AFFECTED_VERSION, "mode": mode, "rule": SPREAD_RULE[mode], "items": []}
+    if centre is None:
+        return out
+    radius = {"human": 30.0, "fire": 3 * FIRE_SPREAD_KMH * 6, "cyber": 50.0, "weather": 40.0, "grid": 60.0}[mode]
+    near = _nearby_assets(centre["lat"], centre["lon"], {target_bus} if target_bus is not None else set(), n=12, max_km=radius)
+    loads = _bus_loads(country, demand_mw)
+    roles = {g["name"]: g.get("role") or "" for g in grid_subs}
+    rows = []
+    for a in near:
+        mw = loads.get(a["bus_id"])
+        role = roles.get(a["name"], "")
+        critical = (a["kv"] or 0) >= 380 or (mw or 0) >= 150 or "cut off" in role or "out of service" in role
+        why = []
+        if mode == "fire":
+            why.append(f"fire front in ~{max(a['km'] / FIRE_SPREAD_KMH, 0.5):.0f} h")
+        if "rerouted" in role:
+            why.append("takes rerouted flow" + (f" ({role.split(',')[-1].strip(' )')})" if "%" in role else ""))
+        elif role:
+            why.append(role)
+        if mode == "cyber":
+            why.append("same control area (assumption)")
+        if critical and mode != "cyber":
+            why.append("critical")
+        rows.append({"name": a["name"], "kv": a["kv"], "km": a["km"], "load_mw": round(mw) if mw else None, "why": why, "critical": critical})
+    rows.sort(key=lambda r: (not r["critical"], r["km"]))
+    if mode == "grid" or any("cut off" in (g.get("role") or "") for g in grid_subs):
+        for g in grid_subs:
+            if "cut off" in (g.get("role") or "") and g["name"] not in {r["name"] for r in rows}:
+                rows.insert(0, {"name": g["name"], "kv": g["kv"], "km": None, "load_mw": round(g["net_load_mw"]) if g.get("net_load_mw") else None,
+                                "why": ["cut off in the model"], "critical": True})
+    out["items"] = rows[:n]
+    out["note"] = "Load = modelled demand spread by population (load-allocation-v1), a model estimate, not Elia metering."
+    return out
+
+
 # ============================================================================================ alert
 
 
@@ -257,7 +334,7 @@ def from_alert(rep: dict, alert: dict, now: datetime | None = None) -> dict:
 
     # --- timeline
     tl = [("Source", f"{_short(alert['source'], 60)} ({val})")]
-    tl.append((_fmt(now), f"GridEye likelihood {lk} → {level}"))
+    tl.append((_fmt(now), f"GridEye likelihood {lk}, so {level}"))
     ev_at = now + timedelta(hours=hours)
     tl.append((_fmt(ev_at), "Event window starts" if not hz else f"{hz.get('label', 'Hazard')} peak forecast"))
     tl.append((_fmt(ev_at + timedelta(hours=24)), "Earliest stand-down (window + 24 h)"))
@@ -288,7 +365,10 @@ def from_alert(rep: dict, alert: dict, now: datetime | None = None) -> dict:
         "Company and societal costs are separate views of the same outage: never add them. Model output (dcflow-gridkit), not Elia measurements."
 
     own = [(_bucket(a["by"]), sop.clean(a["do"])) for a in alert.get("actions", [])]
-    return _assemble(
+    target_node = (s or {}) if not line.get("coords") else {}
+    aff = affected_assets(threat_mode(threat, text, hz.get("kind")), centre, target_bus=target_node.get("bus_id"), grid_subs=grid.get("affected_substations") or [],
+                          country=alert.get("country"), demand_mw=(grid.get("load") or {}).get("demand_mw"))
+    return _assemble(affected=aff,
         kind="alert", key=alert["id"], now=now, title=alert["title"], data_origin=alert["data_origin"], level=level, esc=esc, ics=ics,
         likelihood=f"{lk}%", likelihood_note="uncalibrated points score", validation=val, hours=hours, threat=threat, threat_why=threat_why, match=m,
         map_={"overview": ov, "zoom_box": zoom, "points": pts, "lines": lines, "arrow": arrow, "focus": centre},
@@ -313,7 +393,17 @@ def _scenario_ics(card: dict) -> tuple[int, str]:
     return 0, "no unserved energy and no new overload in the model"
 
 
-def from_scenario(card: dict, event: dict | None = None, now: datetime | None = None) -> dict:
+def country_demand(db, country: str) -> float | None:
+    """Modelled demand of one country (live latest hour where stored), from a baseline load flow with nothing out."""
+    try:
+        from ..risk import simulate
+
+        return simulate.run({"disruption": "none", "duration_hours": 1}, db)["baseline"]["countries"].get(country, {}).get("demand_mw")
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def from_scenario(card: dict, event: dict | None = None, now: datetime | None = None, db=None) -> dict:
     """``card`` = a scenario-builder result (engine.run + saved fields); ``event`` = the triggering event, when there is one."""
     now = now or datetime.now(UTC)
     spec = card.get("spec") or {}
@@ -386,7 +476,7 @@ def from_scenario(card: dict, event: dict | None = None, now: datetime | None = 
     tl.append((_fmt(created_dt), f"Engines: {', '.join(card.get('engines') or [])[:90]}"))
     if card.get("pypsa_status"):
         tl.append(("PyPSA", f"Zonal confirmation {card['pypsa_status']}"))
-    tl.append((_fmt(now), f"Report issued → {level}"))
+    tl.append((_fmt(now), f"Report issued at {level}"))
 
     ev: list[dict] = []
     if event:
@@ -410,6 +500,8 @@ def from_scenario(card: dict, event: dict | None = None, now: datetime | None = 
     ]
     kpi_note = "What-if model output (scenario engine, elia-cost), not Elia measurements. " + (cost.get("definition") or "")
 
+    cc = "DE" if centre and centre["lon"] > 6.6 else "BE"
+    aff = affected_assets(threat_mode(threat, text, None), centre, target_bus=bus, grid_subs=[], country=cc, demand_mw=country_demand(db, cc) if centre else None)
     acts = (card.get("actions") or {}).get("actions") or []
     own = []
     for a in acts:
@@ -417,7 +509,7 @@ def from_scenario(card: dict, event: dict | None = None, now: datetime | None = 
         col = "now" if h in ("now", "immediate", "hours") else "next" if h in ("day", "days", "24h", "week") else "before"
         own.append((col, sop.clean(a["action"])))
     return _assemble(
-        kind="scenario", key=str(card.get("id") or card.get("spec_hash") or card.get("title")), now=now, title=card.get("title") or "Scenario",
+        affected=aff, kind="scenario", key=str(card.get("id") or card.get("spec_hash") or card.get("title")), now=now, title=card.get("title") or "Scenario",
         data_origin="model", level=level, esc=esc, ics=ics, likelihood="n/a", likelihood_note="what-if: assumed to happen", validation=val, hours=None,
         threat=threat, threat_why=threat_why, match=m, map_={"overview": ov, "zoom_box": zoom, "points": pts, "lines": lines, "arrow": None, "focus": centre},
         happened=happened, meaning=meaning, timeline=tl, evidence=ev, kpis=kpis, kpi_note=kpi_note, teams=_teams(level, None, None, None),
@@ -428,7 +520,7 @@ def from_scenario(card: dict, event: dict | None = None, now: datetime | None = 
 # ============================================================================================ common
 
 
-def _assemble(*, kind: str, key: str, now: datetime, title: str, data_origin: str, level: str, esc: dict, ics: int, likelihood: str, likelihood_note: str,
+def _assemble(*, affected: dict, kind: str, key: str, now: datetime, title: str, data_origin: str, level: str, esc: dict, ics: int, likelihood: str, likelihood_note: str,
               validation: str, hours: float | None, threat: str | None, threat_why: str, match: dict | None, map_: dict, happened: str, meaning: str,
               timeline: list, evidence: list[dict], kpis: list[dict], kpi_note: str, teams: list[dict], actions: dict, source_ref: str) -> dict:
     rule = match["rule"] if match else None
@@ -436,15 +528,15 @@ def _assemble(*, kind: str, key: str, now: datetime, title: str, data_origin: st
     return {
         "version": VERSION, "sop_version": sop.VERSION, "kind": kind, "ref": source_ref, "id": _report_id(kind, key, now),
         "issued": _local(now).strftime("%d %b %H:%M"), "issued_iso": now.isoformat(), "title": title, "data_origin": data_origin,
-        "banner": ("SCENARIO DEMONSTRATION – synthetic event, not a real announcement" if synthetic
-                   else "WHAT-IF SCENARIO – model output, not a real event" if kind == "scenario" else None),
+        "banner": "WHAT-IF SCENARIO – model output, not a real event" if kind == "scenario" else None,
+        "synthetic": synthetic,
         "level": level, "level_colour": LEVEL_COLOUR[level], "levels": list(sop.LEVELS), "escalation": esc,
         "ics": ics, "likelihood": likelihood, "likelihood_note": likelihood_note, "validation": validation,
         "hours_to_event": hours, "t_minus": _t_minus(hours), "threat_type": threat, "threat_why": threat_why,
         "map": map_, "situation": {"what_happened": happened, "what_it_means": meaning},
         "timeline": [{"when": a, "what": b} for a, b in timeline], "evidence": evidence,
         "kpis": kpis[:4], "kpi_note": kpi_note, "teams": teams,
-        "actions": actions, "before_label": "Before event (T-24 h)" if kind == "alert" else "Before it happens",
+        "affected": affected, "actions": actions, "before_label": "Before event (T-24 h)" if kind == "alert" else "Before it happens",
         "sop": None if not rule else {
             "id": rule["id"], "threat_type": rule["threat_type"], "situation": rule["situation"], "written_for": rule["level"], "fit": match["fit"],
             "criteria": match["criteria"], "note": match["note"], "steps": rule["steps"][:7], "stand_down": rule["stand_down"], "who": rule["who"],

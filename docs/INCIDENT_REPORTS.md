@@ -1,6 +1,6 @@
 # Incident report PDFs (`incident-report-v1`, `sop-v1`)
 
-GridEye makes a 2-page A4 incident report for any event alert or scenario result. People preview it in the app and download it as a PDF. The layout is the team template `GridEye_Incident_Report_Template.pdf` (eye logo top left, no sources paragraph).
+GridEye makes a 2-page A4 incident report for any event alert or scenario result. People preview it in the app and download it as a PDF. The content follows the team template `GridEye_Incident_Report_Template.pdf` (eye logo top left, no sources paragraph). The look follows Elia Group's own reports (user, 10 Dec): Montserrat, orange bold section titles, dash bullets, tables with a slate header row in white bold text and thin grey row lines, a plain white page. No tinted boxes, coloured bars, chips or square dots. A client logo goes top right when `apps/api/app/reports/assets/client-logo.png` exists.
 
 ## Where to find it in the app
 
@@ -15,11 +15,12 @@ GridEye makes a 2-page A4 incident report for any event alert or scenario result
 | Maps: overview (Belgium or Germany) and incident area with the target (T), the event (P), nearby assets (A1, A2, ...), lines out and overloaded lines, distance rings, scale bar | Event point, nearest modelled substation, the grid result, the model network (`infra.network`) |
 | State and situation, timeline, evidence | Alert or scenario fields, evidence labels as given |
 | Grid impact: 4 numbers, and why this level | Grid model (`event_alerts.grid_impact` or the scenario engine), `event-cost` / `elia-cost`; each escalation step is listed |
+| Affected assets (`affected-v1`): up to 6 other substations in short bullets, with distance, modelled load and why they are exposed; critical ones (380 kV, 150 MW or more, or cut off) have an orange dash | How the threat spreads: people (sabotage, protest) = the next critical substations of the same group within 30 km; fire = assets inside the spread rings of a 2 km/h front (planning assumption); cyber = substations in the same control area within 50 km (assumption: shared control systems; the CSIRT leads); weather = lines and substations in the same hazard region; grid = what the load flow cuts off or overloads. Load = `load-allocation-v1` share x country demand (model estimate) |
 | Teams involved | Roles of the escalation matrix for the level; channels from `routing-v2` when the alert has them |
 | Actions: Now / Next 24 h / Before event | The app's own actions first (by their deadline), then the matched SOP rule (immediate actions, physical measures, grid actions) |
 | Standard operating procedure, stand-down criteria | The matched SOP rule (`sop.match`) |
 
-Every number comes from a rule or a model. Synthetic and what-if reports carry a banner, and model values say "model output".
+Every number comes from a rule or a model. What-if reports carry a banner, demonstration cases say so in the bottom note, and model values say "model output".
 
 ## SOP rulebook as data
 
@@ -51,6 +52,6 @@ Query: `format=pdf` (default) or `format=json` (the report content the PDF is dr
 
 ## Renderer
 
-fpdf2 (pure Python). The template script uses WeasyPrint, which needs Pango and Cairo; Vercel's Python runtime does not have them, so the API draws the same design with fpdf2. Fonts: Inter (SIL OFL 1.1), subset to Latin and converted to TrueType by `apps/api/scripts/inter_ttf.py`. Map outlines: Natural Earth 1:50m (public domain).
+fpdf2 (pure Python). The template script uses WeasyPrint, which needs Pango and Cairo; Vercel's Python runtime does not have them, so the API draws the same design with fpdf2. Fonts: Montserrat (SIL OFL 1.1), Latin subset, converted to TrueType by `apps/api/scripts/montserrat_ttf.py`. Map outlines: Natural Earth 1:50m (public domain).
 
 The preview is the browser's own PDF viewer in a dialog. Some phone browsers do not show a PDF inside a page; the dialog then points to Download PDF.

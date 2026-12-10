@@ -2,10 +2,13 @@
 
 Renderer: fpdf2, pure Python. It runs on Vercel's Python runtime, which has none of the system libraries (Pango,
 Cairo) that WeasyPrint needs. The layout follows the team template ``GridEye_Incident_Report_Template.pdf``: the same
-colours (#394D55 / #EAF6F5 / #F36410), Inter, the eye logo top left, the escalation band, the two maps, situation and
-timeline, evidence, then grid impact, teams, actions, SOP and stand-down on page 2.
+content (eye logo top left, escalation band, the two maps, situation and timeline, evidence, then grid impact, affected
+assets, teams, actions, SOP and stand-down on page 2) and, since 10 Dec, the look of Elia Group's own reports: Montserrat,
+orange bold section titles, dark sub-titles, dash bullets, tables with a slate header row in white bold text and thin grey
+row lines on a plain white page. No tinted boxes, coloured bars or chips.
 
-Fonts: Inter (SIL Open Font License 1.1, see fonts/OFL.txt), subset to Latin and converted to TrueType.
+Fonts: Montserrat (SIL Open Font License 1.1, see fonts/OFL.txt), Latin subset, converted to TrueType by
+scripts/montserrat_ttf.py.
 Map outlines: Natural Earth 1:50m via world-atlas (public domain).
 """
 
@@ -75,10 +78,10 @@ class _Doc(FPDF):
         super().__init__(format="A4", unit="mm")
         self.m = model
         fd = HERE / "fonts"
-        self.add_font("Inter", "", str(fd / "Inter-Regular.ttf"))
-        self.add_font("Inter", "B", str(fd / "Inter-Bold.ttf"))
-        self.add_font("InterSB", "", str(fd / "Inter-SemiBold.ttf"))
-        self.add_font("InterSB", "B", str(fd / "Inter-Bold.ttf"))
+        self.add_font("Mont", "", str(fd / "Montserrat-Regular.ttf"))
+        self.add_font("Mont", "B", str(fd / "Montserrat-Bold.ttf"))
+        self.add_font("MontSB", "", str(fd / "Montserrat-SemiBold.ttf"))
+        self.add_font("MontSB", "B", str(fd / "Montserrat-Bold.ttf"))
         self.set_margins(LEFT, TOP, RIGHT)
         self.set_auto_page_break(True, 16)
         self.alias_nb_pages()
@@ -88,7 +91,7 @@ class _Doc(FPDF):
 
     def header(self):
         self.set_xy(LEFT, 9)
-        self.set_font("InterSB", "", 8.5)
+        self.set_font("MontSB", "", 8.5)
         self.set_text_color(*INK)
         self.cell(W / 2, 5, "GridEye | Incident report")
         right = W / 2
@@ -102,56 +105,68 @@ class _Doc(FPDF):
             right -= w + 4
         self.set_xy(LEFT + W / 2, 9)
         self.set_text_color(*ORANGE)
-        tag = "SYNTHETIC" if self.m["data_origin"] == "synthetic" else "WHAT-IF" if self.m["kind"] == "scenario" else self.m["id"]
+        tag = "WHAT-IF" if self.m["kind"] == "scenario" else self.m["id"]
         self.cell(right, 5, f"{tag}  •  {self.page_no()} / {{nb}}", align="R")
         self.set_xy(LEFT, TOP)
 
     def footer(self):
         self.set_xy(LEFT, 297 - 11)
-        self.set_font("Inter", "", 7.5)
+        self.set_font("Mont", "", 7.5)
         self.set_text_color(*MUTED)
         self.cell(W * 0.75, 4, self.m["footer"])
         self.cell(W * 0.25, 4, f"{self.m['version']} · {self.m['sop_version']}", align="R")
 
     # ------------------------------------------------------------------ primitives
-    def h2(self, text: str, extra: str | None = None, gap: float = 3.2):
+    def h2(self, text: str, extra: str | None = None, gap: float = 3.2, x: float = LEFT, colour=ORANGE):
+        """Section title as in Elia's reports: orange bold; ``extra`` follows in small grey."""
         self.set_y(self.get_y() + gap)
         y = self.get_y()
-        self.set_fill_color(*ORANGE)
-        self.rect(LEFT, y + 1.2, 3.5, 3.5, style="F")
-        self.set_xy(LEFT + 5.5, y)
-        self.set_font("Inter", "B", 12.5)
-        self.set_text_color(*DARK)
-        self.cell(self.get_string_width(text) + 2, 6, text)
+        self.set_xy(x, y)
+        self.set_font("Mont", "B", 11.5)
+        self.set_text_color(*colour)
+        self.cell(self.get_string_width(text) + 1.5, 6, text)
         if extra:
-            self.set_font("Inter", "B", 8.5)
-            self.set_text_color(*ORANGE)
+            self.set_font("Mont", "", 8)
+            self.set_text_color(*MUTED)
             self.cell(0, 6.4, extra)
-        self.set_xy(LEFT, y + 7.5)
+        self.set_xy(x, y + 7.2)
+
+    def bullet(self, x: float, w: float, text: str, size: float = 8.6, lh: float = 3.8, dash=DARK) -> float:
+        """Dash bullet ("—") with hanging indent; returns the height used."""
+        y = self.get_y()
+        self.set_font("Mont", "", size)
+        self.set_text_color(*dash)
+        self.set_xy(x, y)
+        self.cell(4, lh, "—")
+        self.set_xy(x + 4.2, y)
+        self.set_text_color(*INK)
+        n = len(self.multi_cell(w - 4.2, lh, _md(text), dry_run=True, output="LINES", markdown=True))
+        self.multi_cell(w - 4.2, lh, _md(text), markdown=True, align="L")
+        self.set_xy(x, y + n * lh + 0.9)
+        return n * lh + 0.9
 
     def tag(self, x: float, y: float, label: str):
         lab = label.lower()
         col = {"confirmed": GREEN, "corroborated": GREEN, "reported": AMBER, "unconfirmed": MUTED, "unverified": MUTED, "disputed": RED, "model": VIOLET}.get(lab, MUTED)
-        self.set_font("Inter", "B", 7)
-        w = self.get_string_width(label.upper()) + 3
-        self.set_fill_color(*col)
-        self.rect(x, y, w, 3.8, style="F")
-        self.set_text_color(*WHITE)
+        self.set_font("Mont", "B", 7.5)
+        self.set_text_color(*col)
         self.set_xy(x, y)
-        self.cell(w, 3.8, label.upper(), align="C")
+        self.cell(self.get_string_width(label.capitalize()) + 1, 3.8, label.capitalize())
 
     def table(self, cols: list[tuple[str, float]], rows: list[list[str]], *, size: float = 9.5, bold_first: bool = False, hl_last: bool = False,
               tag_col: int | None = None, max_y: float | None = None) -> int:
         """Header + rows with wrapped cells. Returns how many rows fit (stops before ``max_y``)."""
         x0 = LEFT
-        self.set_font("InterSB", "", size)
+        self.set_font("Mont", "B", size)
         self.set_fill_color(*DARK)
         self.set_text_color(*WHITE)
         y = self.get_y()
         x = x0
         for name, w in cols:
             self.set_xy(x, y)
-            self.cell(w, 6, "  " + name, fill=True)
+            self.cell(w, 6, "", fill=True)
+            self.set_xy(x + 2, y)
+            self.cell(w - 2, 6, name)
             x += w
         y += 6
         lh = size * 0.47
@@ -162,7 +177,7 @@ class _Doc(FPDF):
                 if i == tag_col:
                     heights.append(lh + 1.6)
                     continue
-                self.set_font("Inter", "B" if (bold_first and i == 0) else "", size)
+                self.set_font("Mont", "B" if (bold_first and i == 0) else "", size)
                 lines = self.multi_cell(w - 4, lh, _md(r[i]), dry_run=True, output="LINES", markdown=True, align="L")
                 heights.append(len(lines) * lh + 1.6)
             h = max(heights)
@@ -170,19 +185,16 @@ class _Doc(FPDF):
                 break
             x = x0
             for i, (_, w) in enumerate(cols):
-                if hl_last and i == len(cols) - 1:
-                    self.set_fill_color(*MINT)
-                    self.rect(x, y, w, h, style="F")
                 if i == tag_col:
-                    self.tag(x + 2, y + 1.1, r[i])
+                    self.tag(x + 2, y + 0.8, r[i])
                 else:
                     self.set_xy(x + 2, y + 0.8)
-                    self.set_font("Inter", "B" if (bold_first and i == 0) else "", size)
+                    self.set_font("Mont", "B" if (bold_first and i == 0) else "", size)
                     self.set_text_color(*INK)
                     self.multi_cell(w - 4, lh, _md(r[i]), markdown=True, align="L")
                 x += w
             self.set_draw_color(*LINE)
-            self.set_line_width(0.25)
+            self.set_line_width(0.15)
             self.line(x0, y + h, x0 + sum(w for _, w in cols), y + h)
             y += h
             n += 1
@@ -220,7 +232,7 @@ class _Doc(FPDF):
             self.set_line_width(0.4)
             for ring in outl[ov["country"]]:
                 self.polygon([p(lo, la) for lo, la in ring], style="DF")
-            self.set_font("Inter", "", 6.5)
+            self.set_font("Mont", "", 6.5)
             self.set_text_color(*INK)
             for name, lo, la in ov["cities"]:
                 cx, cy = p(lo, la)
@@ -250,7 +262,7 @@ class _Doc(FPDF):
             self.set_fill_color(0xF7, 0xFB, 0xFB)
             self.rect(x, y, w, h, style="F")
             if not zb:
-                self.set_font("Inter", "", 8)
+                self.set_font("Mont", "", 8)
                 self.set_text_color(*MUTED)
                 self.set_xy(x, y + h / 2 - 3)
                 self.cell(w, 6, "No location for this report", align="C")
@@ -290,7 +302,7 @@ class _Doc(FPDF):
                     self.set_dash_pattern(dash=0.8, gap=0.8)
                     self.circle(tx, ty, r)
                     self.set_dash_pattern()
-                self.set_font("Inter", "", 6)
+                self.set_font("Mont", "", 6)
                 self.set_text_color(*RED)
                 self.text(min(tx + 2, x + w - 22), max(ty - 2 * mm_r1 - 1, y + 3), f"{r1:g} km / {2 * r1:g} km rings")
             if mp.get("arrow") and t and "P" in byk:
@@ -313,7 +325,7 @@ class _Doc(FPDF):
                 self.set_draw_color(*WHITE)
                 self.set_line_width(0.4)
                 self.circle(cx, cy, r, style="DF")
-                self.set_font("Inter", "B", 6.5 if len(pt["key"]) > 1 else 7.5)
+                self.set_font("Mont", "B", 6.5 if len(pt["key"]) > 1 else 7.5)
                 self.set_text_color(*WHITE)
                 self.set_xy(cx - r, cy - r)
                 self.cell(2 * r, 2 * r, pt["key"], align="C")
@@ -322,7 +334,7 @@ class _Doc(FPDF):
             self.set_draw_color(*INK)
             self.set_line_width(0.5)
             self.line(x + 4, y + h - 3, x + 4 + mm_r1, y + h - 3)
-            self.set_font("Inter", "", 6.5)
+            self.set_font("Mont", "", 6.5)
             self.set_text_color(*INK)
             self.text(x + 4, y + h - 4.2, f"{r1:g} km")
 
@@ -335,82 +347,80 @@ def _page1(d: _Doc):
     d.add_page()
     d.image(io.BytesIO(LOGO_SVG), x=LEFT, y=TOP - 1, w=10, h=10)
     d.set_xy(LEFT + 13, TOP - 0.5)
-    d.set_font("Inter", "B", 22)
+    d.set_font("Mont", "B", 22)
     d.set_text_color(*DARK)
     d.cell(d.get_string_width("GridEye "), 10, "GridEye ")
     d.set_text_color(*ORANGE)
     d.cell(0, 10, "incident report")
     d.set_xy(LEFT, TOP + 10.5)
-    d.set_font("Inter", "", 9.5)
+    d.set_font("Mont", "", 9.5)
     d.set_text_color(*MUTED)
     lead = "Prepared for Elia Group security   |   "
     d.cell(d.get_string_width(lead), 5, lead)
-    d.set_font("Inter", "B", 9.5)
+    d.set_font("Mont", "B", 9.5)
     d.set_text_color(*ORANGE)
     d.cell(0, 5, m["banner"] or f"Generated by GridEye from {m['ref']}")
 
-    # ---- escalation band
+    # ---- escalation band: a table in the Elia report style (slate header row, white value row, thin grey line)
     y = TOP + 18
-    bh = 21
-    d.set_fill_color(*DARK)
-    d.rect(LEFT, y, W, bh, style="F")
+    hh, vh = 6.0, 13.5
     widths = [1.2, 1.05, 1.95, 0.75, 0.95, 1.1]
     tot = sum(widths)
     xs = [LEFT]
     for wv in widths:
         xs.append(xs[-1] + W * wv / tot)
+    d.set_fill_color(*DARK)
+    d.rect(LEFT, y, W, hh, style="F")
+    level_col = _hex(m["level_colour"])
     cells = [("Incident ID", m["id"]), ("Issued", m["issued"]), ("Escalation level", None), ("Severity", f"ICS {m['ics']}"),
              ("Likelihood", m["likelihood"]), ("Validation", m["validation"].capitalize())]
     for i, (lab, val) in enumerate(cells):
         x = xs[i]
         cw = xs[i + 1] - xs[i]
-        if i:
-            d.set_draw_color(*BAND_DIV)
-            d.set_line_width(0.3)
-            d.line(x, y, x, y + bh)
-        d.set_xy(x + 2.5, y + 2)
-        d.set_font("Inter", "", 7)
-        d.set_text_color(*BAND_SUB)
-        d.cell(cw - 4, 3.5, lab.upper())
+        d.set_xy(x + 2, y)
+        d.set_font("Mont", "B", 7.5)
+        d.set_text_color(*WHITE)
+        d.cell(cw - 3, hh, lab)
         if val is not None:
-            d.set_xy(x + 2.5, y + 6)
-            size = 10.5
-            d.set_font("Inter", "B", size)
-            while d.get_string_width(val) > cw - 4.5 and size > 7.5:
+            size = 10
+            d.set_font("Mont", "B", size)
+            while d.get_string_width(val) > cw - 4 and size > 7:
                 size -= 0.5
-                d.set_font("Inter", "B", size)
-            d.set_text_color(*WHITE)
-            d.cell(cw - 4, 5, val)
+                d.set_font("Mont", "B", size)
+            d.set_xy(x + 2, y + hh + 1.2)
+            d.set_text_color(*DARK)
+            d.cell(cw - 3, 5, val)
             if lab == "Likelihood":
-                d.set_xy(x + 2.5, y + bh - 5.5)
-                d.set_font("Inter", "", 6.3)
-                d.set_text_color(*BAND_SUB)
-                d.multi_cell(cw - 4, 2.6, m["likelihood_note"], align="L")
+                d.set_xy(x + 2, y + hh + 6.6)
+                d.set_font("Mont", "", 6)
+                d.set_text_color(*MUTED)
+                d.multi_cell(cw - 3, 2.6, m["likelihood_note"], align="L")
         else:
-            d.set_font("Inter", "B", 11)
-            lw = d.get_string_width(m["level"].upper()) + 5
-            d.set_fill_color(*_hex(m["level_colour"]))
-            d.rect(x + 2.5, y + 6.2, lw, 6, style="F")
-            d.set_xy(x + 2.5, y + 6.2)
-            d.set_text_color(*WHITE)
-            d.cell(lw, 6, m["level"].upper(), align="C")
-            # level scale: the chips always fit inside this cell (gap 0.7 mm, 1.2 mm padding each side of the text)
-            avail = cw - 5
-            size = 6.5
-            d.set_font("Inter", "", size)
-            gaps = 0.7 * (len(m["levels"]) - 1)
-            while sum(d.get_string_width(lv) + 2.4 for lv in m["levels"]) + gaps > avail and size > 4.5:
+            d.set_xy(x + 2, y + hh + 1.2)
+            d.set_font("Mont", "B", 10.5)
+            d.set_text_color(*level_col)
+            d.cell(cw - 3, 5, m["level"].upper())
+            # the level scale as text: the current level bold in its colour, the others grey
+            size = 7
+            d.set_font("Mont", "", size)
+            sep = "  ·  "
+            while d.get_string_width(sep.join(m["levels"])) + 4 > cw - 3 and size > 5:
                 size -= 0.25
-                d.set_font("Inter", "", size)
-            sx = x + 2.5
-            for lv in m["levels"]:
-                sw = d.get_string_width(lv) + 2.4
-                d.set_fill_color(*(_hex(m["level_colour"]) if lv == m["level"] else BAND_DIV))
-                d.rect(sx, y + 14.5, sw, 3.6, style="F")
-                d.set_xy(sx, y + 14.5)
-                d.set_text_color(*(WHITE if lv == m["level"] else (0xDF, 0xE7, 0xE9)))
-                d.cell(sw, 3.6, lv, align="C")
-                sx += sw + 0.7
+                d.set_font("Mont", "", size)
+            d.set_xy(x + 2, y + hh + 7.2)
+            for j, lv in enumerate(m["levels"]):
+                cur = lv == m["level"]
+                d.set_font("Mont", "B" if cur else "", size)
+                d.set_text_color(*(level_col if cur else MUTED))
+                d.cell(d.get_string_width(lv), 4, lv)
+                if j < len(m["levels"]) - 1:
+                    d.set_font("Mont", "", size)
+                    d.set_text_color(*MUTED)
+                    d.cell(d.get_string_width(sep), 4, sep)
+    bh = hh + vh
+    d.set_draw_color(*LINE)
+    d.set_line_width(0.15)
+    d.line(LEFT, y + bh, LEFT + W, y + bh)
     d.set_xy(LEFT, y + bh)
 
     # ---- maps
@@ -425,7 +435,7 @@ def _page1(d: _Doc):
         d.rect(bx, my, bw, mh + 9)
     d.overview_map(LEFT + 1.5, my + 1.5, bw - 3, mh)
     d.zoom_map(LEFT + bw + 4 + 1.5, my + 1.5, bw - 3, mh)
-    d.set_font("Inter", "", 7.5)
+    d.set_font("Mont", "", 7.5)
     d.set_text_color(*MUTED)
     cname = {"BE": "Belgium", "DE": "Germany"}[m["map"]["overview"]["country"]]
     d.set_xy(LEFT + 1.5, my + mh + 2.2)
@@ -445,11 +455,11 @@ def _page1(d: _Doc):
         c = {"target": RED, "event": ORANGE, "asset": DARK}.get(pt["kind"], DARK)
         d.set_fill_color(*c)
         d.circle(x + 2, yy + 2, 2, style="F")
-        d.set_font("Inter", "B", 6 if len(pt["key"]) > 1 else 6.5)
+        d.set_font("Mont", "B", 6 if len(pt["key"]) > 1 else 6.5)
         d.set_text_color(*WHITE)
         d.set_xy(x, yy)
         d.cell(4, 4, pt["key"], align="C")
-        d.set_font("Inter", "", 8.5)
+        d.set_font("Mont", "", 8.5)
         d.set_text_color(*INK)
         d.set_xy(x + 5.5, yy)
         lab = pt["label"]
@@ -464,39 +474,34 @@ def _page1(d: _Doc):
     rw = W - lw_ - 5
     d.h2("State and situation", gap=2.5)
     bx_y = d.get_y()
-    d.set_font("Inter", "", 9.5)
+    d.set_font("Mont", "", 9.5)
     txt = f"<b>What happened.</b> {m['situation']['what_happened']}\n<b>What it means for Elia.</b> {m['situation']['what_it_means']}"
-    lines = d.multi_cell(lw_ - 7, 4.4, _md(txt), dry_run=True, output="LINES", markdown=True, align="L")
-    bh2 = min(len(lines) * 4.4 + 4, 70)
-    d.set_fill_color(*MINT)
-    d.rect(LEFT, bx_y, lw_, bh2, style="F")
-    d.set_fill_color(*DARK)
-    d.rect(LEFT, bx_y, 1.2, bh2, style="F")
-    d.set_xy(LEFT + 4, bx_y + 2)
+    lines = d.multi_cell(lw_ - 3, 4.4, _md(txt), dry_run=True, output="LINES", markdown=True, align="L")
+    bh2 = min(len(lines) * 4.4 + 2, 70)
+    d.set_xy(LEFT, bx_y + 1)
     d.set_text_color(*INK)
-    d.multi_cell(lw_ - 7, 4.4, _md(txt), markdown=True, max_line_height=4.4, align="L")
+    d.multi_cell(lw_ - 3, 4.4, _md(txt), markdown=True, max_line_height=4.4, align="L")
     left_end = bx_y + bh2
     # timeline on the right
     d.set_xy(LEFT + lw_ + 5, sy)
     yy = sy + 2.5
-    d.set_fill_color(*ORANGE)
-    d.rect(LEFT + lw_ + 5, yy + 1.2, 3.5, 3.5, style="F")
-    d.set_xy(LEFT + lw_ + 10.5, yy)
-    d.set_font("Inter", "B", 12.5)
-    d.set_text_color(*DARK)
+    d.set_xy(LEFT + lw_ + 5, yy)
+    d.set_font("Mont", "B", 11.5)
+    d.set_text_color(*ORANGE)
     d.cell(40, 6, "Timeline")
-    yy += 7.5
+    yy += 7.2
     for t in m["timeline"][:6]:
-        d.set_font("Inter", "B", 8.8)
+        d.set_font("Mont", "B", 8.8)
         d.set_text_color(*INK)
         d.set_xy(LEFT + lw_ + 5, yy + 0.8)
         d.cell(22, 4, t["when"])
-        d.set_font("Inter", "", 8.8)
+        d.set_font("Mont", "", 8.8)
         d.set_xy(LEFT + lw_ + 28, yy + 0.8)
         n = len(d.multi_cell(rw - 24, 4, t["what"], dry_run=True, output="LINES"))
         d.multi_cell(rw - 24, 4, t["what"], align="L")
         yy += n * 4 + 1.8
         d.set_draw_color(*LINE)
+        d.set_line_width(0.15)
         d.line(LEFT + lw_ + 5, yy, LEFT + W, yy)
     d.set_xy(LEFT, max(left_end, yy))
 
@@ -505,7 +510,7 @@ def _page1(d: _Doc):
     rows = [[e["source"], e["finding"], e["label"]] for e in m["evidence"]]
     shown = d.table([("Source", W * 0.30), ("Finding", W * 0.70 - 26), ("Label", 26)], rows, size=8.8, tag_col=2, max_y=297 - 17)
     if shown < len(rows):
-        d.set_font("Inter", "", 7.5)
+        d.set_font("Mont", "", 7.5)
         d.set_text_color(*MUTED)
         d.cell(0, 4, f"+ {len(rows) - shown} more in GridEye")
 
@@ -519,66 +524,52 @@ def _page2(d: _Doc):
     kw = (W - 9) / 4
     for i, k in enumerate(m["kpis"]):
         x = LEFT + i * (kw + 3)
-        d.set_fill_color(*MINT)
-        d.rect(x, ky, kw, 17, style="F")
-        d.set_fill_color(*ORANGE)
-        d.rect(x, ky, kw, 1.2, style="F")
-        d.set_xy(x + 3, ky + 2.5)
-        d.set_font("Inter", "B", 14)
+        d.set_xy(x, ky + 1)
+        d.set_font("Mont", "B", 14)
         d.set_text_color(*DARK)
-        d.cell(kw - 5, 6.5, k["value"])
-        d.set_xy(x + 3, ky + 9.3)
-        d.set_font("Inter", "", 7.6)
+        d.cell(kw - 2, 6.5, k["value"])
+        d.set_xy(x, ky + 7.8)
+        d.set_font("Mont", "", 7.6)
         d.set_text_color(*INK)
-        d.multi_cell(kw - 5, 3.2, k["label"], max_line_height=3.2, align="L")
-    d.set_xy(LEFT, ky + 18.5)
-    d.set_font("Inter", "", 7.3)
+        d.multi_cell(kw - 2, 3.2, k["label"], max_line_height=3.2, align="L")
+    d.set_xy(LEFT, ky + 16)
+    d.set_font("Mont", "", 7.3)
     d.set_text_color(*MUTED)
     d.multi_cell(W, 3.2, m["kpi_note"], align="L")
     # why this level
     d.set_y(d.get_y() + 1)
-    steps = "; ".join(f"{s['rule']} → {s['level']}" for s in m["escalation"]["steps"])
-    d.set_font("Inter", "", 8)
+    steps = "; ".join(f"{s['rule']} to {s['level']}" for s in m["escalation"]["steps"])
+    d.set_font("Mont", "", 8)
     d.set_text_color(*INK)
     d.multi_cell(W, 3.6, _md(f"<b>Why {m['level']}</b> ({m['sop_version']} escalation logic): {steps}."), markdown=True, align="L")
 
+    _affected(d)
+
     d.h2("Teams involved", gap=2.5)
-    d.table([("Team", W * 0.24), ("Role in this incident", W * 0.40), ("Channel", W * 0.20), ("Deadline", W * 0.16)],
-            [[t["team"], t["role"], t["channel"], t["deadline"]] for t in m["teams"]], size=8.8, bold_first=True, hl_last=True)
+    d.table([("Team", W * 0.22), ("Role in this incident", W * 0.43), ("Channel", W * 0.22), ("Deadline", W * 0.13)],
+            [[t["team"], t["role"], t["channel"], t["deadline"]] for t in m["teams"]], size=8.2, bold_first=True, hl_last=True)
 
     d.h2("Actions", gap=3)
     ay = d.get_y()
-    cw = (W - 6) / 3
-    heads = [("Now", "now", RED), ("Next 24 h", "next", DARK), (m["before_label"], "before", DARK)]
-    hmax = 0.0
-    d.set_font("Inter", "", 8.8)
-    for _, key, _c in heads:
-        h = 0.0
-        for it in m["actions"][key] or ["–"]:
-            h += len(d.multi_cell(cw - 8, 3.9, it, dry_run=True, output="LINES")) * 3.9 + 1.2
-        hmax = max(hmax, h)
-    for i, (title, key, col) in enumerate(heads):
-        x = LEFT + i * (cw + 3)
-        d.set_fill_color(*col)
-        d.rect(x, ay, cw, 6.5, style="F")
-        d.set_xy(x + 2.5, ay)
-        d.set_font("Inter", "B", 10)
+    cw = W / 3
+    heads = [("Now", "now"), ("Next 24 h", "next"), (m["before_label"], "before")]
+    d.set_fill_color(*DARK)
+    d.rect(LEFT, ay, W, 6, style="F")
+    yend = ay + 6
+    for i, (title, key) in enumerate(heads):
+        x = LEFT + i * cw
+        d.set_xy(x + 2, ay)
+        d.set_font("Mont", "B", 8.8)
         d.set_text_color(*WHITE)
-        d.cell(cw - 4, 6.5, title)
-        d.set_draw_color(*LINE)
-        d.set_line_width(0.25)
-        d.rect(x, ay, cw, hmax + 9)
-        yy = ay + 8.5
+        d.cell(cw - 3, 6, title)
+        d.set_xy(x + 2, ay + 7.2)
         for it in m["actions"][key] or ["No step from the rules"]:
-            d.set_fill_color(*ORANGE)
-            d.circle(x + 3.3, yy + 1.9, 0.7, style="F")
-            d.set_xy(x + 5, yy)
-            d.set_font("Inter", "", 8.8)
-            d.set_text_color(*INK)
-            n = len(d.multi_cell(cw - 8, 3.9, it, dry_run=True, output="LINES"))
-            d.multi_cell(cw - 8, 3.9, it, align="L")
-            yy += n * 3.9 + 1.2
-    d.set_xy(LEFT, ay + hmax + 9)
+            d.bullet(x + 2, cw - 5, it, size=8.4, dash=RED if key == "now" else DARK)
+        yend = max(yend, d.get_y())
+    d.set_draw_color(*LINE)
+    d.set_line_width(0.15)
+    d.line(LEFT, yend + 0.5, LEFT + W, yend + 0.5)
+    d.set_xy(LEFT, yend + 0.5)
 
     # ---- SOP + stand-down
     sy = d.get_y()
@@ -587,55 +578,84 @@ def _page2(d: _Doc):
     s = m["sop"]
     d.h2(f"Standard operating procedure – {s['id']}" if s else "Standard operating procedure", gap=3)
     if s:
-        d.set_font("Inter", "", 7.6)
+        d.set_font("Mont", "", 7.6)
         d.set_text_color(*MUTED)
         fit = "matches every band" if s["fit"] == "exact" else f"closest rule (written for {s['written_for']})"
         d.multi_cell(lw_, 3.3, f"{s['threat_type']}: {s['situation']} – {fit}.", align="L")
         d.set_y(d.get_y() + 1)
         for n, st in enumerate(s["steps"], 1):
             d.set_x(LEFT)
-            d.set_font("Inter", "B", 9)
+            d.set_font("Mont", "B", 9)
             d.set_text_color(*ORANGE)
             d.cell(5.5, 4.2, f"{n}.")
-            d.set_font("Inter", "", 9)
+            d.set_font("Mont", "", 9)
             d.set_text_color(*INK)
             d.multi_cell(lw_ - 6, 4.2, st, align="L")
             d.set_y(d.get_y() + 0.4)
     else:
-        d.set_font("Inter", "", 9)
+        d.set_font("Mont", "", 9)
         d.set_text_color(*INK)
         d.multi_cell(lw_, 4.2, f"No SOP rule fits: {m['threat_why']}. Follow the actions above and the operator's own procedures.", align="L")
     left_end = d.get_y()
     # stand-down box on the right
     x = LEFT + lw_ + 5
     yy = sy + 3
-    d.set_fill_color(*ORANGE)
-    d.rect(x, yy + 1.2, 3.5, 3.5, style="F")
-    d.set_xy(x + 5.5, yy)
-    d.set_font("Inter", "B", 12.5)
-    d.set_text_color(*DARK)
+    d.set_xy(x, yy)
+    d.set_font("Mont", "B", 11.5)
+    d.set_text_color(*ORANGE)
     d.cell(rw - 6, 6, "Stand-down criteria")
-    yy += 7.5
-    d.set_font("Inter", "", 9)
-    n = len(d.multi_cell(rw - 7, 4.2, m["stand_down"], dry_run=True, output="LINES"))
-    bh = n * 4.2 + 4
-    d.set_fill_color(*MINT)
-    d.rect(x, yy, rw, bh, style="F")
-    d.set_fill_color(*DARK)
-    d.rect(x, yy, 1.2, bh, style="F")
-    d.set_xy(x + 4, yy + 2)
+    yy += 7.2
+    d.set_font("Mont", "", 9)
+    n = len(d.multi_cell(rw, 4.2, m["stand_down"], dry_run=True, output="LINES"))
+    bh = n * 4.2 + 1
+    d.set_xy(x, yy)
     d.set_text_color(*INK)
-    d.multi_cell(rw - 7, 4.2, m["stand_down"], align="L")
+    d.multi_cell(rw, 4.2, m["stand_down"], align="L")
     d.set_xy(LEFT, max(left_end, yy + bh) + 3)
+    d.set_auto_page_break(False)  # the caveat always stays on page 2, above the footer
+    d.set_y(min(d.get_y(), 297 - 14 - 11))
     # one-line caveat (the template's Sources paragraph was removed on 10 Dec by the user)
     d.set_draw_color(*LINE)
     d.line(LEFT, d.get_y(), LEFT + W, d.get_y())
     d.set_y(d.get_y() + 1.2)
-    d.set_font("Inter", "", 7.3)
+    d.set_font("Mont", "", 7.3)
     d.set_text_color(*MUTED)
-    d.multi_cell(W, 3.2, "Rule-based report: every number comes from the GridEye rules and models named here. Thresholds, levels and roles are starting "
+    demo = "Demonstration case, not a real event. " if m.get("synthetic") else ""
+    d.multi_cell(W, 3.2, demo + "Rule-based report: every number comes from the GridEye rules and models named here. Thresholds, levels and roles are starting "
                          "assumptions to agree with Elia and 50Hertz security, grid operations and the authorities. It does not replace operator procedures "
                          "or the system-defence plan.", align="L")
+
+
+def _affected(d: _Doc):
+    """Affected assets (affected-v1): how the threat spreads, then up to 6 assets in two columns of short bullets."""
+    a = d.m.get("affected") or {}
+    d.h2("Affected assets", "(model estimate)", gap=2.5)
+    d.set_font("Mont", "", 7.8)
+    d.set_text_color(*MUTED)
+    d.multi_cell(W, 3.4, a.get("rule", ""), align="L")
+    items = a.get("items") or []
+    if not items:
+        d.set_font("Mont", "", 8.8)
+        d.set_text_color(*INK)
+        d.multi_cell(W, 4, "No other modelled 220-380 kV substation in range.", align="L")
+        return
+    y0 = d.get_y() + 1
+    cw = (W - 4) / 2
+    half = math.ceil(len(items) / 2)
+    yend = y0
+    for col in range(2):
+        y = y0
+        for it in items[col * half:(col + 1) * half]:
+            x = LEFT + col * (cw + 4)
+            parts = [f"{it['km']:g} km" if it.get("km") is not None else None, f"~{it['load_mw']:,} MW load" if it.get("load_mw") else None, *it["why"]]
+            txt = f"<b>{it['name']} ({it['kv']} kV)</b> · " + " · ".join(p for p in parts if p)
+            d.set_xy(x, y)
+            y += d.bullet(x, cw, txt, size=8.4, dash=ORANGE if it["critical"] else DARK)
+        yend = max(yend, y)
+    d.set_xy(LEFT, yend)
+    d.set_font("Mont", "", 7)
+    d.set_text_color(*MUTED)
+    d.multi_cell(W, 3, ("Orange dash = critical (380 kV, 150 MW or more, or cut off). " + a.get("note", "")).strip(), align="L")
 
 
 def render(model: dict) -> bytes:
