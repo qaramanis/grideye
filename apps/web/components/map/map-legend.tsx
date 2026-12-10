@@ -102,10 +102,10 @@ export function MapLegend({
             <span>50Hertz (Elia Group DE) 380 / 220 kV</span>
           </div>
           <div className="flex items-center gap-2">
-            <span className="inline-block h-0.5 w-5 rounded-full bg-[#1660ca]/60" />
+            <span className="inline-block h-0.5 w-5 rounded-full bg-[#4b78b8]/50" />
             <span>380 kV</span>
-            <span className="ml-2 inline-block h-px w-5 rounded-full bg-[#3d7bd9]/60" />
-            <span>220 kV (NL/FR/DE/LU/DK/PL/CZ/AT/CH)</span>
+            <span className="ml-2 inline-block h-px w-5 rounded-full bg-[#6b8fbf]/50" />
+            <span>220 kV (Partner EU)</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="inline-block h-0.5 w-5 border-t-2 border-dashed border-[#694daf]" />
