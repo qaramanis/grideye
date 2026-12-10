@@ -10,6 +10,23 @@ The GridEye app from `AntoniosTroullos/grideye` comes in as a stack of branches.
 | 4 | `feature/hazards` | 3 | Weather and grid hazards as events (icing table, storm, wildfire, heat, cascade), alert channel by severity and time left (call, WhatsApp, email), and an alert pop-up. |
 | - | `migrate/grideye-troullos` | 4 | Integration branch: all of the above together. Never merged into `main` directly. |
 
+## Features merged into `develop` after the move
+
+Each feature has its own branch, cut from `develop` and merged into `develop` with a pull request. `main` is never touched.
+
+| Branch | PR | What it adds | Where to look |
+|---|---|---|---|
+| `feature/grid-model-v2` | [#7](https://github.com/qaramanis/grideye/pull/7) | The grid model behind every outage scenario. The PyPSA-Eur OSM network replaces GridKit: full BE, NL, LU, DE, a reduced ring of neighbours and 21 HVDC links. The powerplantmatching plant list replaces WRI 2021. A least-cost redispatch optimiser (market dispatch, then redispatch within line ratings) runs on observed hours. Tenders and cyber items never become outages. Climate blockades and drone overflights make a plant or substation unavailable. | `apps/api/app/risk/redispatch.py`, `apps/api/scripts/build_grid_osm.py`, `apps/api/scripts/build_fleet.py`, `.github/workflows/grid-model.yml`, `apps/sim` (unit commitment) |
+| `feature/outage-physics` | [#8](https://github.com/qaramanis/grideye/pull/8) | Physics on each outage result. Load cut off is given as a range, with and without back-feed from the 150/70 kV grid. The quasi-steady frequency after FCR is checked against the 3,000 MW reference incident. Lines above 70% of rating give an N-1 proxy. Adds interconnector trips (Nemo, BritNed, NorNed, NordLink, ALEGrO and others) and plant outages by name. Event alert reports use the optimiser for cost. A new workflow validates the model against 8 days of measured border flows. | `apps/api/app/risk/redispatch.py` (`physics`), `apps/api/app/risk/event_alerts.py`, `.github/workflows/grid-validation.yml`, `apps/api/app/infra/data/grid_validation_live.json` |
+
+Try it with `POST /v1/risk/scenario/redispatch` and `{"disruption": "interconnector_outage", "interconnector": "Nemo", "duration_hours": 6}`, or with `substation_outage` / `bus_id`, `plant_outage` / `plant_name`, `line_outage` / `line_id`. The live check is at `GET /v1/risk/grid-model/validation`. Versions and formulas are in `docs/DATA_MODEL.md` (`grid-osm-v1`, `fleet-ppm-v1`, `redispatch-v2`, `backfeed-v1`, `elia-cost-v3`, `event-cost-v2`).
+
+Last check on measured hours (2026-12-03 to 2026-12-10, 6 hours):
+- No line is over its rating after redispatch.
+- The modelled border flows have the measured direction 80% of the time.
+- Germany needs 1.1 GW of redispatch in the median hour and 3.8 GW in the windiest one. Bundesnetzagentur's figure for 2025 is about 3.4 GW on average.
+- The Belgian borders are the weakest fit: a mean error of 560 to 760 MW.
+
 ## Where things are
 
 - `apps/api`: Python 3.12, FastAPI, SQLAlchemy, Alembic. Tests: `cd apps/api && .venv/bin/pytest -q`.
