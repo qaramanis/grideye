@@ -41,6 +41,8 @@ export interface MapPalette {
   critical: string;
   warning: string;
   balanced: string;
+  /** Model output that is not a part of the grid: the links of the zonal market model. */
+  model: string;
 }
 
 /** The values of globals.css on 2026-12-10, for a token that the browser cannot give. */
@@ -59,6 +61,7 @@ const FALLBACK: MapPalette = {
   critical: "#d92d20",
   warning: "#d9680b",
   balanced: "#0e8a44",
+  model: "#6941c6",
 };
 
 const TOKENS: Record<keyof MapPalette, string> = {
@@ -76,6 +79,7 @@ const TOKENS: Record<keyof MapPalette, string> = {
   critical: "--critical",
   warning: "--warning",
   balanced: "--balanced",
+  model: "--model",
 };
 
 let cached: MapPalette | null = null;

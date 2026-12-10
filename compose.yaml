@@ -1,6 +1,5 @@
 # GRIDEYE containers (CLAUDE.md §3, TASKS.md T0.3–T0.9).
 # Copy .env.example to .env first. Each host port binds to 127.0.0.1 and comes from .env.
-# The grideye-troullos stack uses the project name grideye-old: run it with `docker compose -p grideye-old up`.
 name: grideye
 
 services:
@@ -59,7 +58,11 @@ services:
     restart: "no"
 
   embeddings:
-    build: docker/embeddings
+    build:
+      context: docker/embeddings
+      # cpu (default): Ollama without its GPU libraries, about 0.3 GB in place of about 6 GB
+      # (docker/embeddings/Dockerfile). gpu: the upstream image, for a host with an NVIDIA GPU.
+      target: ${EMBED_TARGET:-cpu}
     environment:
       EMBED_MODEL: ${EMBED_MODEL:-}
       EMBED_GGUF_FILE: ${EMBED_GGUF_FILE:-}

@@ -1,16 +1,20 @@
-// Builds the static Central Europe grid layers of the map (grid-layers-v1) from the grid model files of
-// apps/api: the PyPSA-Eur OSM network (grid-osm-v1) and the powerplantmatching fleet (fleet-ppm-v1).
+// Builds the static Central Europe grid layers of the map (grid-layers-v3) from two reference files of
+// data/reference/topology/: the PyPSA-Eur OSM network (grid_osm_v1.json, grid-osm-v1) and the
+// powerplantmatching fleet (fleet_ppm_v1.json, fleet-ppm-v1). The GridEye app of troullos made the two
+// files on 2026-12-09; they moved here when that app left this repository (2026-12-10). The scripts
+// that made them (apps/api/scripts/build_grid_osm.py, build_fleet.py) are in the git history: commit
+// d7aa97b is the last one with them.
 // Output: public/grid/*.geojson, served as static files (no database, no API call).
-// Run from apps/web: `node scripts/build-grid-layers.mjs`. Run it again when grid.json or fleet.json changes.
+// Run from apps/web: `node scripts/build-grid-layers.mjs`. Run it again when one of the two files changes.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const VERSION = "grid-layers-v3";
 const root = path.resolve(import.meta.dirname, "..");
-const dataDir = path.resolve(root, "../api/app/infra/data");
+const dataDir = path.resolve(root, "../../data/reference/topology");
 const outDir = path.join(root, "public/grid");
-const grid = JSON.parse(readFileSync(path.join(dataDir, "grid.json"), "utf8"));
-const fleet = JSON.parse(readFileSync(path.join(dataDir, "fleet.json"), "utf8"));
+const grid = JSON.parse(readFileSync(path.join(dataDir, "grid_osm_v1.json"), "utf8"));
+const fleet = JSON.parse(readFileSync(path.join(dataDir, "fleet_ppm_v1.json"), "utf8"));
 
 // The control area of 50Hertz Transmission GmbH (Elia Group): the states Mecklenburg-Vorpommern,
 // Brandenburg, Berlin, Saxony-Anhalt, Saxony, Thuringia and Hamburg. The grid data has no operator, so
@@ -22,34 +26,6 @@ const fleet = JSON.parse(readFileSync(path.join(dataDir, "fleet.json"), "utf8"))
 const AREA_50HERTZ = JSON.parse(
   readFileSync(path.join(root, "scripts/fifty-hertz-area.json"), "utf8"),
 ).polygons;
-
-// The old hand-drawn outline. Only the file fiftyhertz-zone.geojson uses it, and no map layer reads
-// that file (map-style-v2).
-const POLY_50HERTZ = [
-  [9.72, 53.39],
-  [9.75, 53.72],
-  [10.35, 53.65],
-  [10.75, 53.95],
-  [11.5, 54.15],
-  [12.6, 54.48],
-  [13.68, 54.68],
-  [14.25, 53.93],
-  [14.48, 53.25],
-  [14.76, 52.08],
-  [15.05, 51.28],
-  [14.85, 50.82],
-  [13.5, 50.65],
-  [12.2, 50.22],
-  [11.45, 50.35],
-  [10.5, 50.22],
-  [9.88, 50.68],
-  [9.88, 51.4],
-  [10.62, 51.78],
-  [10.72, 52.45],
-  [10.65, 53.0],
-  [10.3, 53.35],
-  [9.72, 53.39],
-];
 
 function inRing(lon, lat, ring) {
   let inside = false;
@@ -279,21 +255,6 @@ const plants = fleet.units
   })
   .sort((a, b) => b.properties.mw - a.properties.mw);
 
-// Approximate 50Hertz control-area outline (Mecklenburg-Vorpommern, Brandenburg, Berlin,
-// Saxony-Anhalt, Saxony, Thuringia, and Hamburg) for visual grouping on the map.
-const fiftyHertzZone = fc([
-  {
-    type: "Feature",
-    geometry: { type: "Polygon", coordinates: [POLY_50HERTZ] },
-    properties: {
-      name: "50Hertz Control Area (Elia Group)",
-      tso: "50Hertz Transmission GmbH",
-      country: "DE",
-      approx: true,
-    },
-  },
-]);
-
 // Planned and permitted TYNDP projects.
 const projects = grid.projects
   .filter((p) => Array.isArray(p.coords) && p.coords.length >= 2)
@@ -323,7 +284,6 @@ write("hvdc.geojson", fc(hvdc));
 write("substations.geojson", fc(substations));
 write("plants.geojson", fc(plants));
 write("projects.geojson", fc(projects));
-write("fiftyhertz-zone.geojson", fiftyHertzZone);
 write("meta.json", {
   version: VERSION,
   grid: grid.version,

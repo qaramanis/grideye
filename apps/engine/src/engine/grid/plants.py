@@ -90,6 +90,9 @@ class Plant:
     mw: float
     bus: int
     country: str
+    #: The position of the plant in the plant list (WRI), for the map (`flow-field-v1`).
+    lat: float = 0.0
+    lon: float = 0.0
 
 
 @lru_cache(maxsize=1)
@@ -117,6 +120,8 @@ def attached_plants() -> tuple[Plant, ...]:
                     mw=float(p["capacity_mw"]),
                     bus=best,
                     country=str(p["country"]),
+                    lat=float(p["lat"]),
+                    lon=float(p["lon"]),
                 )
             )
     return _calibrate(out)
@@ -140,7 +145,14 @@ def _calibrate(plants: list[Plant]) -> tuple[Plant, ...]:
                 mw[p.id] = p.mw * scale
     return tuple(
         Plant(
-            id=p.id, name=p.name, fuel=p.fuel, mw=round(mw[p.id], 1), bus=p.bus, country=p.country
+            id=p.id,
+            name=p.name,
+            fuel=p.fuel,
+            mw=round(mw[p.id], 1),
+            bus=p.bus,
+            country=p.country,
+            lat=p.lat,
+            lon=p.lon,
         )
         for p in plants
     )

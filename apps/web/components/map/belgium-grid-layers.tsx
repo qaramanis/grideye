@@ -2,20 +2,14 @@
 
 // The grid of Belgium on the live map (map-style-v2, palette.ts): the Elia 380 kV and 220 kV lines and
 // the HVDC links (GridKit extract, `/api/grid/belgium`), the 150 kV and 70 kV lines and the substations
-// of OpenStreetMap (OpenInfraMap tiles, only inside Belgium), the plants as squares, and the marks of a
-// scenario result. This file also has the camera moves and the panel of a clicked asset.
+// of OpenStreetMap (OpenInfraMap tiles, only inside Belgium), and the plants as squares. This file also
+// has the camera moves of the three views and the panel of a clicked asset. A simulation has its own
+// layers (scenario-layers.tsx): while it plays, these layers go quiet or hide (`SimulationMode`).
 import { X } from "lucide-react";
 import type { ExpressionSpecification } from "maplibre-gl";
 import { type ReactNode, useEffect, useMemo } from "react";
 import Link from "next/link";
-import { Layer, Marker, Source, useMap } from "react-map-gl/maplibre";
-import {
-  type ScenarioLine,
-  type SimNewsPin,
-  type SimStage,
-  type SimulationScenario,
-  stagePinSeverity,
-} from "./attack-simulation";
+import { Layer, Source, useMap } from "react-map-gl/maplibre";
 import { BELGIUM_AREA } from "./belgium-area";
 import { BELGIUM_BOUNDS, CENTRAL_EUROPE_BOUNDS, ELIA_GROUP_BOUNDS } from "./config";
 import { mapMemory } from "./map-memory";
@@ -98,7 +92,7 @@ export type LayerToggles = {
   events: boolean;
   /** The extreme-weather forecast (weather-layers.tsx, wx-forecast-v1). */
   weather: boolean;
-  /** The ENTSO-E outages of plants and lines (outage-layers.tsx, outage-layer-v1). */
+  /** The outages (ENTSO-E, Elia Open Data) of plants and lines (outage-layers.tsx, outage-layer-v2). */
   outages: boolean;
 };
 
@@ -107,7 +101,6 @@ export const BELGIUM_LAYER_IDS = {
   lines380: "be-lines-380",
   lines220: "be-lines-220",
   planned: "be-lines-planned",
-  result: "be-lines-result",
   substations: "be-substations",
   minor150: "be-minor-150",
   minor70: "be-minor-70",
@@ -117,12 +110,18 @@ const PLANT_PREFIX = "be-plants";
 export const BELGIUM_PLANT_LAYER_IDS = plantLayerIds(PLANT_PREFIX);
 
 export type CameraTarget = {
-  kind: "belgium" | "elia_group" | "central_europe" | "incident" | "pin";
+  kind: "belgium" | "elia_group" | "central_europe";
   seq: number;
-  lon?: number;
-  lat?: number;
-  zoom?: number;
 };
+
+/**
+ * What the grid layers of the map do while a simulation is on the map (scenario-layers.tsx):
+ * - `off`: no simulation;
+ * - `context`: the simulation draws only the lines of its story, so the grid stays, in the light blue;
+ * - `full`: the simulation draws the grid model of the engine, so the 220-380 kV lines and the
+ *   substations of the map hide. The two grids have different paths outside Belgium.
+ */
+export type SimulationMode = "off" | "context" | "full";
 
 /** What the panel shows for a clicked mark of the map. */
 export type InspectedAsset = {
@@ -150,19 +149,16 @@ export function plantStatusLabel(status: BelgiumPlant["status"] | string): strin
   return "In operation";
 }
 
-/** Smoothly zooms MapLibre camera to Belgium, Elia Group, active scenario region, or a specific pin. */
+/** Moves the camera to Belgium, the Elia Group area or Central Europe. */
 export function MapCameraController({
   cameraTarget,
-  scenario,
-  hasDrawer,
+  hasPanel,
 }: {
   cameraTarget: CameraTarget | null;
-  scenario: SimulationScenario | null;
-  hasDrawer: boolean;
+  /** A simulation is on the map: its panel is at the right and its timeline at the bottom. */
+  hasPanel: boolean;
 }) {
   const { current } = useMap();
-  const zoomCenter = scenario?.target.zoomCenter ?? null;
-  const zoomLevel = scenario?.target.zoomLevel ?? null;
 
   useEffect(() => {
     // Each target moves the camera one time. A new map (after a visit to another page) keeps its
@@ -170,63 +166,30 @@ export function MapCameraController({
     if (!cameraTarget || cameraTarget.seq === mapMemory.appliedCameraSeq) return;
     const map = current?.getMap();
     if (!map) return;
-    // The scenario can still load: the move waits for it.
-    if (cameraTarget.kind === "incident" && (!zoomCenter || zoomLevel === null)) return;
     mapMemory.appliedCameraSeq = cameraTarget.seq;
 
-    const rightPad = hasDrawer ? 336 : 32;
-    const bottomPad = hasDrawer ? 128 : 36;
-    // The legend is in the bottom left corner when no scenario runs (not on a phone). Belgium is at
+    const wide = map.getContainer().clientWidth >= 768;
+    const rightPad = hasPanel && wide ? 384 : 32;
+    const bottomPad = hasPanel ? 148 : 36;
+    // The legend is in the bottom left corner when no simulation runs (not on a phone). Belgium is at
     // the west edge of the two wide views, so they keep the width of the legend free.
-    const legendPad = !hasDrawer && map.getContainer().clientWidth >= 640 ? 280 : 32;
-    if (cameraTarget.kind === "belgium") {
-      map.fitBounds([BELGIUM_BOUNDS[0], BELGIUM_BOUNDS[1], BELGIUM_BOUNDS[2], BELGIUM_BOUNDS[3]], {
-        padding: { top: 72, bottom: bottomPad, left: 32, right: rightPad },
-        duration: 900,
-      });
-    } else if (cameraTarget.kind === "elia_group") {
-      map.fitBounds(
-        [ELIA_GROUP_BOUNDS[0], ELIA_GROUP_BOUNDS[1], ELIA_GROUP_BOUNDS[2], ELIA_GROUP_BOUNDS[3]],
-        {
-          padding: { top: 72, bottom: bottomPad, left: legendPad, right: rightPad },
-          duration: 900,
-        },
-      );
-    } else if (cameraTarget.kind === "central_europe") {
-      map.fitBounds(
-        [
-          CENTRAL_EUROPE_BOUNDS[0],
-          CENTRAL_EUROPE_BOUNDS[1],
-          CENTRAL_EUROPE_BOUNDS[2],
-          CENTRAL_EUROPE_BOUNDS[3],
-        ],
-        {
-          padding: { top: 72, bottom: bottomPad, left: legendPad, right: rightPad },
-          duration: 900,
-        },
-      );
-    } else if (cameraTarget.kind === "incident" && zoomCenter && zoomLevel !== null) {
-      map.flyTo({
-        center: zoomCenter,
-        zoom: zoomLevel,
-        padding: { top: 72, bottom: bottomPad, left: 32, right: rightPad },
-        duration: 1200,
-        essential: true,
-      });
-    } else if (
-      cameraTarget.kind === "pin" &&
-      cameraTarget.lon != null &&
-      cameraTarget.lat != null
-    ) {
-      map.flyTo({
-        center: [cameraTarget.lon, cameraTarget.lat],
-        zoom: cameraTarget.zoom ?? 11.8,
-        padding: { top: 72, bottom: bottomPad, left: 32, right: rightPad },
-        duration: 750,
-        essential: true,
-      });
-    }
-  }, [cameraTarget, current, hasDrawer, zoomCenter, zoomLevel]);
+    const legendPad = !hasPanel && map.getContainer().clientWidth >= 640 ? 280 : 32;
+    const bounds =
+      cameraTarget.kind === "belgium"
+        ? BELGIUM_BOUNDS
+        : cameraTarget.kind === "elia_group"
+          ? ELIA_GROUP_BOUNDS
+          : CENTRAL_EUROPE_BOUNDS;
+    map.fitBounds([bounds[0], bounds[1], bounds[2], bounds[3]], {
+      padding: {
+        top: 72,
+        bottom: bottomPad,
+        left: cameraTarget.kind === "belgium" ? 32 : legendPad,
+        right: rightPad,
+      },
+      duration: 900,
+    });
+  }, [cameraTarget, current, hasPanel]);
 
   return null;
 }
@@ -313,48 +276,31 @@ export function AssetInspectorCard({
 export function BelgiumGridLayers({
   grid,
   toggles,
-  scenario,
-  simStage,
-  simPins,
-  selectedPinId,
-  onInspectAsset,
+  simulation,
 }: {
   grid: BelgiumGridData | undefined;
   toggles: LayerToggles;
-  scenario: SimulationScenario | null;
-  simStage: SimStage;
-  simPins: SimNewsPin[];
-  selectedPinId: string | null;
-  onInspectAsset: (asset: InspectedAsset) => void;
+  simulation: SimulationMode;
 }) {
   const color = useMemo(() => mapPalette(), []);
-  const target = scenario?.target ?? null;
-  // A scenario result is on the map: the grid goes to the light blue, so that the result stands out.
-  const behind = simStage >= 2;
+  // A simulation is on the map: the grid goes to the light blue, so that the simulation stands out.
+  const behind = simulation !== "off";
   const gridColor = behind ? color.gridMinor : color.grid;
+  // The simulation draws the grid model of the engine: the lines and the substations here hide.
+  const lines = simulation === "full" ? "none" : "visible";
 
-  // The state of each line from the engine result (map-scenario-v1): stage 2 marks every line of the
-  // result as a line to watch; stages 3 and 4 show the risk case (the engine has no state after an
-  // action, so stage 4 keeps the risk case).
   const styledLines = useMemo<{
     type: "FeatureCollection";
     features: GeoLineFeature[];
   } | null>(() => {
     if (!grid) return null;
-    const ids = (lines: ScenarioLine[] | undefined) =>
-      new Set((lines ?? []).map((line) => line.id));
-    const tripped = ids(scenario?.trippedLines);
-    const stressed = ids(scenario?.stressedLines);
-    const overloaded = ids(scenario?.overloadedLines);
-
     const features: GeoLineFeature[] = [];
     for (const f of grid.lines.features) {
       const p = f.properties ?? {};
-      const id = Number(p.id);
       // A line in construction is a planned line. Every other line is part of the grid: the outage
       // layer (ENTSO-E) says which lines are out, not this static list. The HVDC links are drawn by
-      // the Europe layers (one source for all links), so a link is here only in a scenario result.
-      let visualState =
+      // the Europe layers (one source for all links).
+      const visualState =
         p.base_status === "under_construction"
           ? "planned"
           : p.kind === "hvdc"
@@ -362,21 +308,12 @@ export function BelgiumGridLayers({
             : p.kind === "ac_380"
               ? "380"
               : "220";
-
-      if (simStage === 2 && (tripped.has(id) || overloaded.has(id) || stressed.has(id))) {
-        visualState = "stressed";
-      } else if (simStage >= 3) {
-        if (tripped.has(id)) visualState = "tripped";
-        else if (overloaded.has(id)) visualState = "overloaded";
-        else if (stressed.has(id)) visualState = "stressed";
-      }
-
       if (visualState === "hvdc") continue;
       if (visualState === "planned" && !toggles.planned) continue;
       features.push({ ...f, properties: { ...p, visual_state: visualState } });
     }
     return { type: "FeatureCollection", features };
-  }, [grid, toggles.planned, simStage, scenario]);
+  }, [grid, toggles.planned]);
 
   const plants = useMemo<{ type: "FeatureCollection"; features: GeoPointFeature[] } | null>(() => {
     if (!grid) return null;
@@ -399,48 +336,6 @@ export function BelgiumGridLayers({
     };
   }, [grid]);
 
-  const pinSev = stagePinSeverity(simStage);
-
-  const simPinsGeoJson = useMemo<{
-    type: "FeatureCollection";
-    features: GeoPointFeature[];
-  } | null>(() => {
-    if (simPins.length === 0) return null;
-    return {
-      type: "FeatureCollection",
-      features: simPins.map((pin) => ({
-        type: "Feature",
-        id: pin.index,
-        geometry: { type: "Point", coordinates: [pin.lon, pin.lat] },
-        properties: {
-          id: pin.id,
-          index: pin.index,
-          sourceType: pin.sourceType,
-          evidenceStatus: pin.evidenceStatus,
-          selected: pin.id === selectedPinId ? 1 : 0,
-        },
-      })),
-    };
-  }, [simPins, selectedPinId]);
-
-  const selectedPin = useMemo(
-    () => simPins.find((p) => p.id === selectedPinId) ?? null,
-    [simPins, selectedPinId],
-  );
-
-  // The labels of the first line out and of the most loaded new overload (the list is sorted).
-  const outLine = scenario?.trippedLines[0] ?? null;
-  const hotLine = scenario?.overloadedLines[0] ?? null;
-
-  const pinColor =
-    pinSev === "red"
-      ? color.critical
-      : pinSev === "orange"
-        ? color.warning
-        : pinSev === "resolved"
-          ? color.balanced
-          : color.grid;
-
   const lower = toggles.lowerVoltage && !behind ? "visible" : "none";
   const inBelgium: ExpressionSpecification = ["within", BELGIUM_AREA];
   const inUse: ExpressionSpecification = [
@@ -458,7 +353,7 @@ export function BelgiumGridLayers({
   return (
     <>
       {/* 1. The 150 kV and 70 kV lines of Belgium (OpenStreetMap, OpenInfraMap tiles). The tiles hold
-          the lines of every country, so the Belgium area is the filter. Hidden behind a scenario result. */}
+          the lines of every country, so the Belgium area is the filter. Hidden behind a simulation. */}
       <Source
         id="oim-power"
         type="vector"
@@ -504,7 +399,7 @@ export function BelgiumGridLayers({
         />
       </Source>
 
-      {/* 2. The Elia 380 kV and 220 kV lines, and the lines of a scenario result */}
+      {/* 2. The Elia 380 kV and 220 kV lines */}
       {styledLines ? (
         <Source id="belgium-elia-grid" type="geojson" data={styledLines}>
           <Layer
@@ -512,7 +407,11 @@ export function BelgiumGridLayers({
             type="line"
             beforeId={SLOT.partner}
             filter={state("planned")}
-            layout={{ "line-cap": "butt", "line-join": "round" }}
+            layout={{
+              visibility: behind ? "none" : "visible",
+              "line-cap": "butt",
+              "line-join": "round",
+            }}
             paint={{
               "line-color": color.partner,
               "line-width": LINE_WIDTH.grid220,
@@ -523,8 +422,8 @@ export function BelgiumGridLayers({
             id="be-lines-casing"
             type="line"
             beforeId={SLOT.grid}
-            filter={state("380", "220", "stressed", "tripped", "overloaded")}
-            layout={{ "line-cap": "round", "line-join": "round" }}
+            filter={state("380", "220")}
+            layout={{ visibility: lines, "line-cap": "round", "line-join": "round" }}
             paint={{ "line-color": color.card, "line-width": LINE_WIDTH.casing }}
           />
           <Layer
@@ -532,7 +431,7 @@ export function BelgiumGridLayers({
             type="line"
             beforeId={SLOT.grid}
             filter={state("220")}
-            layout={{ "line-cap": "round", "line-join": "round" }}
+            layout={{ visibility: lines, "line-cap": "round", "line-join": "round" }}
             paint={{ "line-color": gridColor, "line-width": LINE_WIDTH.grid220 }}
           />
           <Layer
@@ -540,44 +439,13 @@ export function BelgiumGridLayers({
             type="line"
             beforeId={SLOT.grid}
             filter={state("380")}
-            layout={{ "line-cap": "round", "line-join": "round" }}
+            layout={{ visibility: lines, "line-cap": "round", "line-join": "round" }}
             paint={{ "line-color": gridColor, "line-width": LINE_WIDTH.grid380 }}
-          />
-
-          {/* A scenario result: a line to watch (orange), a new overload (red), a line out (red, dashed) */}
-          <Layer
-            id={BELGIUM_LAYER_IDS.result}
-            type="line"
-            beforeId={SLOT.grid}
-            filter={state("stressed", "overloaded")}
-            layout={{ "line-cap": "round", "line-join": "round" }}
-            paint={{
-              "line-color": [
-                "match",
-                ["get", "visual_state"],
-                "stressed",
-                color.warning,
-                color.critical,
-              ],
-              "line-width": 4.5,
-            }}
-          />
-          <Layer
-            id="be-lines-tripped"
-            type="line"
-            beforeId={SLOT.grid}
-            filter={state("tripped")}
-            layout={{ "line-cap": "butt", "line-join": "round" }}
-            paint={{
-              "line-color": color.critical,
-              "line-width": 4.5,
-              "line-dasharray": [1.4, 1.2],
-            }}
           />
         </Source>
       ) : null}
 
-      {/* 3. The Elia substations: hollow dots on the lines. The asset of a scenario is filled. */}
+      {/* 3. The Elia substations: hollow dots on the lines */}
       {grid ? (
         <Source id="belgium-substations" type="geojson" data={grid.substations}>
           <Layer
@@ -585,15 +453,10 @@ export function BelgiumGridLayers({
             type="circle"
             beforeId={SLOT.nodes}
             minzoom={6.5}
-            layout={{ visibility: toggles.substations ? "visible" : "none" }}
+            layout={{ visibility: toggles.substations && !behind ? "visible" : "none" }}
             paint={{
               "circle-radius": NODE_RADIUS.grid,
-              "circle-color": [
-                "case",
-                ["==", ["get", "id"], target?.substationId ?? -1],
-                simStage === 3 ? color.critical : simStage === 2 ? color.warning : color.grid,
-                color.card,
-              ],
+              "circle-color": color.card,
               "circle-stroke-color": gridColor,
               "circle-stroke-width": NODE_STROKE.grid,
             }}
@@ -607,128 +470,9 @@ export function BelgiumGridLayers({
           {plantLayers({
             prefix: PLANT_PREFIX,
             tone: ["get", "tone"],
-            visible: toggles.plants && simStage === 0,
+            visible: toggles.plants && !behind,
           })}
         </Source>
-      ) : null}
-
-      {/* 5. The posts of a scenario story (synthetic) */}
-      {simPinsGeoJson ? (
-        <Source id="sim-signal-pins" type="geojson" data={simPinsGeoJson}>
-          <Layer
-            id="sim-pins-core"
-            type="circle"
-            beforeId={SLOT.marks}
-            paint={{
-              "circle-radius": [
-                "case",
-                ["==", ["get", "selected"], 1],
-                8,
-                ["!=", ["get", "sourceType"], "social"],
-                6,
-                4.5,
-              ],
-              "circle-color": pinColor,
-              "circle-stroke-color": color.card,
-              "circle-stroke-width": ["case", ["==", ["get", "selected"], 1], 2.5, 1.5],
-            }}
-          />
-        </Source>
-      ) : null}
-
-      {/* The label of the selected post */}
-      {selectedPin ? (
-        <Marker longitude={selectedPin.lon} latitude={selectedPin.lat} anchor="bottom">
-          <div className="pointer-events-none flex flex-col items-center">
-            <div className="mb-1.5 flex items-center gap-1.5 rounded-md border border-border-strong bg-card px-2 py-1 text-[10.5px] font-semibold text-foreground shadow-md whitespace-nowrap">
-              <span
-                className={`size-2 rounded-full ${
-                  pinSev === "red"
-                    ? "bg-critical"
-                    : pinSev === "orange"
-                      ? "bg-warning"
-                      : pinSev === "resolved"
-                        ? "bg-balanced"
-                        : "bg-primary"
-                }`}
-              />
-              <span>#{selectedPin.index}</span>
-              <span>{selectedPin.shortTag}</span>
-              <span className="font-mono text-[9.5px] text-muted-foreground">
-                {selectedPin.timestampOffset}
-              </span>
-            </div>
-          </div>
-        </Marker>
-      ) : null}
-
-      {/* The asset of the scenario, and the labels of the engine result */}
-      {scenario && target && simStage > 0 ? (
-        <Marker longitude={target.lon} latitude={target.lat} anchor="center">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onInspectAsset({
-                kind: `Scenario · ${target.kind}`,
-                name: target.name,
-                level: simStage === 3 ? "critical" : simStage === 2 ? "warning" : undefined,
-                facts: [
-                  { label: "Impact", value: target.impactLabel },
-                  { label: "Scenario", value: scenario.shortTitle },
-                ],
-                source: "Engine result · model output, not a measurement",
-              });
-            }}
-            className="relative flex cursor-pointer items-center"
-          >
-            {(simStage === 2 || simStage === 3) && (
-              <span
-                className={`absolute -inset-2.5 rounded-full animate-ping ${
-                  simStage === 3 ? "bg-critical-border" : "bg-warning-border"
-                }`}
-              />
-            )}
-            <div
-              className={`relative flex items-center gap-1.5 rounded-md border-2 px-2 py-0.5 text-[10.5px] font-bold shadow-md whitespace-nowrap ${
-                simStage === 3
-                  ? "border-card bg-critical text-critical-foreground"
-                  : simStage === 2
-                    ? "border-card bg-warning text-warning-foreground"
-                    : simStage === 4
-                      ? "border-balanced-border bg-balanced-subtle text-balanced"
-                      : "border-card bg-primary text-primary-foreground"
-              }`}
-            >
-              <span>{target.shortName}</span>
-              <span className="font-mono text-[9.5px] tabular-nums">
-                {simStage >= 3 ? target.impactLabel : simStage === 2 ? "ALERT" : "WATCH"}
-              </span>
-            </div>
-          </button>
-        </Marker>
-      ) : null}
-
-      {scenario && simStage >= 3 ? (
-        <>
-          {outLine ? (
-            <Marker longitude={outLine.midpoint[0]} latitude={outLine.midpoint[1]} anchor="center">
-              <div className="pointer-events-none rounded border-2 border-card bg-critical px-1.5 py-0.5 font-mono text-[10px] font-bold text-critical-foreground shadow-sm">
-                {scenario.trippedLines.length === 1
-                  ? "LINE"
-                  : `${scenario.trippedLines.length} LINES`}{" "}
-                OUT
-              </div>
-            </Marker>
-          ) : null}
-          {hotLine && hotLine.riskLoadingPct !== null ? (
-            <Marker longitude={hotLine.midpoint[0]} latitude={hotLine.midpoint[1]} anchor="center">
-              <div className="pointer-events-none rounded border-2 border-card bg-critical px-1.5 py-0.5 font-mono text-[10px] font-bold text-critical-foreground shadow-sm">
-                {Math.round(hotLine.riskLoadingPct)}% LOAD
-              </div>
-            </Marker>
-          ) : null}
-        </>
       ) : null}
     </>
   );

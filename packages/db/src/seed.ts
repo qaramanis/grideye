@@ -5,14 +5,12 @@ import { createDb } from "./index";
 import { logger } from "./logger";
 import { seedGridOutages } from "./seeds/grid-outages";
 import { seedMarketSnapshot } from "./seeds/market-snapshot";
-import { seedScenarioStories } from "./seeds/scenario-stories";
 import { seedSources } from "./seeds/sources";
 
 type SeedStep = { name: string; run: (db: ReturnType<typeof createDb>["db"]) => Promise<number> };
 
 const steps: SeedStep[] = [
   { name: "sources", run: seedSources },
-  { name: "scenario stories", run: seedScenarioStories },
   { name: "market snapshot", run: seedMarketSnapshot },
   { name: "grid outages", run: seedGridOutages },
 ];

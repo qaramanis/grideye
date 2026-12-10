@@ -50,6 +50,7 @@ import {
 import { applyChatEvent, type ChatTurn, newTurn } from "./chat-state";
 import { ChatTurnView } from "./chat-turn";
 import { Composer } from "./composer";
+import { DeleteChatButton } from "./delete-chat-button";
 import { STUDIO_CHAT_COLUMN, STUDIO_ROOT, STUDIO_ROW } from "./layout";
 import { type DraftAnswers, QuestionForm } from "./question-form";
 import { RecentChats } from "./recent-chats";
@@ -397,6 +398,11 @@ export function ScenarioStudio({
       />
     </div>
   );
+  // The last thing of the scenario column (and of the sheet): the delete of this chat with its
+  // scenarios, in the full width of the column (user request, 2026-12-10).
+  const deleteChat = (
+    <DeleteChatButton chatId={chatId} scenarios={scenarios.items.length} disabled={busy} />
+  );
 
   return (
     <div className={STUDIO_ROOT}>
@@ -454,6 +460,7 @@ export function ScenarioStudio({
                 >
                   <SheetTitle className="sr-only">Generated scenario</SheetTitle>
                   {panel}
+                  <div className="mt-6">{deleteChat}</div>
                 </SheetContent>
               </Sheet>
             ) : null}
@@ -512,7 +519,8 @@ export function ScenarioStudio({
                 <p className="mt-2 text-center text-xs leading-5 text-muted-foreground">
                   Claude chooses the inputs. The engine calculates every number.
                 </p>
-              ) : !enabled ? (
+              ) : null}
+              {started ? null : !enabled ? (
                 // Below the box, out of the flow: a note does not move the box from the centre.
                 <p className="absolute inset-x-0 top-full mt-3 text-center text-[0.8125rem] leading-5 text-pretty text-muted-foreground">
                   The chat is off: the server has no ANTHROPIC_API_KEY.
@@ -550,13 +558,16 @@ export function ScenarioStudio({
             the box starts to move, and stays at the top while the chat scrolls. Its details open in
             dialogs, so it fits in the window and does not scroll. Only a window that is too short for
             it scrolls it, so that no row is out of reach: below about 670 px of window height with one
-            scenario, 770 px with three (measured 2026-12-10). */}
+            scenario, 770 px with three (measured 2026-12-10). The column has the height of the window,
+            so that "Delete scenario" sits at its bottom, level with the box of the chat; in a short
+            window it comes after the details. */}
         {started ? (
           <aside
             aria-label="Generated scenario and its details"
-            className="sticky top-12 -mx-1.5 hidden max-h-[calc(100dvh-3rem)] w-[calc(var(--panel-w)_+_0.75rem)] shrink-0 self-start overflow-y-auto overscroll-contain px-1.5 pt-8 pb-4 transition-[opacity,translate] delay-100 duration-300 ease-out-strong [scrollbar-width:thin] starting:translate-x-6 starting:opacity-0 motion-reduce:starting:translate-x-0 @4xl:block"
+            className="sticky top-12 -mx-1.5 hidden h-[calc(100dvh-3rem)] w-[calc(var(--panel-w)_+_0.75rem)] shrink-0 flex-col self-start overflow-y-auto overscroll-contain px-1.5 pt-8 pb-4 transition-[opacity,translate] delay-100 duration-300 ease-out-strong [scrollbar-width:thin] starting:translate-x-6 starting:opacity-0 motion-reduce:starting:translate-x-0 @4xl:flex"
           >
             {panel}
+            <div className="mt-auto shrink-0 pt-6">{deleteChat}</div>
           </aside>
         ) : null}
       </div>

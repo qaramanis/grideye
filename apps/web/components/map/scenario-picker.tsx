@@ -1,17 +1,14 @@
 "use client";
 
-// The scenario picker of the live map (TASKS.md T7.15): a searchable list in two groups, the demo
-// stories and the calculated scenarios (the engine runs of the Scenario Builder, /operations/scenarios).
-// The search reads the name and the line under it.
+// The scenario picker of the live map (TASKS.md T7.15): a searchable list of the calculated scenarios
+// (the engine runs of the Scenario Builder, /operations/scenarios), the newest first. It lists only the
+// runs that the map can draw (user request, 2026-12-10). The search reads the name and the line under it.
 import type { MapScenarioItem } from "@grideye/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Combobox,
-  ComboboxCollection,
   ComboboxContent,
   ComboboxEmpty,
-  ComboboxGroup,
-  ComboboxGroupLabel,
   ComboboxItem,
   ComboboxList,
   ComboboxSearch,
@@ -20,22 +17,11 @@ import {
 } from "@/components/ui/combobox";
 import { queryKeys } from "@/lib/queries/keys";
 
-type GroupName = "Demo stories" | "Calculated scenarios";
-
 interface ScenarioOption {
   value: string;
   label: string;
   detail: string;
-  group: GroupName;
-  disabled: boolean;
 }
-
-interface ScenarioOptionGroup {
-  value: GroupName;
-  items: ScenarioOption[];
-}
-
-const GROUPS: readonly GroupName[] = ["Demo stories", "Calculated scenarios"];
 
 const when = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -46,28 +32,11 @@ const when = new Intl.DateTimeFormat("en-GB", {
 });
 
 function toOption(item: MapScenarioItem): ScenarioOption {
-  const blocked =
-    item.runId === null
-      ? "Not calculated: the engine did not answer"
-      : item.mappable
-        ? null
-        : "Nothing to draw on the map";
-  if (item.story) {
-    return {
-      value: item.runId ?? `story:${item.story.key}`,
-      label: `${item.story.category}: ${item.story.shortTitle}`,
-      detail: blocked ?? "Demo story · synthetic posts, engine numbers",
-      group: "Demo stories",
-      disabled: blocked !== null,
-    };
-  }
   const time = item.finishedAt ? ` · ${when.format(new Date(item.finishedAt))} UTC` : "";
   return {
-    value: item.runId ?? item.title,
+    value: item.runId,
     label: item.title,
-    detail: blocked ?? `${item.typeLabel}${time}`,
-    group: "Calculated scenarios",
-    disabled: blocked !== null,
+    detail: `${item.typeLabel}${time}`,
   };
 }
 
@@ -99,14 +68,8 @@ export function ScenarioPicker({
       value: current.id,
       label: current.title,
       detail: current.typeLabel,
-      group: "Calculated scenarios",
-      disabled: false,
     });
   }
-  const groups: ScenarioOptionGroup[] = GROUPS.map((group) => ({
-    value: group,
-    items: options.filter((option) => option.group === group),
-  })).filter((group) => group.items.length > 0);
   const selected = options.find((option) => option.value === value) ?? null;
 
   const placeholder =
@@ -119,10 +82,10 @@ export function ScenarioPicker({
   return (
     <div className="flex items-center gap-1">
       <Combobox
-        items={groups}
+        items={options}
         value={selected}
         onValueChange={(option) => {
-          if (option && !option.disabled) onSelect(option.value);
+          if (option) onSelect(option.value);
         }}
         isItemEqualToValue={(a, b) => a.value === b.value}
         filter={matches}
@@ -138,22 +101,13 @@ export function ScenarioPicker({
           <ComboboxSearch placeholder="Search scenarios" aria-label="Search scenarios" />
           <ComboboxEmpty>No scenario matches.</ComboboxEmpty>
           <ComboboxList>
-            {(group: ScenarioOptionGroup) => (
-              <ComboboxGroup key={group.value} items={group.items}>
-                <ComboboxGroupLabel>{group.value}</ComboboxGroupLabel>
-                <ComboboxCollection>
-                  {(option: ScenarioOption) => (
-                    <ComboboxItem key={option.value} value={option} disabled={option.disabled}>
-                      <span className="flex min-w-0 flex-col">
-                        <span className="truncate">{option.label}</span>
-                        <span className="truncate text-xs text-muted-foreground">
-                          {option.detail}
-                        </span>
-                      </span>
-                    </ComboboxItem>
-                  )}
-                </ComboboxCollection>
-              </ComboboxGroup>
+            {(option: ScenarioOption) => (
+              <ComboboxItem key={option.value} value={option}>
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate">{option.label}</span>
+                  <span className="truncate text-xs text-muted-foreground">{option.detail}</span>
+                </span>
+              </ComboboxItem>
             )}
           </ComboboxList>
         </ComboboxContent>

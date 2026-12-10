@@ -1,4 +1,4 @@
-// Query options of the ENTSO-E outages of the live map (TASKS.md T3.9, outage-layer-v1).
+// Query options of the outages of the live map (TASKS.md T3.9, outage-layer-v2).
 // This module has no server-only and no client-only import.
 import { type OutageMapResponse, outageMapResponseSchema } from "@grideye/shared";
 import { queryOptions } from "@tanstack/react-query";

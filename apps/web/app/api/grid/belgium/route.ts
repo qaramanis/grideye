@@ -116,8 +116,31 @@ type BelgiumGridPayload = {
 
 let cached: BelgiumGridPayload | null = null;
 
-// Known planned-maintenance inactive Belgian lines (in addition to uc=true under-construction lines)
-const MAINTENANCE_INACTIVE_LINE_IDS = new Set<number>([14839, 3714]);
+// No line has the state "maintenance" (user review, 2026-12-10): the two lines that had it were picked
+// by hand, and Elia's unavailability data (Open Data ods203) has no record for them. The real records
+// name their two stations, and only 2 of the 80 lines in them match a line of this grid model by name,
+// so they belong to the Outages layer (a line between two Elia stations), not to this route.
+
+// The operator of the other end of a line that leaves Belgium, by the country of its bus.
+// The grid model has 5 lines to France, 2 to the Netherlands and 1 to Luxembourg (the 220 kV lines
+// from Aubange go to the grid of Sotel, which has a link to Creos).
+const NEIGHBOUR_TSO: Record<string, string> = {
+  FR: "RTE",
+  NL: "TenneT",
+  LU: "Sotel / Creos",
+};
+
+// The stations of ods121 that are not in Belgium, with the operator of their country. ALEGR and NEMO
+// are the far ends of the two HVDC links (Oberzier in Germany, Richborough in Great Britain).
+const ODS121_FOREIGN_OPERATOR: Record<string, string> = {
+  LONNY: "RTE",
+  MASTA: "RTE",
+  AVELI: "RTE",
+  RILND: "TenneT",
+  MAASB: "TenneT",
+  ALEGR: "Amprion",
+  NEMO: "National Grid",
+};
 
 // Real 2025/2026 Belgian flagship energy assets missing from the 2022 JRC extract (all real coordinates & MW)
 const SUPPLEMENTAL_BE_PLANTS_2026: BelgiumPlant[] = [
@@ -198,17 +221,7 @@ const SUPPLEMENTAL_BE_PLANTS_2026: BelgiumPlant[] = [
     operator: "Engie Electrabel",
     grid_level: "TSO 380 kV",
   },
-  {
-    id: "be-ccgt-vilvoorde",
-    name: "Vilvoorde CCGT (CRM Build)",
-    fuel: "Gas",
-    capacity_mw: 875,
-    status: "under_construction",
-    lat: 50.937,
-    lon: 4.416,
-    operator: "Engie Electrabel",
-    grid_level: "TSO 380 kV",
-  },
+  // No Vilvoorde CCGT: Flanders refused its permit (2021 and 2022), and it was not built. Removed 2026-12-10.
   {
     id: "be-bess-ruien",
     name: "Ruien Energy Storage (BESS 25 MW / 100 MWh)",
@@ -217,18 +230,19 @@ const SUPPLEMENTAL_BE_PLANTS_2026: BelgiumPlant[] = [
     status: "active",
     lat: 50.779,
     lon: 3.489,
-    operator: "Nippon Koei / Eneco",
+    operator: "Nippon Koei Energy Europe / Aquila Clean Energy",
     grid_level: "TSO 220/150 kV",
   },
   {
     id: "be-bess-bastogne",
-    name: "Bastogne Grid BESS (50 MW / 200 MWh)",
+    // EStor-Lux: 10 MW / 20 MWh, in operation since December 2021 (was typed as 50 MW / 200 MWh).
+    name: "EStor-Lux battery, Bastogne (BESS 10 MW / 20 MWh)",
     fuel: "BESS",
-    capacity_mw: 50,
+    capacity_mw: 10,
     status: "active",
     lat: 50.004,
     lon: 5.716,
-    operator: "Corsica Sole / Elia CRM",
+    operator: "EStor-Lux",
     grid_level: "DSO / 70 kV",
   },
 ];
@@ -392,12 +406,11 @@ function loadBelgiumGrid(): BelgiumGridPayload {
     const n0 = b0?.name ?? `Bus ${l.b0}`;
     const n1 = b1?.name ?? `Bus ${l.b1}`;
     const isUnderConstruction = Boolean(l.uc);
-    const isMaintenance = MAINTENANCE_INACTIVE_LINE_IDS.has(l.id);
-    const status = isUnderConstruction
-      ? "under_construction"
-      : isMaintenance
-        ? "maintenance"
-        : "active";
+    const status = isUnderConstruction ? "under_construction" : "active";
+    // Elia is the only operator of the 380 and 220 kV grid in Belgium. A line that leaves Belgium
+    // also has the operator of the other country.
+    const abroad = [b0, b1].find((b) => b !== undefined && b.country !== "BE");
+    const neighbour = abroad ? NEIGHBOUR_TSO[abroad.country] : undefined;
     if (status === "active") activeCount += 1;
     else inactiveCount += 1;
 
@@ -415,7 +428,7 @@ function loadBelgiumGrid(): BelgiumGridPayload {
         km: l.km ?? 0,
         tie: Boolean(l.tie),
         uc: isUnderConstruction,
-        operator: "Elia",
+        operator: neighbour ? `Elia / ${neighbour}` : "Elia",
         kind: l.kv >= 380 ? "ac_380" : "ac_220",
         base_status: status,
       },
@@ -446,7 +459,8 @@ function loadBelgiumGrid(): BelgiumGridPayload {
         name: label,
         b0: lk.b0,
         b1: lk.b1,
-        kv: 400,
+        // The DC voltage: ALEGrO 320 kV, Nemo Link 400 kV (the values of Elia Open Data ods203).
+        kv: lk.id === 14801 ? 320 : 400,
         circuits: 1,
         km: lk.km ?? 0,
         tie: true,
@@ -479,6 +493,12 @@ function loadBelgiumGrid(): BelgiumGridPayload {
 
   const ods121Count = ods121Raw?.substations?.length ?? 0;
   for (const s of ods121Raw?.substations ?? []) {
+    // ods121 marks 11 rows "Fake point". 7 of them are points of a line of Elia's grid drawing: their
+    // id is the code of the line (for example COURC-GRAMM) and their place is a round number, so they
+    // are not stations and they stay off the map (user review, 2026-12-10). The 4 others have the name
+    // of a real station (Verbrande Brug, Rodenhuize, Lint, Drogenbos) and stay.
+    const helperPoint = s.type === "Fake point";
+    if (helperPoint && s.id.includes("-")) continue;
     // Only append ods121 points that aren't already within ~2 km of an existing GridKit bus
     const nearExisting = substationFeatures.some((f) => {
       const [lon, lat] = f.geometry.coordinates;
@@ -492,9 +512,12 @@ function loadBelgiumGrid(): BelgiumGridPayload {
       properties: {
         id: `ods121-${s.id}`,
         name: s.name,
+        // ods121 has no voltage. Each of its 27 rows "Stations" has 380 kV records in Elia's
+        // unavailability data (ods203, checked 2026-12-10). The named helper points have no record
+        // there: they are nodes of the same 380 kV drawing.
         kv: 380,
-        symbol: s.type,
-        operator: "Elia (ods121)",
+        symbol: helperPoint ? "Station" : s.type,
+        operator: ODS121_FOREIGN_OPERATOR[s.id] ?? "Elia",
         uc: false,
         status: "active",
         source: "Elia Open Data ods121",
@@ -510,7 +533,7 @@ function loadBelgiumGrid(): BelgiumGridPayload {
       const fuel = normalizeFuel(p.fuel, p.name);
       let status: PlantStatus = "active";
       let capacity = Math.round(p.capacity_mw ?? 0);
-      let operator = p.owner || "Belgian Producer";
+      let operator = p.owner || "Owner N/A";
 
       // Reflect real 2025/2026 Belgian nuclear extension & coal/unit retirements
       if (upper.includes("DOEL 4")) {

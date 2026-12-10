@@ -11,7 +11,7 @@
 //   (the place names of the basemap)
 //   nodeBase the small square of a plant with an outage, below the plant squares
 //   nodes    substations and plants
-//   marks    outages, events, the weather forecast, the posts of a scenario story
+//   marks    outages, events, the weather forecast
 // The four line slots are below the place names of the basemap, so a name stays readable on a line.
 // This file also makes the basemap quiet (`quietBasemap`).
 import type { Map as MapInstance } from "maplibre-gl";

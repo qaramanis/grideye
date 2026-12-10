@@ -1,5 +1,5 @@
-// GET /api/map/scenarios (TASKS.md T7.15): the scenario picker of the live map. The demo stories come
-// first, then the newest engine runs. A story with no run gets its engine run here (once).
+// GET /api/map/scenarios (TASKS.md T7.15): the scenario picker of the live map, the newest engine runs
+// that the map can draw.
 import { scenarioErrorResponse } from "@/lib/server/scenario-route";
 import { listMapScenarios } from "@/lib/server/map-scenarios";
 

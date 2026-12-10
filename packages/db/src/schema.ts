@@ -774,11 +774,13 @@ export const observation = pgTable(
 );
 
 /**
- * ENTSO-E outages of generation units and grid elements (TASKS.md T3.9). The first rows are a snapshot
- * of the GridEye app of troullos (`grid_outages`, DE, FR and NL, 2026-12-10): the seed owns them
- * (`seeds/grid-outages.ts`), with `data_origin` reference. ENTSO-E gives no coordinates, so `location`
- * comes from the names (`outage-match-v1`): a plant of the map's plant layer, or the line between two
- * Elia stations. `location_match` says how, or why there is no place.
+ * Outages of generation units and grid elements (TASKS.md T3.9). The first rows are two snapshots: the
+ * ENTSO-E outages of the GridEye app of troullos (`grid_outages`, DE, FR and NL, 2026-12-10), and the
+ * unavailabilities of the Belgian grid elements of Elia Open Data (ods203, 2026-12-09). The seed owns
+ * them (`seeds/grid-outages.ts`), with `data_origin` reference. The sources give no coordinates, so
+ * `location` comes from the names (`outage-match-v2`): a plant of the map's plant layer, the line
+ * between two Elia stations, or the station of a transformer. `location_match` says how, or why there
+ * is no place.
  */
 export const gridOutage = pgTable(
   "grid_outage",
@@ -813,7 +815,7 @@ export const gridOutage = pgTable(
     periods: jsonb("periods").notNull(),
     reasonCode: text("reason_code"),
     reasonText: text("reason_text"),
-    /** The place on the map (`outage-match-v1`): a point or a line. Null: no match. */
+    /** The place on the map (`outage-match-v2`): a point or a line. Null: no match. */
     location: geometry("location", { type: "Geometry" }),
     /** `{ method, matched, rule }`, or `{ method: "none", reason, rule }`. */
     locationMatch: jsonb("location_match").notNull(),
@@ -854,33 +856,6 @@ export const simRun = pgTable(
     index("sim_run_project_idx").on(t.projectId),
   ],
 );
-
-/**
- * The story of a demo scenario of the live map (TASKS.md T7.15): the made-up posts and stage names that
- * play around one engine scenario. The posts are synthetic (`data_origin`), never real data. The engine
- * calculates the grid of the story from `spec`, and `sim_run_id` points to that run. The seed command
- * owns the rows (`seeds/scenario-stories.ts`): change a story there.
- */
-export const scenarioStory = pgTable("scenario_story", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  /** Stable key, for example `drogenbos_attack`. */
-  key: text("key").notNull().unique(),
-  /** Order in the scenario list of the map. */
-  position: integer("position").notNull().default(0),
-  title: text("title").notNull(),
-  shortTitle: text("short_title").notNull(),
-  category: text("category").notNull(),
-  /** The `scenario-spec-v3` document that the engine runs for this story. */
-  spec: jsonb("spec").notNull(),
-  /** Stage names, the timeline, the asset and its area, and the synthetic posts (`mapStoryContentSchema`). */
-  content: jsonb("content").notNull(),
-  dataOrigin: dataOrigin("data_origin").notNull().default("synthetic"),
-  /** Where the story comes from. */
-  source: text("source").notNull(),
-  /** The engine run of `spec`. Null until the web app runs it (again after a change of `spec`). */
-  simRunId: uuid("sim_run_id").references(() => simRun.id, { onDelete: "set null" }),
-  ...timestamps,
-});
 
 /**
  * One chat of the Scenario Builder (TASKS.md T7.14): the page `/operations/scenarios/<id>`. The

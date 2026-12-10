@@ -113,6 +113,59 @@
         "title": "AvailableParameter",
         "type": "object"
       },
+      "BackfeedSubstation": {
+        "additionalProperties": false,
+        "description": "A live substation that takes over cut-off load through the lower-voltage network\n(`backfeed-v1`).",
+        "properties": {
+          "bus_id": {
+            "title": "Bus Id",
+            "type": "integer"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "kv": {
+            "title": "Kv",
+            "type": "integer"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "mw": {
+            "description": "Load that it takes over (MW).",
+            "title": "Mw",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bus_id",
+          "name",
+          "country",
+          "kv",
+          "lat",
+          "lon",
+          "mw"
+        ],
+        "title": "BackfeedSubstation",
+        "type": "object"
+      },
       "CapexBreakdown": {
         "additionalProperties": false,
         "description": "Explicit CAPEX decomposition in EUR m.",
@@ -234,7 +287,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.8.0",
+            "default": "engine-0.9.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -479,7 +532,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.8.0",
+            "default": "engine-0.9.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -658,6 +711,116 @@
         "title": "CountryBalance",
         "type": "object"
       },
+      "CountryDispatch": {
+        "additionalProperties": false,
+        "description": "How the plants of one country answer the scenario.",
+        "properties": {
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "down_mw": {
+            "description": "Sum of the output falls of its plants that are not lost (MW, positive).",
+            "title": "Down Mw",
+            "type": "number"
+          },
+          "extra_import_mw": {
+            "description": "MW more than in the baseline that the country takes from its neighbours.",
+            "title": "Extra Import Mw",
+            "type": "number"
+          },
+          "lost_mw": {
+            "description": "Baseline output of its lost plants, plus the MW of a generation trip in the country.",
+            "title": "Lost Mw",
+            "type": "number"
+          },
+          "up_mw": {
+            "description": "Sum of the output rises of its plants (MW).",
+            "title": "Up Mw",
+            "type": "number"
+          }
+        },
+        "required": [
+          "country",
+          "up_mw",
+          "down_mw",
+          "lost_mw",
+          "extra_import_mw"
+        ],
+        "title": "CountryDispatch",
+        "type": "object"
+      },
+      "CutOffSubstation": {
+        "additionalProperties": false,
+        "description": "A substation that the risk case cuts off from the grid: a substation that the scenario\ntakes out, or one behind it whose load is cut off.",
+        "properties": {
+          "backfed_mw": {
+            "description": "Moved to substations nearby by backfeed-v1 (MW).",
+            "title": "Backfed Mw",
+            "type": "number"
+          },
+          "bus_id": {
+            "title": "Bus Id",
+            "type": "integer"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "cut_mw": {
+            "description": "Load cut off at the substation, before backfeed (MW).",
+            "title": "Cut Mw",
+            "type": "number"
+          },
+          "kv": {
+            "title": "Kv",
+            "type": "integer"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "lost": {
+            "description": "True: the scenario takes this substation out.",
+            "title": "Lost",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "unserved_mw": {
+            "description": "cut_mw - backfed_mw.",
+            "title": "Unserved Mw",
+            "type": "number"
+          }
+        },
+        "required": [
+          "bus_id",
+          "name",
+          "country",
+          "kv",
+          "lat",
+          "lon",
+          "lost",
+          "cut_mw",
+          "backfed_mw",
+          "unserved_mw"
+        ],
+        "title": "CutOffSubstation",
+        "type": "object"
+      },
       "DeferredBenefitsRequest": {
         "additionalProperties": false,
         "properties": {
@@ -745,7 +908,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.8.0",
+            "default": "engine-0.9.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -936,7 +1099,7 @@
             "type": "array"
           },
           "engine_version": {
-            "default": "engine-0.8.0",
+            "default": "engine-0.9.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -1865,7 +2028,7 @@
             "$ref": "#/components/schemas/RiskDelta"
           },
           "engine_version": {
-            "default": "engine-0.8.0",
+            "default": "engine-0.9.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -1926,6 +2089,146 @@
           "exclusions"
         ],
         "title": "FinanceCompareResponse",
+        "type": "object"
+      },
+      "FlowFieldSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "backfed_mw": {
+            "description": "Load that backfeed-v1 moves (MW).",
+            "title": "Backfed Mw",
+            "type": "number"
+          },
+          "cut_off_mw": {
+            "description": "Load cut off before backfeed (MW).",
+            "title": "Cut Off Mw",
+            "type": "number"
+          },
+          "lines": {
+            "description": "Lines in the field.",
+            "title": "Lines",
+            "type": "integer"
+          },
+          "lines_out": {
+            "description": "Lines with the state out.",
+            "title": "Lines Out",
+            "type": "integer"
+          },
+          "new_overloads": {
+            "description": "Lines with the state overload (materiality-v1).",
+            "title": "New Overloads",
+            "type": "integer"
+          },
+          "new_watch": {
+            "description": "Lines with the state watch: new on the N-1 watch list, and not an overload.",
+            "title": "New Watch",
+            "type": "integer"
+          },
+          "unserved_mw": {
+            "description": "cut_off_mw - backfed_mw, as the run gives it.",
+            "title": "Unserved Mw",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lines",
+          "lines_out",
+          "new_overloads",
+          "new_watch",
+          "cut_off_mw",
+          "backfed_mw",
+          "unserved_mw"
+        ],
+        "title": "FlowFieldSummary",
+        "type": "object"
+      },
+      "FlowLines": {
+        "additionalProperties": false,
+        "description": "Every line of the synchronous model (no transformers), as columns: position `i` of each\nlist is the same line. The lines are in the order of the grid file. One line ID of the grid\nfile is not unique (5392: a line near Stuttgart and a cable at Zeebrugge), so the pair of\nbuses is the key of a line together with its ID.",
+        "properties": {
+          "base_loading_pct": {
+            "description": "Baseline loading, % of the rating.",
+            "items": {
+              "type": "number"
+            },
+            "title": "Base Loading Pct",
+            "type": "array"
+          },
+          "base_mw": {
+            "description": "Baseline flow in MW. Positive: from the first bus (b0) to the second (b1).",
+            "items": {
+              "type": "number"
+            },
+            "title": "Base Mw",
+            "type": "array"
+          },
+          "from_bus": {
+            "description": "Bus ID of the first bus (b0) of the line.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "From Bus",
+            "type": "array"
+          },
+          "id": {
+            "description": "Line ID of the grid model. Join with from_bus and to_bus.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Id",
+            "type": "array"
+          },
+          "risk_loading_pct": {
+            "description": "Risk-case loading, % of the rating of the risk case. 0 for a line out.",
+            "items": {
+              "type": "number"
+            },
+            "title": "Risk Loading Pct",
+            "type": "array"
+          },
+          "risk_mw": {
+            "description": "Risk-case flow in MW. 0 for a line out of service.",
+            "items": {
+              "type": "number"
+            },
+            "title": "Risk Mw",
+            "type": "array"
+          },
+          "state": {
+            "description": "out: the scenario opens the line. overload: a new overload (materiality-v1). watch: a new line of the N-1 watch list (grid-risk-v1) that is not a new overload. derated: a derated line that is neither. none: every other line.",
+            "items": {
+              "enum": [
+                "none",
+                "out",
+                "derated",
+                "overload",
+                "watch"
+              ],
+              "type": "string"
+            },
+            "title": "State",
+            "type": "array"
+          },
+          "to_bus": {
+            "description": "Bus ID of the second bus (b1) of the line.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "To Bus",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "from_bus",
+          "to_bus",
+          "base_mw",
+          "risk_mw",
+          "base_loading_pct",
+          "risk_loading_pct",
+          "state"
+        ],
+        "title": "FlowLines",
         "type": "object"
       },
       "FrequencyPoint": {
@@ -2069,7 +2372,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.8.0",
+            "default": "engine-0.9.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -2552,7 +2855,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.8.0",
+            "default": "engine-0.9.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -2835,6 +3138,43 @@
           "out_of_service"
         ],
         "title": "LineFlow",
+        "type": "object"
+      },
+      "LinkEnd": {
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "substation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The nearest 220-380 kV substation of the model.",
+            "title": "Substation"
+          }
+        },
+        "required": [
+          "lat",
+          "lon",
+          "country",
+          "substation"
+        ],
+        "title": "LinkEnd",
         "type": "object"
       },
       "LinkResult": {
@@ -3147,6 +3487,59 @@
         "title": "LoadSite",
         "type": "object"
       },
+      "LostLink": {
+        "additionalProperties": false,
+        "description": "The link or the border that an interconnector outage takes out.",
+        "properties": {
+          "far": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinkEnd"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HVDC: the other end, when it is in the model (ALEGrO). Else null."
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "HVDC",
+              "AC"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "landing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LinkEnd"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "HVDC: the end in the first country. Null for an AC border: see the lines out."
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "kind",
+          "landing",
+          "far"
+        ],
+        "title": "LostLink",
+        "type": "object"
+      },
       "LostLoadValue": {
         "additionalProperties": false,
         "description": "Unserved energy of one country at its official value of lost load.",
@@ -3411,7 +3804,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.8.0",
+            "default": "engine-0.9.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -4352,6 +4745,70 @@
           "source"
         ],
         "title": "ParamRow",
+        "type": "object"
+      },
+      "PlantChange": {
+        "additionalProperties": false,
+        "description": "A plant whose output differs between the baseline and the risk case, or that is lost.",
+        "properties": {
+          "base_mw": {
+            "title": "Base Mw",
+            "type": "number"
+          },
+          "capacity_mw": {
+            "description": "Installed capacity in the model (fleet of 2026).",
+            "title": "Capacity Mw",
+            "type": "number"
+          },
+          "country": {
+            "title": "Country",
+            "type": "string"
+          },
+          "delta_mw": {
+            "description": "risk_mw - base_mw.",
+            "title": "Delta Mw",
+            "type": "number"
+          },
+          "fuel": {
+            "title": "Fuel",
+            "type": "string"
+          },
+          "lat": {
+            "description": "Position of the plant in the plant list (WRI), not of its bus.",
+            "title": "Lat",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "lost": {
+            "description": "True: the scenario takes the plant or its substation out.",
+            "title": "Lost",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "risk_mw": {
+            "title": "Risk Mw",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "fuel",
+          "country",
+          "lat",
+          "lon",
+          "capacity_mw",
+          "base_mw",
+          "risk_mw",
+          "delta_mw",
+          "lost"
+        ],
+        "title": "PlantChange",
         "type": "object"
       },
       "PriceChangeOutput": {
@@ -5840,7 +6297,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.8.0",
+            "default": "engine-0.9.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -6085,7 +6542,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.8.0",
+            "default": "engine-0.9.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -6204,7 +6661,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.8.0",
+            "default": "engine-0.9.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -6252,6 +6709,219 @@
           "note"
         ],
         "title": "ScenarioDraftResponse",
+        "type": "object"
+      },
+      "ScenarioFlowFieldResponse": {
+        "additionalProperties": false,
+        "description": "Response of POST /v1/scenario/flows (`flow-field-v1`): the baseline against the risk\ncase on every line of the grid model, with the substations and the plants that change.",
+        "properties": {
+          "assumptions": {
+            "description": "Every input value that the result depends on, each with its source.",
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "backfeed": {
+            "description": "Live substations that take over cut-off load (backfeed-v1).",
+            "items": {
+              "$ref": "#/components/schemas/BackfeedSubstation"
+            },
+            "title": "Backfeed",
+            "type": "array"
+          },
+          "countries": {
+            "description": "The answer of the plants of each country. Only countries with a change.",
+            "items": {
+              "$ref": "#/components/schemas/CountryDispatch"
+            },
+            "title": "Countries",
+            "type": "array"
+          },
+          "cut_off": {
+            "description": "Substations cut off from the grid, the largest cut-off load first.",
+            "items": {
+              "$ref": "#/components/schemas/CutOffSubstation"
+            },
+            "title": "Cut Off",
+            "type": "array"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "engine_version": {
+            "default": "engine-0.9.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "lines": {
+            "$ref": "#/components/schemas/FlowLines"
+          },
+          "load_flow_version": {
+            "default": "dcflow-gridkit-v3",
+            "title": "Load Flow Version",
+            "type": "string"
+          },
+          "lost_link": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LostLink"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The link or border of an interconnector outage. Null for the other cases."
+          },
+          "model_version": {
+            "default": "flow-field-v1",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "overload_pct": {
+            "default": 100.0,
+            "description": "Loading above which a line is overloaded.",
+            "title": "Overload Pct",
+            "type": "number"
+          },
+          "plants": {
+            "description": "Plants whose output changes by 1 MW or more, the largest change first, at most 60. Lost plants are always in the list.",
+            "items": {
+              "$ref": "#/components/schemas/PlantChange"
+            },
+            "title": "Plants",
+            "type": "array"
+          },
+          "spec_hash": {
+            "title": "Spec Hash",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/FlowFieldSummary"
+          },
+          "watch_pct": {
+            "default": 70.0,
+            "description": "Loading from which a line is on the N-1 watch list (grid-risk-v1).",
+            "title": "Watch Pct",
+            "type": "number"
+          },
+          "weather": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The weather forecast that set wind, solar and the temperature effect on the load (weather-flow-v1), or null: the annual table and the conditions. A run that an engine before engine-0.8.0 stored did not use the forecast: its rows then differ from this field.",
+            "title": "Weather"
+          }
+        },
+        "required": [
+          "assumptions",
+          "spec_hash",
+          "lines",
+          "cut_off",
+          "backfeed",
+          "plants",
+          "countries",
+          "lost_link",
+          "summary",
+          "limitations"
+        ],
+        "title": "ScenarioFlowFieldResponse",
+        "type": "object"
+      },
+      "ScenarioFlowsRequest": {
+        "additionalProperties": false,
+        "description": "Input of POST /v1/scenario/flows: the body of /v1/scenario/run.",
+        "properties": {
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The event that started the scenario, if any."
+          },
+          "grid": {
+            "$ref": "#/components/schemas/GridContext"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/TrackedProject"
+            },
+            "maxItems": 100,
+            "title": "Projects",
+            "type": "array"
+          },
+          "spec": {
+            "discriminator": {
+              "mapping": {
+                "large_load": "#/components/schemas/LargeLoadSpec",
+                "outage": "#/components/schemas/OutageSpec",
+                "price_policy": "#/components/schemas/PricePolicySpec",
+                "project_delay": "#/components/schemas/ProjectDelaySpec",
+                "solar_surplus": "#/components/schemas/SolarSurplusSpec",
+                "winter_stress": "#/components/schemas/WinterStressSpec"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OutageSpec"
+              },
+              {
+                "$ref": "#/components/schemas/LargeLoadSpec"
+              },
+              {
+                "$ref": "#/components/schemas/PricePolicySpec"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectDelaySpec"
+              },
+              {
+                "$ref": "#/components/schemas/WinterStressSpec"
+              },
+              {
+                "$ref": "#/components/schemas/SolarSurplusSpec"
+              }
+            ],
+            "title": "Spec"
+          },
+          "weather": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeatherForecast"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hourly weather forecast for the hours of the scenario (weather-drive-v1). The market model uses it: in the run for a price or policy shock, and on POST /v1/scenario/zonal. Since engine-0.8.0 the DC load flow of an outage or a large load with the conditions 'normal' also uses it: the mean over the hours (weather-flow-v1)."
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "title": "ScenarioFlowsRequest",
         "type": "object"
       },
       "ScenarioFollowupRequest": {
@@ -6331,7 +7001,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.8.0",
+            "default": "engine-0.9.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -6548,7 +7218,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.8.0",
+            "default": "engine-0.9.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -6736,7 +7406,7 @@
             ]
           },
           "engine_version": {
-            "default": "engine-0.8.0",
+            "default": "engine-0.9.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -7580,7 +8250,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.8.0",
+            "default": "engine-0.9.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -8453,7 +9123,7 @@
             "type": "object"
           },
           "engine_version": {
-            "default": "engine-0.8.0",
+            "default": "engine-0.9.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -9097,7 +9767,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.8.0",
+            "default": "engine-0.9.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -9450,7 +10120,7 @@
   "info": {
     "description": "Stateless simulations over HTTP: delay, finance, grid screening, scenarios and scenario reports. Results are model output (data_origin: model).",
     "title": "GRIDEYE engine",
-    "version": "engine-0.8.0"
+    "version": "engine-0.9.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -10085,6 +10755,47 @@
           }
         },
         "summary": "Scenario Draft",
+        "tags": [
+          "scenario"
+        ]
+      }
+    },
+    "/v1/scenario/flows": {
+      "post": {
+        "operationId": "runScenarioFlows",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScenarioFlowsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioFlowFieldResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scenario Flows Endpoint",
         "tags": [
           "scenario"
         ]

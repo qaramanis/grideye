@@ -13,6 +13,7 @@ from engine.grid import zonal
 from engine.models import HealthResponse
 from engine.report import api as report_api
 from engine.scenario import api as scenario_api
+from engine.scenario import flows as scenario_flows
 from engine.scenario import run as scenario_run
 from engine.scenario import zonal as scenario_zonal
 from engine.settings import Settings, get_settings
@@ -135,6 +136,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> zonal.ZonalResponse:
         try:
             return scenario_zonal.run(body)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+    # Every line of the grid model for the map (flow-field-v1): the two load flows of the run.
+    @app.post(
+        "/v1/scenario/flows",
+        tags=["scenario"],
+        operation_id="runScenarioFlows",
+        response_model=scenario_flows.ScenarioFlowFieldResponse,
+    )
+    def scenario_flows_endpoint(
+        body: scenario_flows.ScenarioFlowsRequest,
+    ) -> scenario_flows.ScenarioFlowFieldResponse:
+        try:
+            return scenario_flows.run(body)
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 

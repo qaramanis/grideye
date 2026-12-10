@@ -1,4 +1,4 @@
-// GET /api/map/scenarios/<runId> (TASKS.md T7.15): one engine run for the live map, with its story.
+// GET /api/map/scenarios/<runId> (TASKS.md T7.15): one engine run for the live map.
 import { z } from "zod";
 import { getMapScenario } from "@/lib/server/map-scenarios";
 import { scenarioErrorResponse } from "@/lib/server/scenario-route";

@@ -17,7 +17,7 @@ GRIDEYE enhances situational awareness for large-scale transmission infrastructu
 | **2. Event & Hazard Alerting** | Likelihood & severity routing across physical, cyber/hybrid, permitting, opposition, and weather/grid hazards (icing, storms, wildfire, heat, cascade), with time-sensitive channel selection (call, WhatsApp, email, in-app) — **sandboxed by default** (`NOTIFY_MODE=sandbox`). |
 | **3. Case Tracking & Demonstration Agenda** | Security case timelines with automatic event attachment, severity & indicators, plus a 7-day forecast of public protests and assemblies near Brussels and Berlin offices with relevance scoring (institutional/public-registry data only; zero personal data). |
 | **4. Project Risk Radar & Corridor Siting** | Tracks Elia Group's flagship projects (**Princess Elisabeth Island**, **Ventilus / Gezelle**, **Boucle du Hainaut**, **Nautilus**, **TritonLink**, **SuedOstLink**) with multilingual 8-category risk taxonomy, permit ladder (`inquiry` → `granted` → `appeal` → `suspended` → `annulled`), 0–100 weighted signal index, threats near substations, and corridor siting screens. |
-| **5. Grid Scenario & Physics Engine (`apps/engine` & `apps/sim`)** | Stateless baseline-vs-risk DC load flow on real 220–380 kV BE+DE/CWE topology, N-1 contingency screening, 3,000 MW FCR inverter-trip check, Belgian VoLL valuation, and PyPSA zonal market confirmation. |
+| **5. Grid Scenario & Physics Engine (`apps/engine`)** | Stateless baseline-vs-risk DC load flow on real 220–380 kV BE+DE/CWE topology, N-1 contingency screening, 3,000 MW FCR inverter-trip check, Belgian VoLL valuation, and PyPSA zonal market confirmation. |
 | **6. Deterministic Financial & Economic Risk Analysis (`apps/engine`)** | Two complementary deterministic engines (zero LLM arithmetic, zero invented probabilities):<br>• **Fast screening (`delay-v1`, `delay-cost-v1`):** signal-to-delay ranges, CAPEX equipment-shock breakdown, Baseline vs. Unmitigated vs. Mitigated BCR, explicit-weight exposure.<br>• **Multi-perspective valuation (`finance-v4`, `impact-v1`, `financing-v1`, `risk-v1`):** forward-looking vs. full-project DCF, CAPEX budget variance, VoLL/system impact without double-counting PyPSA penalties, deferred societal benefits, debt/interest exposure, and break-even mitigation probabilities. See [docs/FINANCIAL_ANALYSIS.md](docs/FINANCIAL_ANALYSIS.md). |
 | **7. 15 Verified EU Historical Reference Scenarios** | Real European TSO precedents (Estlink 2 anchor drag, Cannes substation arson, Brandenburg pylon sabotage, Denmark 22-operator cyberattack, Enercon KA-SAT, 2025 Iberian blackout, 2021/2006 EU grid splits, 2021–2026 weather shocks, HVDC permitting & CAPEX squeezes) mapped directly to Elia & 50Hertz analogues. See [docs/SCENARIOS.md](docs/SCENARIOS.md). |
 
@@ -25,17 +25,14 @@ GRIDEYE enhances situational awareness for large-scale transmission infrastructu
 
 ## Repository Layout
 
-This repository unifies the **containerized monorepo** (`compose.yaml`, project `grideye`) with the **integrated GridEye application stack** (`docker-compose.yml`, project `grideye-old`, see [docs/BRANCHES.md](docs/BRANCHES.md)):
+This repository is one **containerized monorepo** (`compose.yaml`, project `grideye`). The GridEye app of troullos (`apps/api`, `apps/grideye-web`, `apps/sim`, `docker-compose.yml` and its GitHub workflows) left this repository on 2026-12-10. Its last version is in the git history of this repository (commit `d7aa97b`); the troullos repository (`AntoniosTroullos/grideye`) has an older version.
 
 ```text
 grideye/
 ├─ apps/
 │  ├─ web/             Next.js 16 map-first UI (MapLibre, 60-30-10 palette, events, chat widget)
 │  ├─ worker/          Node + BullMQ ingestion, enrichment, embeddings, clustering, scoring & alerts (:3001)
-│  ├─ engine/          Python 3.12 + FastAPI stateless simulation, delay & financial risk engine (:8000)
-│  ├─ api/             FastAPI + SQLAlchemy + Alembic GridEye app API (threat brief, alerts, hazards, radar, 23 AI tools)
-│  ├─ grideye-web/     Next.js 16 event-to-report workflow UI (/event-alerts, hazards, /risk, /scenarios, global map)
-│  └─ sim/             PyPSA 1.4 + HiGHS zonal market simulator (Docker worker + GitHub Actions)
+│  └─ engine/          Python 3.12 + FastAPI stateless simulation, delay & financial risk engine (:8000)
 ├─ packages/
 │  ├─ db/              Drizzle ORM schema, migrations & reference seeds (Postgres 18 + PostGIS + pgvector)
 │  ├─ shared/          Shared Zod schemas, DTOs, risk taxonomy, countries & TSOs
@@ -50,8 +47,7 @@ grideye/
 │  └─ scripts/         Reproducible public data downloaders & offline financial validators
 ├─ docker/             Custom Postgres (PostGIS + pgvector) & local Ollama embeddings images
 ├─ docs/               Architecture, tasks, scenarios, financial analysis & reference docs
-├─ compose.yaml        Main containerized monorepo stack (project: grideye)
-└─ docker-compose.yml  Integrated GridEye app stack (project: grideye-old)
+└─ compose.yaml        The containerized monorepo stack (project: grideye)
 ```
 
 ---
@@ -76,17 +72,10 @@ In development, start the stack without the web container (`docker compose up --
 | `redis` | `127.0.0.1:6379` | BullMQ queues, schedules & rate limits |
 | `embeddings` | `127.0.0.1:11435` | Local Ollama (`voyage-4-nano`, zero external data leakage) |
 
-To also run the integrated GridEye app stack alongside it without port conflicts:
-
-```bash
-docker compose -f docker-compose.yml -p grideye-old up --build -d
-# Web: http://127.0.0.1:3100 · API: http://127.0.0.1:8100 · DB: 127.0.0.1:5433
-```
-
 ### 2. Local Development Without Docker
 
 Requirements: **Python 3.12+** (`uv`), **Node 20+** (`pnpm@12.18.0`), and a reachable PostgreSQL instance for DB-backed routes (`apps/engine` is 100% stateless and needs no database).  
-*Windows note:* Clone to a local NTFS drive (e.g. `D:\grideye-local`) rather than a synced cloud drive (`Google Drive` / `OneDrive`) before running `pnpm install` or `npm ci`.
+*Windows note:* Clone to a local NTFS drive (e.g. `D:\grideye-local`) rather than a synced cloud drive (`Google Drive` / `OneDrive`) before running `pnpm install`.
 
 ```bash
 # 1. Stateless Python simulation & financial engine (http://127.0.0.1:8000/docs)
@@ -112,10 +101,6 @@ cd apps/engine && uv run ruff check && uv run mypy . && uv run pytest && uv run 
 
 # Financial reference dataset offline validation
 python data/scripts/validate_financial_reference.py
-
-# Integrated GridEye app stack
-cd apps/api && .venv/bin/ruff check app tests && .venv/bin/pytest -q && .venv/bin/alembic check
-cd apps/grideye-web && npm run lint && npm run typecheck && npm run build
 ```
 
 ---
@@ -129,9 +114,9 @@ cd apps/grideye-web && npm run lint && npm run typecheck && npm run build
 | [docs/SCENARIOS.md](docs/SCENARIOS.md) | 15 verified EU historical security/grid scenarios, causes, mitigations & Elia/50Hertz analogues |
 | [docs/FINANCIAL_ANALYSIS.md](docs/FINANCIAL_ANALYSIS.md) | Multi-perspective financial & economic risk analysis (`finance-v4`, `impact-v1`, `financing-v1`, `risk-v1`) |
 | [data/reference/LICENCES.md](data/reference/LICENCES.md) & [data/reference/financial/MANIFEST.md](data/reference/financial/MANIFEST.md) | Dataset licences, provenance & pinned financial benchmarks |
-| [docs/BRANCHES.md](docs/BRANCHES.md) | Integrated GridEye app (`apps/api`, `apps/grideye-web`, `apps/sim`) branch map |
+| [docs/BRANCHES.md](docs/BRANCHES.md) | History: the branch map of the GridEye app of troullos (`apps/api`, `apps/grideye-web`, `apps/sim`), which left this repository on 2026-12-10 |
 | [docs/CONCEPT_AND_ALIGNMENT.md](docs/CONCEPT_AND_ALIGNMENT.md) | Vision, capabilities, team handoff matrix & dataset architecture |
-| [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DATA_MODEL.md](docs/DATA_MODEL.md), [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md), [docs/GLOBAL_MAP.md](docs/GLOBAL_MAP.md), [docs/PROGRESS.md](docs/PROGRESS.md) | Reference specifications, data model, demo scripts & detailed engineering log |
+| [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DATA_MODEL.md](docs/DATA_MODEL.md), [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md), [docs/GLOBAL_MAP.md](docs/GLOBAL_MAP.md), [docs/PROGRESS.md](docs/PROGRESS.md) | History: the specifications, data model, demo script and progress log of the GridEye app of troullos, which left this repository on 2026-12-10. They do not describe the code that is here now |
 
 ---
 

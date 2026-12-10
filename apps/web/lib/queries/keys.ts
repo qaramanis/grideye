@@ -41,7 +41,7 @@ export const queryKeys = {
   },
   outages: {
     all: ["outages"] as const,
-    /** The ENTSO-E outages of the map that cover the time now (outage-layer-v1). */
+    /** The outages of the map that cover the time now (outage-layer-v2). */
     map: () => [...queryKeys.outages.all, "map"] as const,
   },
   weather: {
@@ -64,8 +64,12 @@ export const queryKeys = {
     zonal: (runId: string) => [...queryKeys.scenarios.all, "zonal", runId] as const,
     /** The scenario picker of the live map. It is under `runs`, so a new run refreshes it too. */
     mapList: () => [...queryKeys.scenarios.runs(), "map"] as const,
-    /** One run for the live map, with its story. */
+    /** One run for the live map. */
     map: (runId: string) => [...queryKeys.scenarios.all, "map", runId] as const,
+    /** The flow of every line of one run, for the live map (flow-field-v1). */
+    mapFlows: (runId: string) => [...queryKeys.scenarios.all, "map-flows", runId] as const,
+    /** The lines of the engine's grid model, for a simulation on the live map. Reference data. */
+    modelGrid: () => [...queryKeys.scenarios.all, "model-grid"] as const,
     /** The stored PDF report of one run (scenario-report-v1), or null. */
     report: (runId: string) => [...queryKeys.scenarios.all, "report", runId] as const,
   },

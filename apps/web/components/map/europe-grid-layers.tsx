@@ -10,7 +10,7 @@ import type { MapEvent } from "@grideye/shared";
 import type { ExpressionSpecification } from "maplibre-gl";
 import { useMemo } from "react";
 import { Layer, Source } from "react-map-gl/maplibre";
-import type { LayerToggles } from "./belgium-grid-layers";
+import type { LayerToggles, SimulationMode } from "./belgium-grid-layers";
 import { SLOT } from "./layer-order";
 import { eventImageId, MARK_PLACEMENT, plantLayerIds, plantLayers } from "./map-symbols";
 import {
@@ -65,21 +65,23 @@ const not220: ExpressionSpecification = ["!=", ["get", "kv"], 220];
 const ROUND = { "line-cap": "round", "line-join": "round" } as const;
 
 /**
- * `behind`: a scenario result is on the map, so the Elia Group grid goes to the light blue.
- * `idle`: no scenario runs, so the plants show.
+ * `simulation`: a simulation is on the map (scenario-layers.tsx). The Elia Group grid then goes to the
+ * light blue, and the plants and the substations hide. With `full` the simulation draws the grid model
+ * of the engine, so the AC lines here hide too. The HVDC links stay: the grid model has no HVDC.
  */
 export function EuropeGridLayers({
   toggles,
-  behind,
-  idle,
+  simulation,
 }: {
   toggles: LayerToggles;
-  behind: boolean;
-  idle: boolean;
+  simulation: SimulationMode;
 }) {
   const color = useMemo(() => mapPalette(), []);
-  const groupColor = behind ? color.gridMinor : color.grid;
+  const idle = simulation === "off";
+  const groupColor = idle ? color.grid : color.gridMinor;
   const partner = toggles.partnerGrid ? "visible" : "none";
+  const acGroup = simulation === "full" ? "none" : "visible";
+  const acPartner = toggles.partnerGrid && simulation !== "full" ? "visible" : "none";
 
   return (
     <>
@@ -90,7 +92,7 @@ export function EuropeGridLayers({
           type="line"
           beforeId={SLOT.partner}
           minzoom={7}
-          layout={{ "line-cap": "butt", visibility: toggles.planned ? "visible" : "none" }}
+          layout={{ "line-cap": "butt", visibility: toggles.planned && idle ? "visible" : "none" }}
           paint={{
             "line-color": color.partner,
             "line-width": LINE_WIDTH.partner380,
@@ -107,7 +109,7 @@ export function EuropeGridLayers({
           beforeId={SLOT.partner}
           minzoom={6}
           filter={["all", is220, isNot("elia_group")]}
-          layout={{ ...ROUND, visibility: partner }}
+          layout={{ ...ROUND, visibility: acPartner }}
           paint={{ "line-color": color.partner, "line-width": LINE_WIDTH.partner220 }}
         />
         <Layer
@@ -115,7 +117,7 @@ export function EuropeGridLayers({
           type="line"
           beforeId={SLOT.partner}
           filter={["all", not220, isNot("elia_group")]}
-          layout={{ ...ROUND, visibility: partner }}
+          layout={{ ...ROUND, visibility: acPartner }}
           paint={{ "line-color": color.partner, "line-width": LINE_WIDTH.partner380 }}
         />
         {/* Elia Group: 50Hertz, and the lines from Belgium across the border */}
@@ -124,7 +126,7 @@ export function EuropeGridLayers({
           type="line"
           beforeId={SLOT.grid}
           filter={isTrue("elia_group")}
-          layout={ROUND}
+          layout={{ ...ROUND, visibility: acGroup }}
           paint={{ "line-color": color.card, "line-width": LINE_WIDTH.casing }}
         />
         <Layer
@@ -132,7 +134,7 @@ export function EuropeGridLayers({
           type="line"
           beforeId={SLOT.grid}
           filter={["all", is220, isTrue("elia_group")]}
-          layout={ROUND}
+          layout={{ ...ROUND, visibility: acGroup }}
           paint={{ "line-color": groupColor, "line-width": LINE_WIDTH.grid220 }}
         />
         <Layer
@@ -140,7 +142,7 @@ export function EuropeGridLayers({
           type="line"
           beforeId={SLOT.grid}
           filter={["all", not220, isTrue("elia_group")]}
-          layout={ROUND}
+          layout={{ ...ROUND, visibility: acGroup }}
           paint={{ "line-color": groupColor, "line-width": LINE_WIDTH.grid380 }}
         />
       </Source>
@@ -187,7 +189,9 @@ export function EuropeGridLayers({
           beforeId={SLOT.nodes}
           minzoom={7.5}
           filter={isNot("fifty_hertz")}
-          layout={{ visibility: toggles.partnerGrid && toggles.substations ? "visible" : "none" }}
+          layout={{
+            visibility: toggles.partnerGrid && toggles.substations && idle ? "visible" : "none",
+          }}
           paint={{
             "circle-radius": NODE_RADIUS.partner,
             "circle-color": color.card,
@@ -201,7 +205,7 @@ export function EuropeGridLayers({
           beforeId={SLOT.nodes}
           minzoom={6.5}
           filter={isTrue("fifty_hertz")}
-          layout={{ visibility: toggles.substations ? "visible" : "none" }}
+          layout={{ visibility: toggles.substations && idle ? "visible" : "none" }}
           paint={{
             "circle-radius": NODE_RADIUS.grid,
             "circle-color": color.card,

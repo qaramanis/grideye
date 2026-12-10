@@ -71,6 +71,13 @@
       "when": 1796918845209,
       "tag": "0009_weather_forecast",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796929875700,
+      "tag": "0010_drop_scenario_story",
+      "breakpoints": true
     }
   ]
 }

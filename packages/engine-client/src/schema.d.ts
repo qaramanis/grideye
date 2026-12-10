@@ -276,6 +276,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/scenario/flows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scenario Flows Endpoint */
+        post: operations["runScenarioFlows"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/scenario/followup": {
         parameters: {
             query?: never;
@@ -377,6 +394,30 @@ export interface components {
             unit: string;
         };
         /**
+         * BackfeedSubstation
+         * @description A live substation that takes over cut-off load through the lower-voltage network
+         *     (`backfeed-v1`).
+         */
+        BackfeedSubstation: {
+            /** Bus Id */
+            bus_id: number;
+            /** Country */
+            country: string | null;
+            /** Kv */
+            kv: number;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /**
+             * Mw
+             * @description Load that it takes over (MW).
+             */
+            mw: number;
+            /** Name */
+            name: string;
+        };
+        /**
          * CapexBreakdown
          * @description Explicit CAPEX decomposition in EUR m.
          */
@@ -430,7 +471,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.8.0
+             * @default engine-0.9.0
              */
             engine_version: string;
             /** Existing Budget Variance M Eur */
@@ -523,7 +564,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.8.0
+             * @default engine-0.9.0
              */
             engine_version: string;
             enhanced_sensitivity?: components["schemas"]["EnhancedSensitivity"] | null;
@@ -586,6 +627,73 @@ export interface components {
             /** Plants Running */
             plants_running: number;
         };
+        /**
+         * CountryDispatch
+         * @description How the plants of one country answer the scenario.
+         */
+        CountryDispatch: {
+            /** Country */
+            country: string;
+            /**
+             * Down Mw
+             * @description Sum of the output falls of its plants that are not lost (MW, positive).
+             */
+            down_mw: number;
+            /**
+             * Extra Import Mw
+             * @description MW more than in the baseline that the country takes from its neighbours.
+             */
+            extra_import_mw: number;
+            /**
+             * Lost Mw
+             * @description Baseline output of its lost plants, plus the MW of a generation trip in the country.
+             */
+            lost_mw: number;
+            /**
+             * Up Mw
+             * @description Sum of the output rises of its plants (MW).
+             */
+            up_mw: number;
+        };
+        /**
+         * CutOffSubstation
+         * @description A substation that the risk case cuts off from the grid: a substation that the scenario
+         *     takes out, or one behind it whose load is cut off.
+         */
+        CutOffSubstation: {
+            /**
+             * Backfed Mw
+             * @description Moved to substations nearby by backfeed-v1 (MW).
+             */
+            backfed_mw: number;
+            /** Bus Id */
+            bus_id: number;
+            /** Country */
+            country: string | null;
+            /**
+             * Cut Mw
+             * @description Load cut off at the substation, before backfeed (MW).
+             */
+            cut_mw: number;
+            /** Kv */
+            kv: number;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /**
+             * Lost
+             * @description True: the scenario takes this substation out.
+             */
+            lost: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Unserved Mw
+             * @description cut_mw - backfed_mw.
+             */
+            unserved_mw: number;
+        };
         /** DeferredBenefitsRequest */
         DeferredBenefitsRequest: {
             /** Annual Benefit M Eur */
@@ -633,7 +741,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.8.0
+             * @default engine-0.9.0
              */
             engine_version: string;
             /** Model Version */
@@ -724,7 +832,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.8.0
+             * @default engine-0.9.0
              */
             engine_version: string;
             equipment_price_shock_pct: components["schemas"]["EquipmentShockRange"];
@@ -1066,7 +1174,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.8.0
+             * @default engine-0.9.0
              */
             engine_version: string;
             /** Exclusions */
@@ -1084,6 +1192,93 @@ export interface components {
             sensitivity: components["schemas"]["SensitivityPoint"][];
             unmitigated: components["schemas"]["ScenarioOutcome"];
             weighted_exposure?: components["schemas"]["WeightedExposure"] | null;
+        };
+        /** FlowFieldSummary */
+        FlowFieldSummary: {
+            /**
+             * Backfed Mw
+             * @description Load that backfeed-v1 moves (MW).
+             */
+            backfed_mw: number;
+            /**
+             * Cut Off Mw
+             * @description Load cut off before backfeed (MW).
+             */
+            cut_off_mw: number;
+            /**
+             * Lines
+             * @description Lines in the field.
+             */
+            lines: number;
+            /**
+             * Lines Out
+             * @description Lines with the state out.
+             */
+            lines_out: number;
+            /**
+             * New Overloads
+             * @description Lines with the state overload (materiality-v1).
+             */
+            new_overloads: number;
+            /**
+             * New Watch
+             * @description Lines with the state watch: new on the N-1 watch list, and not an overload.
+             */
+            new_watch: number;
+            /**
+             * Unserved Mw
+             * @description cut_off_mw - backfed_mw, as the run gives it.
+             */
+            unserved_mw: number;
+        };
+        /**
+         * FlowLines
+         * @description Every line of the synchronous model (no transformers), as columns: position `i` of each
+         *     list is the same line. The lines are in the order of the grid file. One line ID of the grid
+         *     file is not unique (5392: a line near Stuttgart and a cable at Zeebrugge), so the pair of
+         *     buses is the key of a line together with its ID.
+         */
+        FlowLines: {
+            /**
+             * Base Loading Pct
+             * @description Baseline loading, % of the rating.
+             */
+            base_loading_pct: number[];
+            /**
+             * Base Mw
+             * @description Baseline flow in MW. Positive: from the first bus (b0) to the second (b1).
+             */
+            base_mw: number[];
+            /**
+             * From Bus
+             * @description Bus ID of the first bus (b0) of the line.
+             */
+            from_bus: number[];
+            /**
+             * Id
+             * @description Line ID of the grid model. Join with from_bus and to_bus.
+             */
+            id: number[];
+            /**
+             * Risk Loading Pct
+             * @description Risk-case loading, % of the rating of the risk case. 0 for a line out.
+             */
+            risk_loading_pct: number[];
+            /**
+             * Risk Mw
+             * @description Risk-case flow in MW. 0 for a line out of service.
+             */
+            risk_mw: number[];
+            /**
+             * State
+             * @description out: the scenario opens the line. overload: a new overload (materiality-v1). watch: a new line of the N-1 watch list (grid-risk-v1) that is not a new overload. derated: a derated line that is neither. none: every other line.
+             */
+            state: ("none" | "out" | "derated" | "overload" | "watch")[];
+            /**
+             * To Bus
+             * @description Bus ID of the second bus (b1) of the line.
+             */
+            to_bus: number[];
         };
         /** FrequencyPoint */
         FrequencyPoint: {
@@ -1172,7 +1367,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.8.0
+             * @default engine-0.9.0
              */
             engine_version: string;
             /** Model Version */
@@ -1380,7 +1575,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.8.0
+             * @default engine-0.9.0
              */
             engine_version: string;
             /** Exposure Months */
@@ -1491,6 +1686,20 @@ export interface components {
             /** To Bus */
             to_bus: number;
         };
+        /** LinkEnd */
+        LinkEnd: {
+            /** Country */
+            country: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /**
+             * Substation
+             * @description The nearest 220-380 kV substation of the model.
+             */
+            substation: string | null;
+        };
         /** LinkResult */
         LinkResult: {
             /** Avg Flow Mw */
@@ -1593,6 +1802,25 @@ export interface components {
              * @description Connected capacity of the site.
              */
             mw: number;
+            /** Name */
+            name: string;
+        };
+        /**
+         * LostLink
+         * @description The link or the border that an interconnector outage takes out.
+         */
+        LostLink: {
+            /** @description HVDC: the other end, when it is in the model (ALEGrO). Else null. */
+            far: components["schemas"]["LinkEnd"] | null;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "HVDC" | "AC";
+            /** @description HVDC: the end in the first country. Null for an AC border: see the lines out. */
+            landing: components["schemas"]["LinkEnd"] | null;
             /** Name */
             name: string;
         };
@@ -1705,7 +1933,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.8.0
+             * @default engine-0.9.0
              */
             engine_version: string;
             /** Expected Cost With Mitigation M Eur */
@@ -2028,6 +2256,44 @@ export interface components {
             unit: string | null;
             /** Value */
             value: string | number | null;
+        };
+        /**
+         * PlantChange
+         * @description A plant whose output differs between the baseline and the risk case, or that is lost.
+         */
+        PlantChange: {
+            /** Base Mw */
+            base_mw: number;
+            /**
+             * Capacity Mw
+             * @description Installed capacity in the model (fleet of 2026).
+             */
+            capacity_mw: number;
+            /** Country */
+            country: string;
+            /**
+             * Delta Mw
+             * @description risk_mw - base_mw.
+             */
+            delta_mw: number;
+            /** Fuel */
+            fuel: string;
+            /**
+             * Lat
+             * @description Position of the plant in the plant list (WRI), not of its bus.
+             */
+            lat: number;
+            /** Lon */
+            lon: number;
+            /**
+             * Lost
+             * @description True: the scenario takes the plant or its substation out.
+             */
+            lost: boolean;
+            /** Name */
+            name: string;
+            /** Risk Mw */
+            risk_mw: number;
         };
         /** PriceChangeOutput */
         PriceChangeOutput: {
@@ -2482,7 +2748,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.8.0
+             * @default engine-0.9.0
              */
             engine_version: string;
             /** Expected Loss M Eur */
@@ -2580,7 +2846,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.8.0
+             * @default engine-0.9.0
              */
             engine_version: string;
             /** Proposals */
@@ -2641,7 +2907,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.8.0
+             * @default engine-0.9.0
              */
             engine_version: string;
             /** @description What the grid model has near the event. Null: the event has no precise point. */
@@ -2660,6 +2926,101 @@ export interface components {
              * @default scenario-spec-v3
              */
             spec_version: string;
+        };
+        /**
+         * ScenarioFlowFieldResponse
+         * @description Response of POST /v1/scenario/flows (`flow-field-v1`): the baseline against the risk
+         *     case on every line of the grid model, with the substations and the plants that change.
+         */
+        ScenarioFlowFieldResponse: {
+            /**
+             * Assumptions
+             * @description Every input value that the result depends on, each with its source.
+             */
+            assumptions: components["schemas"]["Assumption"][];
+            /**
+             * Backfeed
+             * @description Live substations that take over cut-off load (backfeed-v1).
+             */
+            backfeed: components["schemas"]["BackfeedSubstation"][];
+            /**
+             * Countries
+             * @description The answer of the plants of each country. Only countries with a change.
+             */
+            countries: components["schemas"]["CountryDispatch"][];
+            /**
+             * Cut Off
+             * @description Substations cut off from the grid, the largest cut-off load first.
+             */
+            cut_off: components["schemas"]["CutOffSubstation"][];
+            /**
+             * Data Origin
+             * @description Engine results are model output, never live or reference data.
+             * @default model
+             * @constant
+             */
+            data_origin: "model";
+            /**
+             * Engine Version
+             * @description Version of the engine that made this result.
+             * @default engine-0.9.0
+             */
+            engine_version: string;
+            /** Limitations */
+            limitations: string[];
+            lines: components["schemas"]["FlowLines"];
+            /**
+             * Load Flow Version
+             * @default dcflow-gridkit-v3
+             */
+            load_flow_version: string;
+            /** @description The link or border of an interconnector outage. Null for the other cases. */
+            lost_link: components["schemas"]["LostLink"] | null;
+            /**
+             * Model Version
+             * @default flow-field-v1
+             */
+            model_version: string;
+            /**
+             * Overload Pct
+             * @description Loading above which a line is overloaded.
+             * @default 100
+             */
+            overload_pct: number;
+            /**
+             * Plants
+             * @description Plants whose output changes by 1 MW or more, the largest change first, at most 60. Lost plants are always in the list.
+             */
+            plants: components["schemas"]["PlantChange"][];
+            /** Spec Hash */
+            spec_hash: string;
+            summary: components["schemas"]["FlowFieldSummary"];
+            /**
+             * Watch Pct
+             * @description Loading from which a line is on the N-1 watch list (grid-risk-v1).
+             * @default 70
+             */
+            watch_pct: number;
+            /**
+             * Weather
+             * @description The weather forecast that set wind, solar and the temperature effect on the load (weather-flow-v1), or null: the annual table and the conditions. A run that an engine before engine-0.8.0 stored did not use the forecast: its rows then differ from this field.
+             */
+            weather?: string | null;
+        };
+        /**
+         * ScenarioFlowsRequest
+         * @description Input of POST /v1/scenario/flows: the body of /v1/scenario/run.
+         */
+        ScenarioFlowsRequest: {
+            /** @description The event that started the scenario, if any. */
+            event?: components["schemas"]["EventContext"] | null;
+            grid?: components["schemas"]["GridContext"];
+            /** Projects */
+            projects?: components["schemas"]["TrackedProject"][];
+            /** Spec */
+            spec: components["schemas"]["OutageSpec"] | components["schemas"]["LargeLoadSpec"] | components["schemas"]["PricePolicySpec"] | components["schemas"]["ProjectDelaySpec"] | components["schemas"]["WinterStressSpec"] | components["schemas"]["SolarSurplusSpec"];
+            /** @description Hourly weather forecast for the hours of the scenario (weather-drive-v1). The market model uses it: in the run for a price or policy shock, and on POST /v1/scenario/zonal. Since engine-0.8.0 the DC load flow of an outage or a large load with the conditions 'normal' also uses it: the mean over the hours (weather-flow-v1). */
+            weather?: components["schemas"]["WeatherForecast"] | null;
         };
         /**
          * ScenarioFollowupRequest
@@ -2696,7 +3057,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.8.0
+             * @default engine-0.9.0
              */
             engine_version: string;
             /**
@@ -2803,7 +3164,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.8.0
+             * @default engine-0.9.0
              */
             engine_version: string;
             /**
@@ -2881,7 +3242,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.8.0
+             * @default engine-0.9.0
              */
             engine_version: string;
             /** Engines */
@@ -3139,7 +3500,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.8.0
+             * @default engine-0.9.0
              */
             engine_version: string;
             /** Incremental Model Cost M Eur */
@@ -3484,7 +3845,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.8.0
+             * @default engine-0.9.0
              */
             engine_version: string;
             /** Exclusions */
@@ -3765,7 +4126,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.8.0
+             * @default engine-0.9.0
              */
             engine_version: string;
             /** Note */
@@ -4403,6 +4764,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScenarioDraftResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    runScenarioFlows: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScenarioFlowsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioFlowFieldResponse"];
                 };
             };
             /** @description Validation Error */

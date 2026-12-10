@@ -40,6 +40,8 @@ import {
 } from "@grideye/engine-client";
 import {
   eventKindSchema,
+  type MapFlowFieldAnswer,
+  mapFlowFieldSchema,
   SCENARIO_RUN_KIND,
   type ScenarioDraftBody,
   type ScenarioFollowupBody,
@@ -852,6 +854,106 @@ export async function getZonalForRun(runId: string): Promise<ZonalRunAnswer> {
 // ─── Stored runs ────────────────────────────────────────────────────────────────────────────────
 
 const storedInputsSchema = z.object({ grideye: scenarioInputsSchema });
+
+// ─── Flow of every line of a run, for the live map (flow-field-v1) ──────────────────────────────
+
+/** `sim_run.kind` of the flow field of a scenario run (`POST /v1/scenario/flows`, since engine-0.9.0). */
+export const FLOW_FIELD_RUN_KIND = "scenario_flows";
+/** Two DC load flows on the grid model: about a second, more on the first request of an engine process. */
+const FLOW_FIELD_TIMEOUT_MS = 30_000;
+
+/**
+ * The flow of every line of the grid model for a stored scenario run (`flow-field-v1`): the baseline and
+ * the risk case, the cut-off substations and the plants that change output. The live map draws it
+ * (TASKS.md T7.15). The engine calculates it from the stored request of the run, so the case is the same
+ * as the run; the answer is stored in `sim_run` and read from there the next time. `field` is null when
+ * the engine cannot give it: `reason` says why, and the map then draws the lines of the stored run.
+ */
+export async function getFlowFieldForRun(runId: string): Promise<MapFlowFieldAnswer | null> {
+  const db = getDb();
+  const [stored] = await db
+    .select({ outputs: simRun.outputs })
+    .from(simRun)
+    .where(
+      and(
+        eq(simRun.kind, FLOW_FIELD_RUN_KIND),
+        eq(simRun.status, "succeeded"),
+        sql`${simRun.inputs}->>'scenarioRunId' = ${runId}`,
+      ),
+    )
+    .orderBy(desc(simRun.createdAt))
+    .limit(1);
+  const kept = mapFlowFieldSchema.safeParse(stored?.outputs);
+  if (kept.success) return { field: kept.data, reason: null };
+
+  const [run] = await db
+    .select({ inputs: simRun.inputs, outputs: simRun.outputs })
+    .from(simRun)
+    .where(
+      and(eq(simRun.id, runId), eq(simRun.kind, SCENARIO_RUN_KIND), eq(simRun.status, "succeeded")),
+    )
+    .limit(1);
+  if (!run) return null;
+  const request = z.object({ request: z.record(z.string(), z.unknown()) }).safeParse(run.inputs);
+  if (!request.success) {
+    return {
+      field: null,
+      reason: "The run has no stored request, so the engine cannot calculate it again.",
+    };
+  }
+  const hasLoadFlow = z
+    .object({ load_flow: z.record(z.string(), z.unknown()) })
+    .safeParse(run.outputs);
+  if (!hasLoadFlow.success) {
+    return { field: null, reason: "This scenario type has no load flow." };
+  }
+
+  let answer: unknown;
+  try {
+    answer = await callEngine<unknown>(
+      ENGINE_PATHS.scenarioFlows,
+      request.data.request,
+      FLOW_FIELD_TIMEOUT_MS,
+    );
+  } catch (error) {
+    if (error instanceof ScenarioRejectedError) {
+      return { field: null, reason: `The engine refused the stored request: ${error.message}` };
+    }
+    if (error instanceof EngineUnavailableError) {
+      console.error(
+        JSON.stringify({
+          level: "error",
+          service: "web",
+          msg: "flow field failed",
+          scenarioRunId: runId,
+          error: error.message,
+        }),
+      );
+      return { field: null, reason: "The engine did not give the line flows." };
+    }
+    throw error;
+  }
+  const field = mapFlowFieldSchema.safeParse(answer);
+  if (!field.success) {
+    return { field: null, reason: "The engine answer is not a flow field (flow-field-v1)." };
+  }
+  await db
+    .insert(simRun)
+    .values({
+      kind: FLOW_FIELD_RUN_KIND,
+      inputHash: createHash("sha256").update(`flows:${runId}`).digest("hex"),
+      inputs: { scenarioRunId: runId },
+      outputs: field.data,
+      engineVersion: field.data.engine_version,
+      status: "succeeded",
+      finishedAt: new Date(),
+    })
+    .onConflictDoUpdate({
+      target: [simRun.kind, simRun.inputHash, simRun.engineVersion],
+      set: { outputs: field.data, status: "succeeded", error: null, finishedAt: new Date() },
+    });
+  return { field: field.data, reason: null };
+}
 
 /** One stored run. Null: no such run, or a row that this version cannot read. */
 export async function getScenarioRun(runId: string): Promise<ScenarioRunAnswer | null> {

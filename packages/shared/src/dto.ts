@@ -534,128 +534,181 @@ export const scenarioChatEventSchema = z.discriminatedUnion("type", [
 export type ScenarioChatEvent = z.infer<typeof scenarioChatEventSchema>;
 
 // ─── Map scenarios (TASKS.md T7.15) ──────────────────────────────────────────────────────────────
-// The live map plays a stored engine scenario. A demo scenario also has a story: synthetic posts that
-// appear step by step on its timeline around the asset. The engine gives every grid number; the story
-// gives none.
+// The live map plays a stored engine scenario. The engine gives every number. The three demo stories
+// with their made-up posts and timeline are removed (user request, 2026-12-10).
 
-/** One synthetic post of a story (social, local news or a police alert). Never real data. */
-export const mapStoryPinSchema = z.object({
-  id: z.string().min(1),
-  index: z.number().int().positive(),
-  /** The stage in which the post appears: 1 first signals, 2 escalation, 3 the event. */
-  stageAdded: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-  sourceType: z.enum(["social", "local_news", "police_alert"]),
-  sourceLabel: z.string().min(1),
-  evidenceStatus: z.enum(["unverified", "corroborated", "confirmed"]),
-  shortTag: z.string().min(1),
-  context: z.string().min(1),
-  neighborhood: z.string(),
-  distanceKm: z.number().nonnegative(),
-  /** The step of the story timeline in which the post appears (0 to `maxStep`). */
-  step: z.number().int().nonnegative(),
-  /** The clock time of the step, CET (for example "18:40", or "D-1 21:00" in a story of two days). */
-  timestampOffset: z.string(),
-  lat: z.number().min(-90).max(90),
-  lon: z.number().min(-180).max(180),
-});
-export type MapStoryPin = z.infer<typeof mapStoryPinSchema>;
-
-/**
- * The time window of a story: the clock time of step 0, the length of a step, and the steps where the
- * escalation and the event start. Synthetic, as the posts.
- */
-export const mapStoryTimelineSchema = z
-  .object({
-    /** Clock time of step 0, minutes after midnight CET. */
-    startMinutesFromMidnight: z.number().int().min(0).max(1439),
-    stepMinutes: z.number().int().positive(),
-    maxStep: z.number().int().positive(),
-    escalationStep: z.number().int().positive(),
-    interventionStep: z.number().int().positive(),
-    /** For example "4h window". */
-    windowLabel: z.string().min(1),
-    /** For example "3h 20m lead time". */
-    leadTimeLabel: z.string().min(1),
-    /** True: the window starts on the day before the event (clock labels "D-1" and "D0"). */
-    multiDay: z.boolean().optional(),
-  })
-  .refine((t) => t.escalationStep < t.interventionStep && t.interventionStep <= t.maxStep, {
-    message: "the steps must be escalationStep < interventionStep <= maxStep",
-  });
-export type MapStoryTimeline = z.infer<typeof mapStoryTimelineSchema>;
-
-/** The content of a story: stage names, the timeline, the asset and its area, and the posts. */
-export const mapStoryContentSchema = z.object({
-  stepLabels: z.tuple([z.string(), z.string(), z.string(), z.string()]),
-  timeline: mapStoryTimelineSchema,
-  asset: z.object({
-    name: z.string().min(1),
-    shortName: z.string().min(1),
-    kind: z.string().min(1),
-    regionLabel: z.string().min(1),
-    lat: z.number().min(-90).max(90),
-    lon: z.number().min(-180).max(180),
-    /** [lon, lat] */
-    zoomCenter: z.tuple([z.number(), z.number()]),
-    zoomLevel: z.number().min(0).max(22),
-  }),
-  pins: z.array(mapStoryPinSchema).max(500),
-});
-export type MapStoryContent = z.infer<typeof mapStoryContentSchema>;
-
-/** One story of the seed file (packages/db/src/seeds/scenario-stories.json). */
-export const scenarioStorySeedSchema = z.object({
-  key: z.string().regex(/^[a-z0-9_]+$/),
-  position: z.number().int().nonnegative(),
-  title: z.string().min(1),
-  shortTitle: z.string().min(1),
-  category: z.string().min(1),
-  /** A `scenario-spec-v3` document. The engine checks it when the web app runs it. */
-  spec: z.looseObject({
-    type: z.string(),
-    title: z.string(),
-    params: z.record(z.string(), z.unknown()),
-  }),
-  content: mapStoryContentSchema,
-});
-export type ScenarioStorySeed = z.infer<typeof scenarioStorySeedSchema>;
-
-/** A story as the map gets it. */
-export const mapStorySchema = z.object({
-  key: z.string().min(1),
-  title: z.string().min(1),
-  shortTitle: z.string().min(1),
-  category: z.string().min(1),
-  dataOrigin: z.literal("synthetic"),
-  source: z.string().min(1),
-  content: mapStoryContentSchema,
-});
-export type MapStory = z.infer<typeof mapStorySchema>;
-
-/** One line of the scenario picker of the map. */
+/** One line of the scenario picker of the map: a stored engine run that the map can draw. */
 export const mapScenarioItemSchema = z.object({
-  /** The engine run. Null: the story is not calculated yet (the engine did not answer). */
-  runId: z.uuid().nullable(),
+  runId: z.uuid(),
   title: z.string(),
   typeLabel: z.string(),
   finishedAt: z.iso.datetime({ offset: true }).nullable(),
-  /** Set for a demo story. */
-  story: z.object({ key: z.string(), shortTitle: z.string(), category: z.string() }).nullable(),
-  /** False: the result has nothing to draw (no load flow and no sites), for example a price shock. */
-  mappable: z.boolean(),
 });
 export type MapScenarioItem = z.infer<typeof mapScenarioItemSchema>;
 
-/** Answer of GET /api/map/scenarios: the demo stories first, then the newest runs. */
+/** Answer of GET /api/map/scenarios: the newest runs with something to draw on the map. */
 export const mapScenarioListSchema = z.object({ items: z.array(mapScenarioItemSchema) });
 export type MapScenarioList = z.infer<typeof mapScenarioListSchema>;
 
-/** Answer of GET /api/map/scenarios/<runId>: the run and its story, if it has one. */
-export const mapScenarioDetailSchema = z.object({
-  run: scenarioRunAnswerSchema,
-  story: mapStorySchema.nullable(),
-});
+/** Answer of GET /api/map/scenarios/<runId>: the run. */
+export const mapScenarioDetailSchema = z.object({ run: scenarioRunAnswerSchema });
 export type MapScenarioDetail = z.infer<typeof mapScenarioDetailSchema>;
+
+/** The state of one line in the risk case, from the engine (`flow-field-v1`). */
+export const flowLineStateSchema = z.enum(["none", "out", "derated", "overload", "watch"]);
+export type FlowLineState = z.infer<typeof flowLineStateSchema>;
+
+const flowSubstationSchema = z.looseObject({
+  bus_id: z.number().int(),
+  name: z.string(),
+  country: z.string().nullable(),
+  kv: z.number(),
+  lat: z.number(),
+  lon: z.number(),
+});
+
+const flowLinkEndSchema = z.looseObject({
+  lat: z.number(),
+  lon: z.number(),
+  country: z.string(),
+  substation: z.string().nullable(),
+});
+
+/**
+ * The flow of every line of the grid model for one scenario: the engine's `ScenarioFlowFieldResponse`
+ * (`POST /v1/scenario/flows`, `flow-field-v1`, since engine-0.9.0). The line lists are columns: the
+ * index of a line is the same in each list. Model output, never a measurement.
+ */
+export const mapFlowFieldSchema = z
+  .looseObject({
+    engine_version: z.string(),
+    data_origin: z.literal("model"),
+    model_version: z.string(),
+    load_flow_version: z.string(),
+    /** The weather forecast that the load flow used (weather-flow-v1), or null. */
+    weather: z.string().nullable().optional(),
+    watch_pct: z.number(),
+    overload_pct: z.number(),
+    lines: z.object({
+      /** The id of a line is not unique in the grid file: a line is its id and its two buses. */
+      id: z.array(z.number().int()),
+      from_bus: z.array(z.number().int()),
+      to_bus: z.array(z.number().int()),
+      /** MW in the baseline. Positive: from the first bus of the line to its second bus. */
+      base_mw: z.array(z.number()),
+      /** MW in the risk case. 0 for a line out of service. */
+      risk_mw: z.array(z.number()),
+      base_loading_pct: z.array(z.number()),
+      risk_loading_pct: z.array(z.number()),
+      state: z.array(flowLineStateSchema),
+    }),
+    cut_off: z.array(
+      flowSubstationSchema.extend({
+        lost: z.boolean(),
+        cut_mw: z.number(),
+        backfed_mw: z.number(),
+        unserved_mw: z.number(),
+      }),
+    ),
+    backfeed: z.array(flowSubstationSchema.extend({ mw: z.number() })),
+    plants: z.array(
+      z.looseObject({
+        name: z.string(),
+        fuel: z.string(),
+        country: z.string(),
+        lat: z.number(),
+        lon: z.number(),
+        capacity_mw: z.number(),
+        base_mw: z.number(),
+        risk_mw: z.number(),
+        delta_mw: z.number(),
+        lost: z.boolean(),
+      }),
+    ),
+    countries: z.array(
+      z.looseObject({
+        country: z.string(),
+        up_mw: z.number(),
+        down_mw: z.number(),
+        lost_mw: z.number(),
+        extra_import_mw: z.number(),
+      }),
+    ),
+    lost_link: z
+      .looseObject({
+        key: z.string(),
+        name: z.string(),
+        kind: z.enum(["HVDC", "AC"]),
+        landing: flowLinkEndSchema.nullable(),
+        far: flowLinkEndSchema.nullable(),
+      })
+      .nullable(),
+    summary: z.looseObject({
+      lines: z.number().int(),
+      lines_out: z.number().int(),
+      new_overloads: z.number().int(),
+      new_watch: z.number().int(),
+      cut_off_mw: z.number(),
+      backfed_mw: z.number(),
+      unserved_mw: z.number(),
+    }),
+  })
+  .refine(
+    ({ lines }) =>
+      [
+        lines.from_bus,
+        lines.to_bus,
+        lines.base_mw,
+        lines.risk_mw,
+        lines.base_loading_pct,
+        lines.risk_loading_pct,
+        lines.state,
+      ].every((column) => column.length === lines.id.length),
+    "The line columns of the flow field do not have the same length.",
+  );
+export type MapFlowField = z.infer<typeof mapFlowFieldSchema>;
+
+/**
+ * Answer of GET /api/map/scenarios/<runId>/flows. `field` is null when the engine cannot give it (an
+ * older engine, a scenario type with no load flow, the engine is down): the map then draws the lines of
+ * the stored run only, and `reason` says why.
+ */
+export const mapFlowFieldAnswerSchema = z.object({
+  field: mapFlowFieldSchema.nullable(),
+  reason: z.string().nullable(),
+});
+export type MapFlowFieldAnswer = z.infer<typeof mapFlowFieldAnswerSchema>;
+
+/** One line of the grid model for the map: its path goes from its first bus to its second bus. */
+export const modelGridLineSchema = z.object({
+  /** Not unique in the grid file: a line is its id and its two buses. */
+  id: z.number().int(),
+  /** The ids of the first bus and of the second bus. */
+  from: z.number().int(),
+  to: z.number().int(),
+  name: z.string(),
+  kv: z.number(),
+  circuits: z.number(),
+  km: z.number(),
+  /** True: one end is in Belgium or in the control area of 50Hertz (the blue of the map). */
+  group: z.boolean(),
+  countries: z.array(z.string()),
+  /** [lon, lat] points. */
+  coords: z.array(z.tuple([z.number(), z.number()])),
+});
+export type ModelGridLine = z.infer<typeof modelGridLineSchema>;
+
+/**
+ * Answer of GET /api/grid/model: the lines of the engine's grid model (`ptdf-gridkit-v1`, the GridKit
+ * extract, CC BY 4.0) that a simulation draws. Reference data.
+ */
+export const modelGridSchema = z.object({
+  dataset: z.string(),
+  attribution: z.string(),
+  asOf: z.string(),
+  lines: z.array(modelGridLineSchema),
+});
+export type ModelGrid = z.infer<typeof modelGridSchema>;
 
 // ─── Fetched items (the page /monitoring/signals) ───────────────────────────────────────────────
 

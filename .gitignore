@@ -57,7 +57,7 @@ data/snapshots/large/
 # local model files (data/models/README.md)
 *.gguf
 
-# --- GridEye app (apps/api, apps/grideye-web, apps/sim) ---
+# --- From the GridEye app of troullos (removed 2026-12-10); the patterns stay ---
 node_modules/
 *.pyc
 .env

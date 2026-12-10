@@ -11,12 +11,12 @@ This document explains **where every grid layer, cable, substation, power plant,
 - **Bundled file:** `apps/engine/src/engine/grid/data/grid.json`
 - **Served via:** `apps/web/app/api/grid/belgium/route.ts` (static JSON import — zero external runtime dependency)
 - **What is extracted for Belgium (`country === "BE"`):**
-  - **78 real AC transmission lines:** `52 × 380 kV` and `26 × 220 kV` (including `3` real `uc: true` under-construction corridors, plus `2` illustrative planned-maintenance corridors `#14839` & `#3714` so operators can distinguish active vs. inactive grid segments).
+  - **78 real AC transmission lines:** `52 × 380 kV` and `26 × 220 kV` (including `3` real `uc: true` under-construction corridors). Corrected 2026-12-10: the `2` "planned-maintenance" lines `#14839` and `#3714` were picked by hand and are active again; Elia's unavailability data (`ods203`) has no record for them. Since 2026-12-10 the real unavailabilities of `ods203` are on the map, in the layer "Outages" (the row "Outages" of the table in section 6). The operator of a line is `Elia`, or `Elia / RTE`, `Elia / TenneT`, `Elia / Sotel / Creos` when its other end is in France, the Netherlands or Luxembourg (by the country of its bus). The route gives ALEGrO `320 kV` DC and Nemo Link `400 kV` DC (the values of `ods203`).
   - **2 real HVDC subsea/underground interconnectors:**
     - **Nemo Link HVDC** (`#12727`, `92.7 km`, Herdersbrug BE ↔ Richborough GB, `1,000 MW`)
     - **ALEGrO HVDC** (`#14801`, `50.2 km`, Angleur/Lixhe BE ↔ Weisweiler DE, `1,000 MW`)
   - **59 real Belgian high-voltage buses:** `52` substations, `3` phase-shifting transformers, `3` offshore wind connection nodes, and `1` HVDC converter station (excluding `10` line-joint vertices).
-- **Why this backbone is kept separate from OSM tiles:** Having stable numeric line IDs (e.g., `#5384` Drogenbos–Brussels SW, `#14011` Brussels W–SW, `#12727` Nemo Link, `#4639/#14278` Doel–Antwerp) allows our crisis simulations and Grid Balancer (`/balancer`) to highlight **exact real Belgian corridors** as stressed, tripped, overloaded, isolated, or rerouted in green.
+- **Why this backbone is kept separate from OSM tiles:** Having stable numeric line IDs (e.g., `#5384` Drogenbos–Brussels SW, `#14011` Brussels W–SW, `#12727` Nemo Link, `#4639/#14278` Doel–Antwerp) allows our crisis simulations on the live map to highlight **exact real Belgian corridors** as stressed, tripped, overloaded, isolated, or rerouted in green.
 
 ---
 
@@ -29,7 +29,7 @@ This document explains **where every grid layer, cable, substation, power plant,
   ```
 - **License:** Elia Open Data Terms of Use (public TSO transparency dataset)
 - **Stored file:** `apps/web/data/elia-substations-ods121.json` (**38 official Elia substations & border interconnections** with `assetid`, `assetname`, `assettype`, and WGS-84 `geo_point_2d` coordinates)
-- **How it is merged:** In `apps/web/app/api/grid/belgium/route.ts`, `ods121` stations are deduplicated against GridKit Belgian buses (~2 km proximity filter) and merged into the `substations` GeoJSON feature collection with `source: "Elia Open Data ods121"`.
+- **How it is merged:** In `apps/web/app/api/grid/belgium/route.ts`, `ods121` stations are deduplicated against GridKit Belgian buses (~2 km proximity filter) and merged into the `substations` GeoJSON feature collection with `source: "Elia Open Data ods121"`. Corrected 2026-12-10: `ods121` marks `11` rows "Fake point". `7` of them are points of a line of Elia's grid drawing (the id is a line code such as `COURC-GRAMM`, the place is a round number): they are not stations and are not on the map. The `4` others have the name of a real station (Verbrande Brug, Rodenhuize, Lint, Drogenbos) and stay. `ods121` has no voltage: each of its `27` rows "Stations" has `380 kV` records in `ods203`. The `7` stations outside Belgium have the operator of their country (RTE, TenneT, Amprion, National Grid), not Elia.
 
 ---
 
@@ -75,7 +75,7 @@ This document explains **where every grid layer, cable, substation, power plant,
   - Because the base JRC extract dates to 2022, we reconciled it with verified public Belgian asset coordinates & capacities:
     - **Active Belgian North Sea Offshore Wind Farms added:** **SeaMade** (`487 MW`), **Norther** (`370 MW`), **Rentel** (`309 MW`), **Northwester 2** (`219 MW`), **Nobelwind** (`165 MW`), plus **Princess Elisabeth Energy Island** (`3.5 GW` HVDC hub, marked `under_construction`).
     - **Nuclear 2025/2026 status updated:** **Doel 4** (`1,039 MW`) and **Tihange 3** (`1,038 MW`) marked `active` (10-year extension to 2035); **Tihange 1N** and **Langerlo 1** (retired coal) marked `decommissioning` (visually muted grey).
-    - **New CRM CCGT & Grid-Scale BESS added:** **Flémalle CCGT** (`875 MW`, active), **Vilvoorde CCGT** (`875 MW`, `under_construction`), **Ruien BESS** (`25 MW / 100 MWh`, active), and **Bastogne BESS** (`50 MW / 200 MWh`, active).
+    - **New CRM CCGT & Grid-Scale BESS added:** **Flémalle CCGT** (`875 MW`, active), **Ruien BESS** (`25 MW / 100 MWh`, active), and **Bastogne BESS** (EStor-Lux, `10 MW / 20 MWh`, active). Corrected 2026-12-10: the Vilvoorde CCGT is removed (its permit was refused and it was not built), and the Bastogne battery had the wrong size (`50 MW / 200 MWh`).
 
 ---
 
@@ -88,5 +88,6 @@ Per `CLAUDE.md` provenance rules, **real infrastructure** and **simulated events
 | Elia `380 / 220 kV` lines, HVDC links, GridKit & `ods121` substations | **Real public reference data** (ENTSO-E / Elia Open Data) | Real asset metadata & source shown on click |
 | `150 / 70 kV` lines, DSO `<50 kV` cables, windmills, solar arrays, OSM substations | **Real public crowdsourced geospatial data** (OSM / OpenInfraMap) | `OpenStreetMap / OpenInfraMap` shown on click |
 | Belgian Value of Lost Load (VoLL `€16,033 / MWh`) | **Official EU regulatory reference** (Commission Decision (EU) 2022/639) | Used for hourly VoLL exposure calculations |
-| 3 Crisis Simulations (Drogenbos Physical, Nemo Link Subsea, Winter Icing/Doel), 204 geo-located posts, thermal overload % & rebalancing options | **Simulation / Model Output** anchored to real Belgian line IDs | Explicitly tagged `SIM` in the Map HUD, Signals, and Grid Balancer; social posts stay `UNVERIFIED` until independent press/authority/SCADA corroboration; zero personal usernames stored |
-| Media Sources executive console (`/sources`) connectors & API key previews | **Prototype / Simulated Configuration** (masked credentials only) | Explicitly tagged `SIM · CREDENTIALS MASKED` |
+| Scenarios of the live map (the stored engine runs of the Scenario Builder): line loading %, new overloads, load cut off, cost for Elia, ranked actions | **Model output** of the engine, on real Belgian line IDs | Tagged as model output in the scenario panel of the map. The 3 crisis simulations with their synthetic posts (Drogenbos, Nemo Link, winter icing at Doel) are removed (user request, 2026-12-10) |
+| Outages (the layer "Outages": rings and dashed lines) | **Real public reference data**, two snapshots: ENTSO-E Transparency Platform for DE, FR and NL (10 Dec 2026), and Elia Open Data `ods203` for the Belgian `380 / 220 kV` lines, tie lines and phase-shifting transformers (9 Dec 2026; `data/reference/elia_grid_unavailabilities_ods203.json`, 1,778 notices). The place of an outage comes from the names (`outage-match-v2`), so 32 of the 87 Belgian grid elements have no place | The panel of an outage and the tooltip of the legend row name the source and say "snapshot of ..., not live" |
+| Media Sources console (`/administration/media-sources`) | **Removed** (user request, 2026-12-10): its connectors, post counts and threat list were typed in the code | The real sources are the rows of the table `source` |

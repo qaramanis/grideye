@@ -7,6 +7,24 @@
   draft that is not a valid spec, or that names an asset that the grid model does not have, is
   refused with its reason.
 * POST /v1/scenario/run: the result of one spec (`engine.scenario.run`).
+* POST /v1/scenario/zonal: the zonal market model of one spec (`engine.scenario.zonal`).
+* POST /v1/scenario/flows (since engine-0.9.0, `flow-field-v1`): every line of the grid model for
+  one spec, for a map that plays the scenario (`engine.scenario.flows`,
+  `engine.grid.flow_field`). The body is the body of /v1/scenario/run. The answer has, from the
+  same two load flows as the run (`dcflow-gridkit-v3`):
+  - `lines`: columns with one position for each line of the synchronous model: `id`, `from_bus`,
+    `to_bus`, `base_mw` and `risk_mw` (positive from the first bus to the second),
+    `base_loading_pct`, `risk_loading_pct` and `state` (out, overload by `materiality-v1`, watch
+    by `grid-risk-v1`, derated, none). No geometry: the caller joins `data/grid.json` by line ID
+    and bus pair, because the line ID 5392 is there two times (Stuttgart and Zeebrugge);
+  - `cut_off`: the substations cut off from the grid, with the load cut off, the load that
+    `backfeed-v1` moves and the load that stays unserved; `backfeed`: the substations that take
+    over that load;
+  - `plants`: the plants whose output changes by 1 MW or more (at most 60, lost plants always),
+    and `countries`: the rise, the fall, the lost output and the extra import of each country;
+  - `lost_link`: the two ends of an HVDC link that an interconnector outage takes out;
+  - `summary`, which agrees with the run: lines out, new overloads, unserved MW.
+  A price or policy shock and a project delay have no load flow: HTTP 422.
 """
 
 from __future__ import annotations

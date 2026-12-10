@@ -49,6 +49,8 @@ const EVENT_RING = { radius: 14.5, width: 1.5 };
 const plantImageId = (tone: string, key: string) => `plant-${tone}-${key}`;
 /** The smallest square: the mark of a plant with an outage, when its own square is not on the map. */
 export const PLANT_SMALL_IMAGE = plantImageId("partner", "s");
+/** The square of a plant in a simulation: in operation, and out of service (hollow). One size. */
+export const SIM_PLANT_IMAGE = { on: plantImageId("group", "m"), off: plantImageId("idle", "m") };
 export const diamondImageId = (tone: DiamondTone) => `diamond-${tone}`;
 /** The image of an event dot. `wide`: with the ring of a place that is a region or a country. */
 export const eventImageId = (tone: EventTone, wide: boolean) =>

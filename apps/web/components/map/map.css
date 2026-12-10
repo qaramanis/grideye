@@ -145,3 +145,80 @@ html:has([data-chat]) {
     transition: none;
   }
 }
+
+/*
+ * A simulation on the map (map-shell.tsx, `data-sim="on"`): its panel is at the right and its timeline
+ * at the bottom. The two sizes are here, because the map reads them for the padding of its camera
+ * (scenario-layers.tsx), and the MapLibre controls move clear of the two.
+ */
+[data-sim] {
+  --sim-panel-w: 0rem;
+  --sim-timeline-h: 0rem;
+}
+
+[data-sim="on"] {
+  --sim-panel-w: 21.5rem;
+  --sim-timeline-h: 6.875rem;
+}
+
+@media (width < 48rem) {
+  [data-sim="on"] {
+    --sim-panel-w: 0rem;
+  }
+}
+
+[data-chat][data-sim="on"] .maplibregl-map .maplibregl-ctrl-bottom-right {
+  translate: calc(-1 * var(--sim-panel-w) - 0.75rem) calc(-1 * var(--sim-timeline-h) - 0.5rem);
+}
+
+/* An open attribution stays inside the free part of the map: it takes more lines, not more width. */
+[data-sim="on"] .maplibregl-map .maplibregl-ctrl-attrib.maplibregl-compact {
+  max-width: calc(100cqw - var(--map-cover) - var(--sim-panel-w) - 3rem);
+}
+
+@media (width < 48rem) {
+  [data-chat][data-sim="on"] .maplibregl-map .maplibregl-ctrl-bottom-right {
+    translate: 0 calc(-1 * var(--sim-timeline-h) - 0.5rem);
+  }
+}
+
+/*
+ * The moment of the event: a ring that grows one time from the asset and fades (scenario-layers.tsx).
+ * Only transform and opacity change. With reduced motion there is no ring: the label of the asset
+ * says what happened.
+ */
+.sim-shock {
+  position: absolute;
+  top: -2.25rem;
+  left: -2.25rem;
+  width: 4.5rem;
+  height: 4.5rem;
+  border: 2px solid var(--critical);
+  border-radius: 9999px;
+  opacity: 0;
+  animation: sim-shock 1500ms var(--ease-out-strong) 1 both;
+}
+
+.sim-shock-late {
+  animation-delay: 320ms;
+}
+
+@keyframes sim-shock {
+  from {
+    opacity: 1;
+    scale: 0.12;
+  }
+  60% {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 0;
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sim-shock {
+    display: none;
+  }
+}

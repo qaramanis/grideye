@@ -6,7 +6,7 @@ import "server-only";
 import type { WeatherForecast } from "@grideye/engine-client";
 import { z } from "zod";
 
-/** A point for each zone: the same points as the zonal model of apps/sim (config.ZONES). */
+/** A point for each zone: the same points as the zonal model of the GridEye app of troullos. */
 const ZONE_POINTS = [
   { zone: "BE", lat: 50.64, lon: 4.67 },
   { zone: "DE", lat: 51.1, lon: 10.4 },

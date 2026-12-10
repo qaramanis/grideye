@@ -1,22 +1,26 @@
 // The stored chats of the Scenario Builder (TASKS.md T7.14): one row of `scenario_chat` for each page
 // `/operations/scenarios/<id>`. The chat route copies the lines of each answer as they stream and
 // adds the turn at its end (`recordScenarioChatTurn`); the page reads the chat when it opens
-// (`getScenarioChat`).
+// (`getScenarioChat`). "Delete scenario" on the page deletes the chat with its engine runs
+// (`deleteScenarioChat`).
 import "server-only";
-import { event, scenarioChat } from "@grideye/db";
+import { event, scenarioChat, simRun } from "@grideye/db";
 import {
   compactChatEvents,
   MAX_STORED_TURNS,
   type ScenarioChatListItem,
   type ScenarioChatEvent,
   type ScenarioChatTurnMeta,
+  SCENARIO_RUN_KIND,
   scenarioChatEventSchema,
   type StoredChatTurn,
   type StoredScenarioChat,
   storedChatTurnSchema,
 } from "@grideye/shared";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { z } from "zod";
 import { getDb } from "./db";
+import { ZONAL_RUN_KIND } from "./scenarios";
 
 const TITLE_MAX = 200;
 
@@ -99,6 +103,69 @@ export async function listScenarioChats(limit: number): Promise<ScenarioChatList
     .orderBy(desc(scenarioChat.updatedAt))
     .limit(limit);
   return rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() }));
+}
+
+/** The ids of the engine runs in the stored lines of a chat: each `scenario` line has a copy of its run. */
+function runIdsOf(turns: unknown): string[] {
+  const ids = new Set<string>();
+  for (const turn of Array.isArray(turns) ? turns : []) {
+    const events: unknown = (turn as { events?: unknown } | null)?.events;
+    for (const line of Array.isArray(events) ? events : []) {
+      const item = line as { type?: unknown; answer?: { runId?: unknown } | null } | null;
+      if (item?.type !== "scenario") continue;
+      const runId = z.uuid().safeParse(item.answer?.runId);
+      if (runId.success) ids.add(runId.data);
+    }
+  }
+  return [...ids];
+}
+
+/**
+ * Deletes one chat with the engine runs that only this chat has (user request, 2026-12-10): the
+ * scenario runs of its `scenario` lines (each version of a scenario is a run), their market model runs
+ * (kind grid_zonal) and their PDF reports (`scenario_report`, by cascade). So the history, the scenario
+ * picker of the live map and the line "Scenarios" of an event show them no more. A run that another
+ * chat also shows stays: two chats that make the same scenario share one stored run
+ * (`sim_run_kind_input_engine_uq`). Null: no chat with this id (nothing is deleted).
+ */
+export async function deleteScenarioChat(id: string): Promise<{ runs: number } | null> {
+  return getDb().transaction(async (tx) => {
+    const [row] = await tx
+      .delete(scenarioChat)
+      .where(eq(scenarioChat.id, id))
+      .returning({ turns: scenarioChat.turns });
+    if (!row) return null;
+    const runIds = runIdsOf(row.turns);
+    if (runIds.length === 0) return { runs: 0 };
+    // The chat is deleted, so each chat that this query finds is another one.
+    const shared = await tx
+      .select({ id: simRun.id })
+      .from(simRun)
+      .where(
+        and(
+          inArray(simRun.id, runIds),
+          sql`exists (
+            select 1 from ${scenarioChat}
+            where ${scenarioChat.turns} @> jsonb_build_array(jsonb_build_object('events',
+              jsonb_build_array(jsonb_build_object('type', 'scenario', 'answer',
+                jsonb_build_object('runId', ${simRun.id}::text)))))
+          )`,
+        ),
+      );
+    const kept = new Set(shared.map((item) => item.id));
+    const own = runIds.filter((runId) => !kept.has(runId));
+    if (own.length === 0) return { runs: 0 };
+    await tx
+      .delete(simRun)
+      .where(
+        and(eq(simRun.kind, ZONAL_RUN_KIND), inArray(sql`${simRun.inputs}->>'scenarioRunId'`, own)),
+      );
+    const runs = await tx
+      .delete(simRun)
+      .where(and(eq(simRun.kind, SCENARIO_RUN_KIND), inArray(simRun.id, own)))
+      .returning({ id: simRun.id });
+    return { runs: runs.length };
+  });
 }
 
 /** The headline of an event, for the first message of a chat from it. Null: no such event. */

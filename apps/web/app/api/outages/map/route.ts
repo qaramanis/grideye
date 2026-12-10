@@ -1,5 +1,6 @@
-// GET /api/outages/map (TASKS.md T3.9, outage-layer-v1): the ENTSO-E outages that are not cancelled and
-// cover the time now, with a place on the map, grouped by plant or line. Read-only, no login in v1.
+// GET /api/outages/map (TASKS.md T3.9, outage-layer-v2): the outages (ENTSO-E, Elia Open Data) that are
+// not cancelled and cover the time now, with a place on the map, grouped by plant, line or station.
+// Read-only, no login in v1.
 // `connection()` makes it run for each request: with Cache Components, a GET handler that reads no
 // request data is prerendered at build time (guide "Route Handlers").
 import { connection } from "next/server";

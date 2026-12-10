@@ -3,7 +3,7 @@
 import "./map.css";
 
 import { useQuery } from "@tanstack/react-query";
-import { Crosshair, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
+import { Play, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { type CSSProperties, useCallback, useState } from "react";
 import { MapProvider } from "react-map-gl/maplibre";
@@ -19,11 +19,11 @@ import {
   type CameraTarget,
   type InspectedAsset,
 } from "./belgium-grid-layers";
-import { InterventionDrawer } from "./intervention-drawer";
 import { MapLegend } from "./map-legend";
+import { ScenarioPanel, ScenarioPanelState } from "./scenario-panel";
 import { ScenarioPicker } from "./scenario-picker";
+import { ScenarioTimeline } from "./scenario-timeline";
 import { useSimulation } from "./simulation-context";
-import { SimulationTimeline } from "./simulation-timeline";
 import { shownWeather, weatherHazards } from "./weather-layers";
 
 function MapLoading() {
@@ -47,7 +47,11 @@ const VIEWS: { kind: CameraTarget["kind"]; label: string; title: string }[] = [
 
 const MapView = dynamic(() => import("./map-view"), { ssr: false, loading: MapLoading });
 
-/** The live map with its controls: the scenario bar, the legend with the layers, the item panel. */
+/**
+ * The live map with its controls: the scenario bar, the legend with the layers, the item panel. While a
+ * simulation plays (map-scenario-v4), the legend and the chat give their place to the panel of the
+ * simulation at the right and to its timeline at the bottom.
+ */
 export function MapShell() {
   const { state: sidebarState, isMobile } = useSidebar();
   const cover = isMobile
@@ -64,30 +68,17 @@ export function MapShell() {
     scenarioStatus,
     scenarioError,
     selectScenario,
-    simStage,
-    elapsedStep,
-    playbackSpeed,
-    setPlaybackSpeed,
-    scrubToStep,
-    jumpToStage,
-    autoPlay,
-    setAutoPlay,
-    selectedPinId,
-    previewAction,
-    setPreviewAction,
-    approvedAction,
-    approvedAt,
-    approvedAtStep,
+    active,
+    ready,
+    clock,
+    start,
+    exit,
+    recentre,
+    showChapterView,
     cameraTarget,
     fly,
     toggles,
     setToggles,
-    visiblePins,
-    startSimulation,
-    nextStage,
-    resetSimulation,
-    selectPinAndFocus,
-    approveAction,
   } = useSimulation();
 
   const gridQuery = useQuery<BelgiumGridData>({
@@ -132,13 +123,12 @@ export function MapShell() {
     };
   }, []);
 
-  const showTimeline = simStage > 0 && scenario !== null && scenario.storyKey !== null;
-
   return (
     <MapProvider>
       <div
         ref={trackVisibility}
-        data-chat={chatOpen ? "open" : "closed"}
+        data-chat={chatOpen && !active ? "open" : "closed"}
+        data-sim={active ? "on" : "off"}
         style={{ "--map-cover": cover } as CSSProperties}
         className="fixed inset-x-0 top-12 bottom-0 z-0 overflow-hidden bg-muted"
       >
@@ -147,11 +137,10 @@ export function MapShell() {
             cover={cover}
             grid={gridQuery.data}
             toggles={toggles}
-            scenario={scenario}
-            simStage={simStage}
-            simPins={visiblePins}
-            selectedPinId={selectedPinId}
-            onSelectPin={selectPinAndFocus}
+            simulating={active}
+            scenario={ready ? scenario : null}
+            clock={clock}
+            recentre={recentre}
             cameraTarget={cameraTarget}
             onInspectAsset={setInspectedAsset}
             selectedEventId={inspectedAsset?.eventId ?? null}
@@ -166,9 +155,9 @@ export function MapShell() {
         {/* Top left: the scenario of the map, and the three views */}
         <div
           style={{ left: `calc(${cover} + 0.75rem)` }}
-          className="absolute top-3 z-10 flex max-w-[calc(100%-22rem)] flex-wrap items-center gap-1.5 rounded-lg border border-border-strong bg-card px-2 py-1.5 shadow-sm max-md:left-3 max-md:max-w-[calc(100%-1.5rem)]"
+          className="absolute top-3 z-10 flex max-w-[calc(100%-var(--map-cover)-var(--sim-panel-w)-2.25rem)] flex-wrap items-center gap-1.5 rounded-lg border border-border-strong bg-card px-2 py-1.5 shadow-sm max-md:left-3 max-md:max-w-[calc(100%-1.5rem)]"
         >
-          {/* Scenario picker: the demo stories and the engine runs (TASKS.md T7.15) */}
+          {/* Scenario picker: the stored engine runs (TASKS.md T7.15) */}
           <ScenarioPicker
             scenarios={scenarios}
             status={scenariosStatus}
@@ -178,69 +167,34 @@ export function MapShell() {
                 ? { id: scenario.id, title: scenario.title, typeLabel: scenario.typeLabel }
                 : null
             }
-            onSelect={(runId) => selectScenario(runId, simStage > 0)}
+            onSelect={(runId) => selectScenario(runId)}
           />
 
-          {simStage === 0 ? (
+          {active ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={exit}
+              className="h-7 gap-1.5 px-2.5 text-xs"
+              title="End the simulation and show the live map"
+            >
+              <X className="size-3.5" />
+              End simulation
+            </Button>
+          ) : (
             <Button
               size="sm"
               disabled={!scenario}
-              onClick={() => startSimulation()}
+              onClick={() => {
+                setInspectedAsset(null);
+                start();
+              }}
               className="h-7 gap-1.5 px-2.5 text-xs"
+              title="Play this scenario on the map"
             >
               <Play className="size-3.5" />
               Simulate
             </Button>
-          ) : (
-            <>
-              <span
-                className={`inline-flex items-center rounded-md px-2 py-1 font-mono text-[10.5px] font-bold tabular-nums ${
-                  simStage === 3
-                    ? "bg-critical text-critical-foreground"
-                    : simStage === 2
-                      ? "bg-warning text-warning-foreground"
-                      : simStage === 4
-                        ? "bg-balanced text-balanced-foreground"
-                        : "bg-primary text-primary-foreground"
-                }`}
-              >
-                {visiblePins.length} posts
-              </span>
-              {simStage < 3 ? (
-                <Button
-                  size="xs"
-                  variant="secondary"
-                  onClick={() => setAutoPlay((p) => !p)}
-                  className="h-7 gap-1"
-                >
-                  {autoPlay ? <Pause className="size-3" /> : <Play className="size-3" />}
-                  {autoPlay ? "Pause" : "Play"}
-                </Button>
-              ) : null}
-              {simStage < 3 ? (
-                <Button size="xs" onClick={nextStage} className="h-7 gap-1">
-                  <SkipForward className="size-3" />S{simStage + 1}/3
-                </Button>
-              ) : null}
-              <Button
-                size="xs"
-                variant="outline"
-                onClick={() => fly({ kind: "incident" })}
-                className="h-7 gap-1"
-              >
-                <Crosshair className="size-3" />
-                Target
-              </Button>
-              <Button
-                size="xs"
-                variant="ghost"
-                onClick={resetSimulation}
-                className="h-7 px-1.5"
-                title="Reset"
-              >
-                <RotateCcw className="size-3.5" />
-              </Button>
-            </>
           )}
 
           <span className="h-4 w-px bg-border max-lg:hidden" />
@@ -265,50 +219,37 @@ export function MapShell() {
           </div>
         </div>
 
-        {/* Simulation: the result drawer at the right (the legend is hidden, the map shows the result) */}
-        {simStage > 0 ? (
-          <InterventionDrawer
-            scenario={scenario}
-            status={scenarioStatus}
-            error={scenarioError}
-            stage={simStage}
-            pins={visiblePins}
-            selectedPinId={selectedPinId}
-            previewAction={previewAction}
-            approvedAction={approvedAction}
-            approvedAt={approvedAt}
-            onJumpStage={jumpToStage}
-            onSelectPin={selectPinAndFocus}
-            onPreviewAction={setPreviewAction}
-            onApproveAction={approveAction}
-            onReset={resetSimulation}
-          />
-        ) : null}
-
-        {/* The timeline of a story (synthetic posts). A run without a story has no timeline to show. */}
-        {showTimeline && scenario ? (
-          <SimulationTimeline
-            cover={cover}
-            scenario={scenario}
-            stage={simStage}
-            elapsedStep={elapsedStep}
-            visibleCount={visiblePins.length}
-            autoPlay={autoPlay}
-            playbackSpeed={playbackSpeed}
-            approvedAtStep={approvedAtStep}
-            onTogglePlay={() => setAutoPlay((p) => !p)}
-            onToggleSpeed={() => setPlaybackSpeed(playbackSpeed === 1 ? 2 : 1)}
-            onScrub={scrubToStep}
-          />
+        {/* Simulation: the panel at the right and the timeline at the bottom */}
+        {active ? (
+          ready && scenario ? (
+            <>
+              <ScenarioPanel key={scenario.id} scenario={scenario} clock={clock} onExit={exit} />
+              <div className="pointer-events-none absolute right-[calc(var(--sim-panel-w)+1.5rem)] bottom-3 left-[calc(var(--map-cover)+0.75rem)] z-20 transition-[left] duration-200 ease-drawer max-md:right-3 max-md:left-3">
+                <ScenarioTimeline
+                  key={scenario.id}
+                  scenario={scenario}
+                  clock={clock}
+                  onShowView={showChapterView}
+                />
+              </div>
+            </>
+          ) : (
+            <ScenarioPanelState
+              title={scenario?.title ?? null}
+              state={scenarioStatus === "error" ? "error" : "loading"}
+              error={scenarioError}
+              onExit={exit}
+            />
+          )
         ) : null}
 
         {/* Bottom left: the legend with the layers, and next to it the panel of a clicked item */}
         <div
           className={`pointer-events-none absolute left-[calc(var(--map-cover)+0.75rem)] z-20 flex max-w-[calc(100%-var(--map-cover)-1.5rem)] items-end gap-2 transition-[left] duration-200 ease-drawer max-md:left-3 max-md:max-w-[calc(100%-1.5rem)] ${
-            showTimeline ? "bottom-32" : "bottom-3"
+            active ? "bottom-[calc(var(--sim-timeline-h)+1.5rem)]" : "bottom-3"
           }`}
         >
-          {simStage === 0 ? (
+          {!active ? (
             <MapLegend
               toggles={toggles}
               onToggle={(key) => setToggles((t) => ({ ...t, [key]: !t[key] }))}
@@ -326,7 +267,7 @@ export function MapShell() {
           ) : null}
           <AssetInspectorCard asset={inspectedAsset} onClose={() => setInspectedAsset(null)} />
         </div>
-        <ChatWidget open={chatOpen} onOpenChange={setChatOpen} />
+        {active ? null : <ChatWidget open={chatOpen} onOpenChange={setChatOpen} />}
       </div>
     </MapProvider>
   );

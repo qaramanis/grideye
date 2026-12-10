@@ -424,6 +424,43 @@ class LoadFlowResult(BaseModel):
     )
 
 
+@dataclass(frozen=True)
+class FlowCapture:
+    """The arrays of one `run`, for a caller that needs every line and every bus and not only
+    the rows of `LoadFlowResult` (`engine.grid.flow_field`, `flow-field-v1`). The arrays are in
+    the order of the network: branches (`Network.branches`) or buses (`Network.bus_ids`)."""
+
+    #: Flow of each branch in MW: baseline and risk case. Positive: from its first bus.
+    f0: FloatArray
+    f1: FloatArray
+    #: Loading of each branch in % of its rating: baseline and risk case.
+    load0: FloatArray
+    load1: FloatArray
+    #: Rating of each branch in the risk case (MW), after the season and a derate.
+    rating1: FloatArray
+    #: The buses that the risk case cuts off from the main island.
+    island: BoolArray
+    #: Branch positions that the case opens, and the remaining rating share of a derated one.
+    opened: frozenset[int]
+    derate: Mapping[int, float]
+    lost_plants: frozenset[str]
+    lost_buses: frozenset[int]
+    #: Branch positions of every new overload (`materiality-v1`) and of every new line of the
+    #: N-1 watch list (`grid-risk-v1`), the most loaded first. Not cut to the `top` rows.
+    new_over: tuple[int, ...]
+    new_watch: tuple[int, ...]
+    #: Dispatch of the baseline and of the risk case (same plant order as `attached_plants()`).
+    d0: _Dispatch
+    d1: _Dispatch
+    #: Injection of each bus in the risk case (MW), before and after `backfeed-v1`.
+    inj_cut: FloatArray
+    inj1: FloatArray
+    cut_mw: float
+    moved_mw: float
+    unserved_mw: float
+    trip: GenerationTrip | None
+
+
 def _modifiers(case: FlowCase) -> tuple[dict[str, float], float]:
     """Availability of each fuel and the demand factor of one case."""
     avail = AVAILABILITY | CONDITION_AVAILABILITY[case.conditions]
@@ -777,8 +814,9 @@ def check_targets(case: FlowCase) -> None:
             raise ValueError(GENERATION_TRIP_NEEDS)
 
 
-def run(case: FlowCase, top: int = 15) -> LoadFlowResult:
-    """Baseline and risk-case flows for one disruption."""
+def run(case: FlowCase, top: int = 15, capture: list[FlowCapture] | None = None) -> LoadFlowResult:
+    """Baseline and risk-case flows for one disruption. With `capture`, the arrays of the run
+    are added to that list (`FlowCapture`); the result is the same with and without it."""
     net = network()
     hours = max(1.0, min(case.duration_hours, 24.0 * 365))
     opened, lost_plants, lost_buses, derate = _targets(case)
@@ -934,6 +972,7 @@ def run(case: FlowCase, top: int = 15) -> LoadFlowResult:
     _, island = _islands(opened)
     cut_mw = float(-np.minimum(inj1, 0)[island].sum()) if island.any() else 0.0
     moved_mw = 0.0
+    inj_cut = inj1  # before backfeed; `_backfeed` gives a new array
     if case.backfeed and cut_mw > 0:
         inj1, moved_mw = _backfeed(inj1, island, d1.load)
     f1, island = _solve(inj1, opened)
@@ -1074,6 +1113,31 @@ def run(case: FlowCase, top: int = 15) -> LoadFlowResult:
         if cut_mw > 0
         else None
     )
+    if capture is not None:
+        capture.append(
+            FlowCapture(
+                f0=f0,
+                f1=f1,
+                load0=load0,
+                load1=load1,
+                rating1=rating1,
+                island=island,
+                opened=frozenset(opened),
+                derate=dict(derate),
+                lost_plants=frozenset(lost_plants),
+                lost_buses=frozenset(lost_buses),
+                new_over=tuple(new_over),
+                new_watch=tuple(new_watch),
+                d0=d0,
+                d1=d1,
+                inj_cut=inj_cut,
+                inj1=inj1,
+                cut_mw=cut_mw,
+                moved_mw=moved_mw,
+                unserved_mw=unserved,
+                trip=trip,
+            )
+        )
     return LoadFlowResult(
         duration_hours=hours,
         conditions=case.conditions,

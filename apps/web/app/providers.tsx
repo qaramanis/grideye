@@ -1,6 +1,7 @@
 "use client";
 
-// TanStack Query + shared live simulation provider so Map, Signals, and Grid Balancer stay in sync.
+// TanStack Query + the shared live simulation provider, so the scenario of the map stays when a person
+// moves between the pages.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { SimulationProvider } from "@/components/map/simulation-context";

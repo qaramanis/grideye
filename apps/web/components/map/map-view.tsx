@@ -1,9 +1,10 @@
 "use client";
 
-// The full-size map of the live grid map page (map-style-v2, palette.ts): the Elia Group grid in blue,
+// The full-size map of the live grid map page (map-style-v3, palette.ts): the Elia Group grid in blue,
 // the other operators in grey, and above them the plants, the outages, the events and the weather
-// forecast. This file owns the map, the order of the layers (layer-order.tsx) and the panel text of a
-// clicked mark.
+// forecast. While a simulation plays (scenario-layers.tsx, map-scenario-v4) the signals hide and the
+// grid goes quiet. This file owns the map, the order of the layers (layer-order.tsx) and the panel text
+// of a clicked mark.
 import "maplibre-gl/dist/maplibre-gl.css";
 
 import type { MapEvent, OutageMapResponse } from "@grideye/shared";
@@ -19,7 +20,6 @@ import Map, {
 import { Confidence } from "@/components/confidence";
 import { formatCount } from "@/lib/format";
 import type { WeatherItem } from "@/lib/queries/weather";
-import { type SimNewsPin, type SimStage, type SimulationScenario } from "./attack-simulation";
 import {
   BELGIUM_LAYER_IDS,
   BELGIUM_PLANT_LAYER_IDS,
@@ -30,6 +30,7 @@ import {
   type LayerToggles,
   MapCameraController,
   plantStatusLabel,
+  type SimulationMode,
 } from "./belgium-grid-layers";
 import { BASEMAP_STYLE, BELGIUM_BOUNDS, MAP_ID } from "./config";
 import { lengthPx } from "./css-length";
@@ -50,6 +51,9 @@ import { LayerSlots } from "./layer-order";
 import { mapMemory, rememberView } from "./map-memory";
 import { MapSymbols } from "./map-symbols";
 import { inspectOutage, OUTAGE_LAYER_IDS, OutageLayers } from "./outage-layers";
+import type { PlaybackClock } from "./playback";
+import { inspectSimulation, ScenarioLayers, SIM_LAYER_IDS } from "./scenario-layers";
+import type { SimulationScenario } from "./scenario-model";
 import { inspectWeather, WEATHER_LAYER_ID, WeatherLayers } from "./weather-layers";
 
 maplibregl.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href);
@@ -111,6 +115,8 @@ const mw = (value: unknown): string => `${formatCount(Math.round(Number(value ??
 const OSM_GRID = "OpenStreetMap (ODbL) · PyPSA-Eur";
 const OSM_TILES = "OpenStreetMap (ODbL) · OpenInfraMap";
 const GRIDKIT = "GridKit extract of the ENTSO-E grid map (reference data)";
+/** The grid that a simulation draws: the grid model of the engine (`ptdf-gridkit-v1`). */
+const MODEL_GRID_ATTRIBUTION = "Simulation grid: GridKit extract of the ENTSO-E map (CC BY 4.0)";
 
 /** The panel of an event: our headline and summary, the place with its precision, the confidence. */
 function inspectEvent(event: MapEvent): InspectedAsset {
@@ -263,12 +269,7 @@ function inspectGrid(layerId: string, p: Props): InspectedAsset | null {
       source: OSM_GRID,
     };
   }
-  if (
-    layerId === be.lines380 ||
-    layerId === be.lines220 ||
-    layerId === be.planned ||
-    layerId === be.result
-  ) {
+  if (layerId === be.lines380 || layerId === be.lines220 || layerId === be.planned) {
     return {
       kind: `${layerId === be.planned ? "Line in construction" : "Line"} · ${text(p.kv)} kV`,
       name: text(p.name, "Transmission line"),
@@ -295,11 +296,10 @@ export default function MapView({
   cover,
   grid,
   toggles,
+  simulating,
   scenario,
-  simStage,
-  simPins,
-  selectedPinId,
-  onSelectPin,
+  clock,
+  recentre,
   cameraTarget,
   onInspectAsset,
   selectedEventId,
@@ -310,21 +310,24 @@ export default function MapView({
   cover: string;
   grid: BelgiumGridData | undefined;
   toggles: LayerToggles;
+  /** A simulation is on the map (also while its data loads). */
+  simulating: boolean;
+  /** The simulation with all its data, or null. */
   scenario: SimulationScenario | null;
-  simStage: SimStage;
-  simPins: SimNewsPin[];
-  selectedPinId: string | null;
-  onSelectPin: (pin: SimNewsPin) => void;
+  clock: PlaybackClock;
+  /** Counts up when a person asks for the view of the chapter again. */
+  recentre: number;
   cameraTarget: CameraTarget | null;
   onInspectAsset: (asset: InspectedAsset | null) => void;
   /** The event of the open panel: the map shows its area. */
   selectedEventId: string | null;
   events: MapEvent[];
   weather: WeatherItem[];
-  /** The ENTSO-E outages of the time now (outage-layer-v1), or undefined before they load. */
+  /** The outages (ENTSO-E, Elia Open Data) of the time now (outage-layer-v2), or undefined before they load. */
   outages: OutageMapResponse | undefined;
 }) {
-  const idle = simStage === 0;
+  const idle = !simulating;
+  const simulation: SimulationMode = idle ? "off" : scenario?.fullGrid ? "full" : "context";
   // `Map` is the map component here, so the lookup tables use `globalThis.Map`.
   const eventById = useMemo(
     () => new globalThis.Map(events.map((item) => [item.id, item])),
@@ -346,13 +349,35 @@ export default function MapView({
   // The layers that answer a click, the marks first: a mark wins over the line under it.
   const layers = useMemo(() => {
     const signals: string[] = [];
-    if (!idle) signals.push("sim-pins-core");
     if (idle && toggles.events) signals.push(EVENT_LAYER_ID);
     if (idle && toggles.weather) signals.push(WEATHER_LAYER_ID);
     if (idle && toggles.outages) signals.push(OUTAGE_LAYER_IDS.rings, OUTAGE_LAYER_IDS.lines);
 
     const assets: string[] = [];
-    if (idle && toggles.plants) {
+    if (!idle) {
+      // A simulation: its marks and its lines, then the HVDC links of the map.
+      assets.push(
+        SIM_LAYER_IDS.cutOff,
+        `${SIM_LAYER_IDS.plants}-lost`,
+        SIM_LAYER_IDS.plants,
+        SIM_LAYER_IDS.out,
+        SIM_LAYER_IDS.story,
+        SIM_LAYER_IDS.group,
+        SIM_LAYER_IDS.partner,
+        EUROPE_LAYER_IDS.groupHvdc,
+      );
+      if (simulation === "context") {
+        assets.push(
+          BELGIUM_LAYER_IDS.lines380,
+          BELGIUM_LAYER_IDS.lines220,
+          EUROPE_LAYER_IDS.group380,
+          EUROPE_LAYER_IDS.group220,
+        );
+      }
+      if (toggles.partnerGrid) assets.push(EUROPE_LAYER_IDS.partnerHvdc);
+      return { signals, assets, all: assets };
+    }
+    if (toggles.plants) {
       assets.push(...BELGIUM_PLANT_LAYER_IDS, ...EUROPE_PLANT_LAYER_IDS.group);
       if (toggles.partnerGrid) assets.push(...EUROPE_PLANT_LAYER_IDS.partner);
     }
@@ -362,7 +387,6 @@ export default function MapView({
       if (toggles.partnerGrid) assets.push(EUROPE_LAYER_IDS.partnerNodes);
     }
     assets.push(
-      BELGIUM_LAYER_IDS.result,
       BELGIUM_LAYER_IDS.lines380,
       BELGIUM_LAYER_IDS.lines220,
       EUROPE_LAYER_IDS.groupHvdc,
@@ -379,7 +403,7 @@ export default function MapView({
     }
     if (toggles.planned) assets.push(BELGIUM_LAYER_IDS.planned, EUROPE_LAYER_IDS.projects);
     return { signals, assets, all: [...signals, ...assets] };
-  }, [idle, toggles]);
+  }, [idle, simulation, toggles]);
 
   return (
     <Map
@@ -418,16 +442,11 @@ export default function MapView({
           return undefined;
         };
 
-        // A signal (a post of a story, an event, a forecast, an outage) wins over the grid under it.
+        // A signal (an event, a forecast, an outage) wins over the grid under it.
         const signal = hitOf(layers.signals);
         if (signal) {
           const id = text(signal.properties?.id);
           const layerId = signal.layer?.id;
-          if (layerId === "sim-pins-core") {
-            const pin = scenario?.pins.find((item) => item.id === id);
-            if (pin) onSelectPin(pin);
-            return;
-          }
           const found =
             layerId === EVENT_LAYER_ID
               ? eventById.get(id)
@@ -451,26 +470,24 @@ export default function MapView({
 
         const asset = hitOf(layers.assets);
         const layerId = asset?.layer?.id;
+        const props = (asset?.properties ?? {}) as Props;
         onInspectAsset(
-          asset && layerId ? inspectGrid(layerId, (asset.properties ?? {}) as Props) : null,
+          asset && layerId
+            ? (inspectSimulation(layerId, props) ?? inspectGrid(layerId, props))
+            : null,
         );
       }}
       style={{ position: "absolute", inset: 0 }}
     >
       <SidebarPadding cover={cover} />
-      <MapCameraController cameraTarget={cameraTarget} scenario={scenario} hasDrawer={!idle} />
+      <MapCameraController cameraTarget={cameraTarget} hasPanel={!idle} />
       <MapSymbols />
       <LayerSlots>
-        <EuropeGridLayers toggles={toggles} behind={simStage >= 2} idle={idle} />
-        <BelgiumGridLayers
-          grid={grid}
-          toggles={toggles}
-          scenario={scenario}
-          simStage={simStage}
-          simPins={simPins}
-          selectedPinId={selectedPinId}
-          onInspectAsset={(a) => onInspectAsset(a)}
-        />
+        <EuropeGridLayers toggles={toggles} simulation={simulation} />
+        <BelgiumGridLayers grid={grid} toggles={toggles} simulation={simulation} />
+        {scenario ? (
+          <ScenarioLayers key={scenario.id} scenario={scenario} clock={clock} recentre={recentre} />
+        ) : null}
         <OutageLayers items={outages?.items ?? []} visible={toggles.outages && idle} />
         <WeatherLayers items={weather} visible={toggles.weather && idle} />
         <EventLayers
@@ -484,7 +501,8 @@ export default function MapView({
         position="bottom-right"
         customAttribution={[
           EUROPE_GRID_ATTRIBUTION,
-          ...(toggles.outages && outages ? [outages.attribution] : []),
+          ...(scenario?.fullGrid ? [MODEL_GRID_ATTRIBUTION] : []),
+          ...(toggles.outages && outages && idle ? [outages.attribution] : []),
         ]}
       />
       <NavigationControl position="bottom-right" showCompass={false} />

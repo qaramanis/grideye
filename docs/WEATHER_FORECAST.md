@@ -36,7 +36,7 @@ It is a forecast probability that the weather reaches the threshold, not a proba
    - **Prepare**: on the map and in the event alerts;
    - **Watch**: noise. It is listed with the reason, and is off the map unless "Show noise" is ticked.
 
-To swap in a new rulebook, export it with `apps/api/scripts/export_sop_rules.py` and the split follows.
+To swap in a new rulebook, change the rule data in `apps/worker/src/weather/sop-data.ts` and the split follows. The script that made the rule data from the rulebook (`apps/api/scripts/export_sop_rules.py`) left this repository with the GridEye app of troullos on 2026-12-10: it is in the git history (commit `d7aa97b`).
 
 ## Where it runs
 
@@ -44,7 +44,7 @@ To swap in a new rulebook, export it with `apps/api/scripts/export_sop_rules.py`
 
 Since 2026-12-10 the forecast runs inside the `worker` container. There is no GitHub Action and no JSON file: the GitHub workflow is removed and disabled, and `apps/web/public/weather/forecast.json` is gone.
 
-- **Code:** `apps/worker/src/weather/`. It is a port of `apps/api/app/risk/weather_forecast.py` to TypeScript, with the same points, thresholds, probabilities, validation, rules heatmap part B and SOP rule match. The rule data (`sop-data.ts`) is copied from `apps/api/app/risk/data/escalation_heatmap.json` and `apps/api/app/reports/data/sop_rules.json`. When a sheet changes, export it again in apps/api, then copy the data again.
+- **Code:** `apps/worker/src/weather/`. It is a port of `apps/api/app/risk/weather_forecast.py` of the GridEye app of troullos (removed on 2026-12-10; in the git history, commit `d7aa97b`) to TypeScript, with the same points, thresholds, probabilities, validation, rules heatmap part B and SOP rule match. The rule data (`sop-data.ts`) is copied from `apps/api/app/risk/data/escalation_heatmap.json` and `apps/api/app/reports/data/sop_rules.json`. When a sheet changes, export it again in apps/api, then copy the data again.
 - **Schedule:** the job `weather` of the `ingest` queue runs at 05:15 and 17:15 UTC (after the 00 and 12 UTC ensemble runs). At start-up the worker also adds one run when the newest run that succeeded is older than 12 h, or when there is none. `WEATHER_SCHEDULE_ENABLED=false` turns the schedule off. To run it now: `POST /admin/weather/run` on the worker, with `ADMIN_TOKEN`. One run takes about 3 to 6 minutes, because the Open-Meteo requests have pauses between them.
 - **Storage:** each run is one row of `weather_run` (status, warnings, coverage, error), and its items are rows of `weather_item` (one per place and hazard, with the point as a PostGIS geometry). A failed run stays in the table with its error. `weather_run.river_levels` keeps the 2-year and 5-year floods of each river point, so only the first run gets the 30-year GloFAS record.
 - **Classification time:** the worker sets the time left, the SOP level and pop-up / map / noise when the run is made. The next run (at most 12 h later) sets them again.
@@ -57,12 +57,6 @@ Since 2026-12-10 the forecast runs inside the `worker` container. There is no Gi
 - Claude calls `draft_scenarios` with `weather_id`. The server reads the stored item (`loadWeatherStart`, `apps/web/lib/server/scenarios.ts`) and gives the engine its point, with a title and a summary that code writes from the stored values (category `weather_climate`, place precision city, no event id). The engine finds the lines, substations and plants near the point.
 - The tool `find_weather_forecasts` gives the items of the newest run when the person asks about forecast weather in words.
 - Claude names the forecast (hazard, place, day, probability) as the tool gives it, and asks for the numbers of the scenario as for an event. The probability is not the probability of the scenario: a scenario stays a what-if, and the PDF report still has no likelihood (an engine change, not done).
-
-### Old app (`docker-compose.yml`): apps/api
-
-- `GET /v1/risk/weather-forecast` reads the newest run (database first, else `apps/api/app/risk/data/wx_forecast_latest.json`), drops past days, and computes the time left and the SOP level again at request time. A run older than 36 h is marked stale.
-- Items at Prepare or higher join `GET /v1/risk/event-alerts` as hazard events. A hazard that the 72 h `grid-hazards-v1` rule already raised for the same kind, country and day is not added twice.
-- It has no schedule. Run it by hand: `cd apps/api && python -m app.risk.weather_forecast --out wx.json [--store]`.
 
 ## Sources and licences
 

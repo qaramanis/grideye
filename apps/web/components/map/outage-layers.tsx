@@ -1,12 +1,13 @@
 "use client";
 
-// The ENTSO-E outages on the live map (TASKS.md T3.9, outage-layer-v1): a ring around each plant with
-// units out, and a dashed line between the two stations of a line that is out. Dark and thick: at least
-// one forced (not planned) outage. Grey and thin: planned only. The ring grows with the unavailable MW,
-// and a ring under 300 MW shows only from zoom 7. An outage has no red or orange: those are the action
-// levels of the events and the forecast (palette.ts).
-// ENTSO-E gives no coordinates: the place comes from the names (outage-match-v1), so an outage with
-// no match is not on the map, and the legend says how many. The first rows are a snapshot
+// The outages on the live map (TASKS.md T3.9, outage-layer-v2), from ENTSO-E (DE, FR, NL) and from Elia
+// Open Data (Belgium): a ring around each plant with units out, a dashed line between the two stations
+// of a line that is out, and a ring around the station of a transformer that is out. Dark and thick: at
+// least one forced (not planned) outage. Grey and thin: planned only. The ring grows with the
+// unavailable MW, and the ring of a plant under 300 MW shows only from zoom 7. An outage has no red or
+// orange: those are the action levels of the events and the forecast (palette.ts).
+// The sources give no coordinates: the place comes from the names (outage-match-v2), so an outage with
+// no match is not on the map, and the legend says how many. The stored rows are snapshots
 // (data_origin reference), not live data: the legend and the panel say so (CLAUDE.md §10).
 import type { OutageMapItem, OutageMapResponse } from "@grideye/shared";
 import type { ExpressionSpecification } from "maplibre-gl";
@@ -16,7 +17,15 @@ import { formatCount, formatUtc, formatUtcDate } from "@/lib/format";
 import type { InspectedAsset } from "./belgium-grid-layers";
 import { SLOT } from "./layer-order";
 import { MARK_PLACEMENT, PLANT_MAX_DIAGONAL, PLANT_SMALL_IMAGE } from "./map-symbols";
-import { LINE_WIDTH, MARK, MARK_ICON_SIZE, MARK_SCALE, mapPalette } from "./palette";
+import {
+  LINE_WIDTH,
+  MARK,
+  MARK_ICON_SIZE,
+  MARK_SCALE,
+  mapPalette,
+  NODE_RADIUS,
+  NODE_STROKE,
+} from "./palette";
 
 /** The ids of the layers that answer a click (map-view.tsx). */
 export const OUTAGE_LAYER_IDS = { rings: "outage-rings", lines: "outage-lines" } as const;
@@ -66,7 +75,12 @@ export function OutageLayers({ items, visible }: { items: OutageMapItem[]; visib
       features: items.map((item) => ({
         type: "Feature" as const,
         geometry: item.geometry,
-        properties: { id: item.id, forced: item.forced, mw: item.unavailableMw ?? 0 },
+        properties: {
+          id: item.id,
+          forced: item.forced,
+          mw: item.unavailableMw ?? 0,
+          plant: item.asset === "plant",
+        },
       })),
     }),
     [items],
@@ -79,12 +93,14 @@ export function OutageLayers({ items, visible }: { items: OutageMapItem[]; visib
     color.partnerMark,
   ];
   const isLine: ExpressionSpecification = ["==", ["geometry-type"], "LineString"];
-  // A filter reads the zoom as a whole number.
+  // A filter reads the zoom as a whole number. A transformer has no MW: its ring shows at each zoom.
   const isRing: ExpressionSpecification = [
     "all",
     ["==", ["geometry-type"], "Point"],
-    ["any", [">=", ["get", "mw"], 300], [">=", ["zoom"], 7]],
+    ["any", ["!", ["get", "plant"]], [">=", ["get", "mw"], 300], [">=", ["zoom"], 7]],
   ];
+  const isPlantRing: ExpressionSpecification = ["all", isRing, ["get", "plant"]];
+  const isStationRing: ExpressionSpecification = ["all", isRing, ["!", ["get", "plant"]]];
   const visibility = visible ? "visible" : "none";
 
   return (
@@ -117,12 +133,27 @@ export function OutageLayers({ items, visible }: { items: OutageMapItem[]; visib
         id="outage-plants"
         type="symbol"
         beforeId={SLOT.nodeBase}
-        filter={isRing}
+        filter={isPlantRing}
         layout={{
           visibility,
           "icon-image": PLANT_SMALL_IMAGE,
           "icon-size": MARK_ICON_SIZE,
           ...MARK_PLACEMENT,
+        }}
+      />
+      {/* A transformer that is out: the ring is around its station. The hollow dot of the station is
+          also here, below the substation layer, for the zooms and the switch that hide that layer. */}
+      <Layer
+        id="outage-stations"
+        type="circle"
+        beforeId={SLOT.nodeBase}
+        filter={isStationRing}
+        layout={{ visibility }}
+        paint={{
+          "circle-radius": NODE_RADIUS.grid,
+          "circle-color": color.card,
+          "circle-stroke-color": outageColor,
+          "circle-stroke-width": NODE_STROKE.grid,
         }}
       />
       <Layer
@@ -156,45 +187,74 @@ export function OutageLayers({ items, visible }: { items: OutageMapItem[]; visib
   );
 }
 
-/** The text of the data source: a snapshot says its date and that it is not live data. */
-export function outageSourceText(data: Pick<OutageMapResponse, "asOf" | "dataOrigin">): string {
-  if (data.dataOrigin === "live") return "ENTSO-E Transparency Platform";
-  return data.asOf
-    ? `ENTSO-E · snapshot of ${formatUtcDate(data.asOf)}, not live`
-    : "ENTSO-E · snapshot, not live";
+/**
+ * The text of the data sources: a snapshot says its date and that it is not live data. `ids`: only
+ * these sources (the sources of one item); without it, all sources of the stored outages.
+ */
+export function outageSourceText(
+  data: Pick<OutageMapResponse, "sources">,
+  ids?: readonly string[],
+): string {
+  return data.sources
+    .filter((source) => !ids || ids.includes(source.id))
+    .map((source) => {
+      if (source.dataOrigin === "live") return source.name;
+      return source.asOf
+        ? `${source.name} · snapshot of ${formatUtcDate(source.asOf)}, not live`
+        : `${source.name} · snapshot, not live`;
+    })
+    .join(". ");
 }
 
-/** The panel of one plant or line with an outage. */
+/** The word for one unit of an item, and for many. */
+const UNIT_LABEL: Record<OutageMapItem["asset"], [string, string]> = {
+  plant: ["Unit", "Units"],
+  line: ["Circuit", "Circuits"],
+  transformer: ["Transformer", "Transformers"],
+  station: ["Grid element", "Grid elements"],
+};
+
+/** The panel of one plant, line or station with an outage. */
 export function inspectOutage(
   item: OutageMapItem,
-  data: Pick<OutageMapResponse, "asOf" | "dataOrigin">,
+  data: Pick<OutageMapResponse, "sources">,
 ): InspectedAsset {
   const names = item.units.map((unit) => unit.name);
   const lastEnd = item.units.reduce(
     (latest, unit) => (unit.endAt > latest ? unit.endAt : latest),
     item.units[0]?.endAt ?? "",
   );
-  const line = item.geometry.type === "LineString";
+  const [one, many] = UNIT_LABEL[item.asset];
+  // A grid element has no MW in the data of Elia. Its panel gives the reason in place of "MW not given".
+  const reasons = [...new Set(item.units.flatMap((unit) => (unit.reason ? [unit.reason] : [])))];
+  const gridElement = item.asset !== "plant";
   return {
-    kind: `${item.forced ? "Forced" : "Planned"} outage · ${line ? "line" : "plant"}`,
+    kind: `${item.forced ? "Forced" : "Planned"} outage · ${item.asset}`,
     name: item.name,
     facts: [
+      ...(item.unavailableMw !== null || !gridElement
+        ? [
+            {
+              label: "Unavailable",
+              value:
+                item.unavailableMw === null
+                  ? "MW not given"
+                  : `Up to ${formatCount(Math.round(item.unavailableMw))} MW`,
+            },
+          ]
+        : []),
       {
-        label: "Unavailable",
-        value:
-          item.unavailableMw === null
-            ? "MW not given"
-            : `Up to ${formatCount(Math.round(item.unavailableMw))} MW`,
-      },
-      {
-        label: names.length === 1 ? "Unit" : "Units",
+        label: names.length === 1 ? one : many,
         value:
           names.length <= 3
             ? names.join(", ")
             : `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`,
       },
+      ...(gridElement && reasons.length === 1
+        ? [{ label: "Reason", value: reasons[0] ?? "" }]
+        : []),
       { label: "Until", value: lastEnd ? formatUtc(lastEnd) : "Open end" },
     ],
-    source: outageSourceText(data),
+    source: outageSourceText(data, item.sources),
   };
 }

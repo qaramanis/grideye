@@ -11,7 +11,7 @@ There are three simulation paths. Each result is model output, never a measureme
 
 - The web calls `/v1/scenario/run` and answers at once. Then it starts `/v1/scenario/zonal` with the same body in the background (`runZonalForRun` in `apps/web/lib/server/scenarios.ts`). It stores the result in `sim_run` with the kind `grid_zonal` and `inputs.scenarioRunId`.
 - The scenario panel of `/operations/scenarios` (the Scenario Builder) has the section "Market model (PyPSA)". It asks `GET /api/scenarios/runs/<id>/zonal` every 3 s until the model is solved. `POST` on the same path solves it again, for example for runs made before this change.
-- The zonal model: BE, DE, NL and FR, with GB as an external market at 85 EUR/MWh. It uses the engine's 2026 plant fleet, clustered unit commitment (linear relaxation, as `apps/sim`), the interconnectors (Nemo, ALEGrO, BritNed, IFA and the AC borders), and a typical load shape scaled to the live load. HiGHS solves a baseline and a risk case. The outputs are the price of each zone for each hour, the flow of each link for each hour, unserved energy, CO2 and the change in system cost.
+- The zonal model: BE, DE, NL and FR, with GB as an external market at 85 EUR/MWh. It uses the engine's 2026 plant fleet, clustered unit commitment (linear relaxation, as the PyPSA model of the GridEye app of troullos), the interconnectors (Nemo, ALEGrO, BritNed, IFA and the AC borders), and a typical load shape scaled to the live load. HiGHS solves a baseline and a risk case. The outputs are the price of each zone for each hour, the flow of each link for each hour, unserved energy, CO2 and the change in system cost.
 - How each scenario type maps to the zonal model:
   - plant outage, and the plants at a lost substation: the plants are out;
   - generation trip: lost generation for the duration;
@@ -29,21 +29,11 @@ There are three simulation paths. Each result is model output, never a measureme
 - `POST /v1/grid/zonal` takes the zonal inputs directly, including `interconnectors_out` (Nemo and the others).
 - **Deploy:** none beyond the engine container. PyPSA and HiGHS are in `apps/engine/uv.lock`, so the Docker image includes them. The engine is a long-running container, not a serverless function: it needs about 1 GB of RAM for a solve.
 
-## 2. GridEye app (`apps/api` + `apps/grideye-web`): redispatch live, PyPSA week in GitHub Actions
+## 2. The GridEye app of troullos (removed from this repository)
 
-- `POST /v1/risk/scenario/redispatch` runs live in the API: the OSM network with a HiGHS least-cost redispatch (`redispatch-v2`) on observed hours.
-- `POST /v1/risk/scenario/pypsa` queues a week-long PyPSA run (`sim_requests`). With `GITHUB_DISPATCH_TOKEN` set, the API starts `risk-requests.yml` at once (repository `GITHUB_REPO`, branch `GITHUB_DISPATCH_REF`, default `develop`; the workflow registers itself with a push run on develop, because main has no workflow files). Without the token, the 15-minute schedule picks the request up (10 and 11 Dec 2026). A run takes 3 to 8 minutes, and the app reads the result at `/v1/risk/scenario/pypsa/<id>`.
+The GridEye app of troullos (`apps/api`, `apps/grideye-web`, `apps/sim`) left this repository on 2026-12-10, with its Docker stack (`docker-compose.yml`) and its GitHub workflows. Its redispatch (`redispatch-v2`), its week-long PyPSA runs (`pypsa-zonal-v2`) and its nightly scenario library are in the git history of this repository (commit `d7aa97b` is the last one with that code); the troullos repository (`AntoniosTroullos/grideye`) has an older version. This repository needs no GitHub workflow, no Vercel project and no Neon database for a simulation.
 
-**Local Docker stacks need no GitHub, Vercel or Neon.** In `docker-compose.yml` (project `grideye-old`) the `sim` container polls `sim_requests` every 30 s (`SIM_POLL_SECONDS`) and runs the same PyPSA job against the local database; the API sets `SIM_LOCAL_WORKER=true` and never dispatches. A run there skips the install step of the Actions run, so it takes only the solve time (a few minutes for a week, not measured here). In `compose.yaml` (the team stack) the web calls the `engine` container (`ENGINE_URL=http://engine:8000`) and the zonal model answers in about 10 s.
-- Nightly: `simulate.yml` (05:30 UTC) and `scenario-library.yml` (01:30 UTC, plus 12:00 UTC on 10 Dec) solve the library that the surrogate model learns from.
-
-## 3. What GitHub needs
-
-- **Schedules run only from the default branch (`main`),** and `main` has no workflow files until `develop` is merged into it (team decision, 10 Dec). Dispatch works on `develop` already: `risk-requests.yml` is registered (PR 21), and the API dispatches on `GITHUB_DISPATCH_REF=develop`.
-- Repository secrets: `GRIDEYE_DATABASE_URL` (Neon) and `ANTHROPIC_API_KEY`.
-- On the API host (grideye-api): `GITHUB_DISPATCH_TOKEN`, a fine-grained token with "Actions: write" on `qaramanis/grideye`. `GITHUB_REPO` now defaults to `qaramanis/grideye`.
-
-## 4. Handoff for Apostolos: run it in the local Docker stack (`compose.yaml`)
+## 3. Handoff for Apostolos: run it in the local Docker stack (`compose.yaml`)
 
 The team stack needs no GitHub token, Vercel or Neon for simulations: the PyPSA model runs inside the `engine` container, in the request.
 
@@ -57,5 +47,3 @@ The team stack needs no GitHub token, Vercel or Neon for simulations: the PyPSA 
 5. The weather timeline needs outbound HTTPS from the `web` container to `api.open-meteo.com`. Without it, the model runs on typical shapes and the panel says so.
 
 If something fails: `docker compose logs engine` (a solve error or out of memory), and `docker compose logs web` (`ENGINE_URL`, or the 60 s time limit of the zonal call).
-
-The older GridEye stack (`docker-compose.yml`, project `grideye-old`) also runs alone: its `sim` container takes queued week-long PyPSA runs every 30 s from the local database (see section 2).

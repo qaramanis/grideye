@@ -9,14 +9,12 @@
 // sidebar is a sheet. It has no user menu and no role items, because the app has no accounts yet.
 // Add the entries of the later pages to NAV_SECTIONS. The path of a page starts with the path of its
 // section (/monitoring, /operations, /administration), and the top bar makes its breadcrumb from the
-// path: so name the last part of the path as the entry (`/operations/grid-balancer`: "Grid Balancer").
+// path: so name the last part of the path as the entry (`/monitoring/live-grid-map`: "Live Grid Map").
 import { Activity, ChevronRight, type LucideIcon, Settings, Zap } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Logo } from "@/components/logo";
-import { useSimulation } from "@/components/map/simulation-context";
-import { ELIA_THREAT_INSTANCES } from "@/components/sources/media-enrichment";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import {
   Sidebar,
@@ -51,17 +49,17 @@ const NAV_SECTIONS: NavSection[] = [
   {
     label: "Operations",
     icon: Zap,
-    items: [
-      { href: "/operations/grid-balancer", label: "Grid Balancer" },
-      // The Scenario Builder (TASKS.md T7.14). It took the path of the page of T7.13, which is removed
-      // (user request, 2026-12-10).
-      { href: "/operations/scenarios", label: "Scenarios" },
-    ],
+    // The Scenario Builder (TASKS.md T7.14). It took the path of the page of T7.13, which is removed
+    // (user request, 2026-12-10). The Grid Balancer page is removed too (user request, 2026-12-10):
+    // the numbers of a scenario are in the scenario panel of the live map.
+    items: [{ href: "/operations/scenarios", label: "Scenarios" }],
   },
   {
     label: "Administration",
     icon: Settings,
-    items: [{ href: "/administration/media-sources", label: "Media Sources" }],
+    // No page yet. The Media Sources page is removed (user request, 2026-12-10): all of its content
+    // was typed in the code. The section stays for the pages that come later.
+    items: [],
   },
 ];
 
@@ -77,39 +75,10 @@ function sectionOf(pathname: string | null): string | null {
   );
 }
 
-type NavBadge = { text: string; tone: string };
-
-const STAGE_TONE: Partial<Record<number, string>> = {
-  2: "bg-warning text-warning-foreground",
-  3: "bg-critical text-critical-foreground",
-  4: "bg-balanced text-balanced-foreground",
-};
-const BALANCER_TEXT: Partial<Record<number, string>> = { 2: "91%", 3: "ACT", 4: "SAFE" };
-
-/** The live marks of the simulation on the pages: the state of the grid balancer, and the number of
- *  threats in the register of the media sources. The page Signals shows the fetched items, not the
- *  synthetic posts of a simulation, so it has no mark. */
-function useNavBadges(): Partial<Record<string, NavBadge>> {
-  const { simStage } = useSimulation();
-  const badges: Partial<Record<string, NavBadge>> = {
-    "/administration/media-sources": {
-      text: String(ELIA_THREAT_INSTANCES.length),
-      tone: "bg-critical-subtle text-critical",
-    },
-  };
-  const balancerText = BALANCER_TEXT[simStage];
-  const balancerTone = STAGE_TONE[simStage];
-  if (balancerText !== undefined && balancerTone !== undefined) {
-    badges["/operations/grid-balancer"] = { text: balancerText, tone: balancerTone };
-  }
-  return badges;
-}
-
 /** The sections. `pathname` is null in the static shell: then no page is marked, and all sections
  *  are closed. */
 function SidebarNavMenu({ pathname }: { pathname: string | null }) {
   const { isMobile, setOpenMobile, state, setOpen: setSidebarOpen } = useSidebar();
-  const badges = useNavBadges();
   // The sheet on a phone always has its full width.
   const expanded = isMobile || state === "expanded";
   const currentSection = sectionOf(pathname);
@@ -168,9 +137,16 @@ function SidebarNavMenu({ pathname }: { pathname: string | null }) {
             </CollapsibleTrigger>
             <CollapsibleContent>
               <SidebarMenuSub className="mt-0.5">
+                {/* A section with no page says so, so that an open section is not an empty space. */}
+                {section.items.length === 0 ? (
+                  <SidebarMenuSubItem>
+                    <span className="block px-2 py-1 text-[0.8125rem] leading-5 text-muted-foreground">
+                      No pages yet
+                    </span>
+                  </SidebarMenuSubItem>
+                ) : null}
                 {section.items.map((item) => {
                   const current = pathname !== null && isCurrent(item.href, pathname);
-                  const badge = badges[item.href];
                   return (
                     <SidebarMenuSubItem key={item.href}>
                       <SidebarMenuSubButton
@@ -182,13 +158,6 @@ function SidebarNavMenu({ pathname }: { pathname: string | null }) {
                         }}
                       >
                         <span className="flex-1 truncate">{item.label}</span>
-                        {badge ? (
-                          <span
-                            className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] font-bold leading-none tabular-nums ${badge.tone}`}
-                          >
-                            {badge.text}
-                          </span>
-                        ) : null}
                       </SidebarMenuSubButton>
                     </SidebarMenuSubItem>
                   );

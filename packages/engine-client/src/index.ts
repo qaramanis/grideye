@@ -16,6 +16,7 @@ export const ENGINE_PATHS = {
   scenarioCheck: "/v1/scenario/check",
   scenarioRun: "/v1/scenario/run",
   scenarioZonal: "/v1/scenario/zonal",
+  scenarioFlows: "/v1/scenario/flows",
   gridZonal: "/v1/grid/zonal",
   scenarioReport: "/v1/report/scenario",
 } as const satisfies Record<string, keyof paths>;
@@ -59,6 +60,22 @@ export type UnservedRange = Schemas["UnservedRange"];
 export type TsoRedispatch = Schemas["TsoRedispatch"];
 export type N1Watch = Schemas["N1Watch"];
 export type InterconnectorOutage = Schemas["InterconnectorOutage"];
+
+// Every line of the grid model for one scenario (`flow-field-v1`, since engine-0.9.0): POST
+// /v1/scenario/flows, with the body of /v1/scenario/run. The map plays a scenario with it. The columns
+// of `FlowLines` have one position for each line. A line is its ID with its two buses (`from_bus`,
+// `to_bus`): the line ID 5392 is two lines of the grid model.
+export type ScenarioFlowsRequest = Schemas["ScenarioFlowsRequest"];
+export type ScenarioFlowFieldResponse = Schemas["ScenarioFlowFieldResponse"];
+export type FlowLines = Schemas["FlowLines"];
+export type FlowLineState = FlowLines["state"][number];
+export type CutOffSubstation = Schemas["CutOffSubstation"];
+export type BackfeedSubstation = Schemas["BackfeedSubstation"];
+export type PlantChange = Schemas["PlantChange"];
+export type CountryDispatch = Schemas["CountryDispatch"];
+export type LostLink = Schemas["LostLink"];
+export type LinkEnd = Schemas["LinkEnd"];
+export type FlowFieldSummary = Schemas["FlowFieldSummary"];
 
 // Live PyPSA zonal market model (`zonal-pypsa-v1`): POST /v1/scenario/zonal and /v1/grid/zonal.
 export type ZonalRequest = Schemas["ZonalRequest"];
