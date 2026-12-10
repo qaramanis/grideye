@@ -228,6 +228,8 @@ class PypsaIn(ScenarioIn):
 def _dispatch() -> str:
     """Start the PyPSA workflow now when a token is configured (our own repository only); otherwise it waits for the next scheduled run."""
     s = get_settings()
+    if s.sim_local_worker:
+        return "queued: the local sim worker (Docker) picks it up within a minute"
     if not s.github_dispatch_token:
         return "queued: runs with the next scheduled simulation (no GitHub dispatch token set)"
     import httpx

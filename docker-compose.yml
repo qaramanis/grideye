@@ -43,6 +43,7 @@ services:
       # The sim worker confirms risk scenarios against this database. Never start the GitHub workflow from here:
       # it writes to the hosted database.
       GITHUB_DISPATCH_TOKEN: ""
+      SIM_LOCAL_WORKER: "true"
       # Seed the synthetic demo tenant when the database is empty (never resets existing data).
       SEED_DEMO: "true"
     depends_on:
