@@ -1,8 +1,8 @@
 name: Neon snapshot (public data for the local Docker stacks)
 
 # Exports the public tables of the hosted GridEye database (Neon) to data/snapshots/neon-grideye/*.csv.gz and
-# commits them to the branch it runs on. No personal data: user accounts, sessions, contacts, employees, audit logs,
-# meetings and article text stay out (the repository is public). Load the files with scripts/load-neon-snapshot.sh.
+# commits them to the branch it runs on. The repository is public: password hashes, sessions, contacts, audit logs,
+# meetings, notifications and article text stay out. The demo tenant (organisation, roles, employees) is synthetic. Load the files with scripts/load-neon-snapshot.sh.
 # Needs the repository secret GRIDEYE_DATABASE_URL.
 on:
   workflow_dispatch:
@@ -36,6 +36,16 @@ jobs:
           q scenario_library "select id, run_id, event_id, spec_hash, type, title, origin, drafted_by, spec, features, changes, mapping_note, inputs_used, status, result, error from scenario_library order by id"
           q sim_runs "select id, model_version, started_at, finished_at, status, runner, period_start, period_end, inputs, error from sim_runs order by id"
           q sim_scenarios "select id, run_id, key, title, kind, description, trigger, changes, summary, hourly from sim_scenarios order by id"
+          # Demo reference data (synthetic demo tenant). Never password hashes, sessions or tokens.
+          q organizations "select id, name, slug, data_origin, created_at from organizations order by id"
+          q roles "select id, key, name, description, focus_event_types from roles order by id"
+          q permissions "select key, description from permissions order by key"
+          q role_permissions "select role_id, permission_key from role_permissions order by role_id, permission_key"
+          q employees "select id, org_id, email, name, title, department, role_id, allowed_role_keys, clearance, expertise, location, is_admin, data_origin from employees order by id"
+          q sources "select id, key, name, publisher, category, adapter, url, trust_tier, is_active, fetch_interval_minutes, last_success_at, item_count, terms_note, data_origin from sources order by id"
+          q assets "select id, name, asset_type, owner_company_id, country, lat, lon, geometry, capacity_mw, voltage_kv, status, bus, attributes, data_origin from assets order by id"
+          q projects "select id, code, name, project_type, description, country, lat, lon, status, phase, capex_m_eur, spent_m_eur, budget_variance_pct, schedule_variance_days, milestone_completion_pct, start_date, target_date, risk_level, owner_employee_id, expected_irr_pct, asset_ids, data_origin from projects order by id"
+          q companies "select id, name, aliases, company_type, website, hq_city, hq_country, lat, lon, description, ownership, technologies, countries_active, employees_estimate, revenue_m_eur, financials_source, org_relationship, technology_readiness, trl_evidence, data_origin, provenance from companies order by id"
           date -u +%Y-%m-%dT%H:%M:%SZ > "$out/EXPORTED_AT"
       - name: Commit the snapshot
         run: |

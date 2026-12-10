@@ -24,9 +24,18 @@ create table grideye_snapshot.events (id int primary key, title text, summary te
 create table grideye_snapshot.scenario_library (id int primary key, run_id int, event_id int, spec_hash text, type text, title text, origin text, drafted_by text, spec jsonb, features jsonb, changes jsonb, mapping_note text, inputs_used jsonb, status text, result jsonb, error text);
 create table grideye_snapshot.sim_runs (id int primary key, model_version text, started_at timestamptz, finished_at timestamptz, status text, runner text, period_start timestamptz, period_end timestamptz, inputs jsonb, error text);
 create table grideye_snapshot.sim_scenarios (id int primary key, run_id int, key text, title text, kind text, description text, trigger jsonb, changes jsonb, summary jsonb, hourly jsonb);
+create table grideye_snapshot.organizations (id int primary key, name text, slug text, data_origin text, created_at timestamptz);
+create table grideye_snapshot.roles (id int primary key, key text, name text, description text, focus_event_types text[]);
+create table grideye_snapshot.permissions (key text primary key, description text);
+create table grideye_snapshot.role_permissions (role_id int, permission_key text);
+create table grideye_snapshot.employees (id int primary key, org_id int, email text, name text, title text, department text, role_id int, allowed_role_keys text[], clearance text, expertise text[], location text, is_admin boolean, data_origin text);
+create table grideye_snapshot.sources (id int primary key, key text, name text, publisher text, category text, adapter text, url text, trust_tier int, is_active boolean, fetch_interval_minutes int, last_success_at timestamptz, item_count int, terms_note text, data_origin text);
+create table grideye_snapshot.assets (id int primary key, name text, asset_type text, owner_company_id int, country text, lat double precision, lon double precision, geometry jsonb, capacity_mw double precision, voltage_kv double precision, status text, bus text, attributes jsonb, data_origin text);
+create table grideye_snapshot.projects (id int primary key, code text, name text, project_type text, description text, country text, lat double precision, lon double precision, status text, phase text, capex_m_eur double precision, spent_m_eur double precision, budget_variance_pct double precision, schedule_variance_days int, milestone_completion_pct double precision, start_date date, target_date date, risk_level text, owner_employee_id int, expected_irr_pct double precision, asset_ids int[], data_origin text);
+create table grideye_snapshot.companies (id int primary key, name text, aliases text[], company_type text, website text, hq_city text, hq_country text, lat double precision, lon double precision, description text, ownership text, technologies text[], countries_active text[], employees_estimate int, revenue_m_eur double precision, financials_source text, org_relationship text, technology_readiness int, trl_evidence text, data_origin text, provenance text);
 SQL
 
-for t in market_series market_observations grid_outages events scenario_library sim_runs sim_scenarios; do
+for t in market_series market_observations grid_outages events scenario_library sim_runs sim_scenarios organizations roles permissions role_permissions employees sources assets projects companies; do
   gzip -dc "$dir/$t.csv.gz" | psql -c "\\copy grideye_snapshot.$t from stdin with (format csv, header true)"
   echo "$t: $(psql -tAc "select count(*) from grideye_snapshot.$t") rows"
 done
