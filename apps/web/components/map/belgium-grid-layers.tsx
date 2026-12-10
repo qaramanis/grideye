@@ -6,6 +6,7 @@ import {
   Droplets,
   Flame,
   Leaf,
+  Network,
   Sun,
   Wind,
   X,
@@ -439,9 +440,11 @@ export function BelgiumGridLayers({
                       source: customers,
                     });
                   }}
-                  className="cursor-pointer rounded border border-border-strong bg-card px-1.5 py-0.5 font-mono text-[9.5px] font-bold tracking-wider uppercase text-foreground-soft shadow-xs hover:border-primary hover:text-primary"
+                  title={`DSO · ${name}`}
+                  aria-label={`DSO ${name}`}
+                  className="cursor-pointer rounded-full border border-border-strong bg-card p-1 text-foreground-soft shadow-xs hover:border-primary hover:text-primary"
                 >
-                  DSO · {name}
+                  <Network className="size-3" />
                 </button>
               </Marker>
             );
@@ -911,16 +914,13 @@ export function BelgiumGridLayers({
                       coords: `${p.lat.toFixed(3)}°N, ${p.lon.toFixed(3)}°E`,
                     });
                   }}
-                  className={`group flex cursor-pointer items-center gap-1 rounded-full border shadow-xs transition-transform hover:scale-115 ${
-                    isFlagship ? "px-1.5 py-0.5" : "p-1"
+                  aria-label={`${p.name}, ${p.capacity_mw} MW`}
+                  className={`group flex cursor-pointer items-center rounded-full border shadow-xs transition-transform hover:scale-115 ${
+                    isFlagship ? "p-1.5" : "p-1"
                   } ${style.bg}`}
                 >
+                  {/* Icon only (user request, 2026-12-10): the name and MW are in the tooltip and the inspector. */}
                   <PlantFuelIcon fuel={p.fuel} className="size-3 shrink-0" />
-                  {isFlagship ? (
-                    <span className="font-mono text-[9px] font-bold whitespace-nowrap">
-                      {p.name.split(" ")[0]} {p.status === "active" ? `${p.capacity_mw}` : ""}
-                    </span>
-                  ) : null}
                 </button>
               </Marker>
             );
