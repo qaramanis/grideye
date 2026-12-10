@@ -10,7 +10,7 @@ export type Layers = Record<string, GeoJSON.FeatureCollection>;
 /** Where to move the map: a view preset or one event. ``key`` changes on every request so the same place can be asked for twice. */
 export type Focus = { center: [number, number]; zoom: number; key: number };
 export type Bounds = { west: number; south: number; east: number; north: number };
-export type Toggle = { events: boolean; companies: boolean; relationships: boolean; assets: boolean; lines: boolean; projects: boolean; plants: boolean };
+export type Toggle = { events: boolean; companies: boolean; relationships: boolean; assets: boolean; lines: boolean; projects: boolean; plants: boolean; weather: boolean };
 
 export const FUEL_COLOR: Record<string, string> = { Nuclear: "#a78bfa", Gas: "#f59e0b", Coal: "#78716c", Oil: "#57534e", Hydro: "#3b82f6", Wind: "#22d3ee", Solar: "#facc15", Biomass: "#65a30d", Waste: "#64748b", Storage: "#94a3b8" };
 
@@ -20,6 +20,13 @@ const PRECISION_RADIUS = ["match", ["get", "geo_precision"], "exact", 6, "city",
 const EVENT_RADIUS = ["max", PRECISION_RADIUS, ["+", 3, ["*", 1.8, ["coalesce", ["get", "severity"], 1]]]] as unknown as maplibregl.ExpressionSpecification;
 const FUEL_EXPR = ["match", ["get", "fuel"], ...Object.entries({ Nuclear: "#a78bfa", Gas: "#f59e0b", Coal: "#78716c", Oil: "#57534e", Hydro: "#3b82f6", Wind: "#22d3ee", Solar: "#facc15", Biomass: "#65a30d" }).flat(), "#64748b"] as unknown as maplibregl.ExpressionSpecification;
 const PRECISION_OPACITY = ["match", ["get", "geo_precision"], "exact", 0.9, "city", 0.85, "region", 0.35, 0.22] as unknown as maplibregl.ExpressionSpecification;
+
+// Weather forecast (wx-forecast-v1): colour = what the SOP rulebook makes of it, size = ensemble probability.
+const WX_COLOR = ["match", ["get", "show"], "popup", "#f05252", "map", "#e3a33b", "#8f9bb0"] as unknown as maplibregl.ExpressionSpecification;
+const WX_RADIUS = ["interpolate", ["linear"], ["get", "pct"], 20, 7, 50, 11, 100, 16] as unknown as maplibregl.ExpressionSpecification;
+export const WX_SHOW: Record<string, { label: string; color: string }> = {
+  popup: { label: "Pop-up (SOP Act / Emergency)", color: "#f05252" }, map: { label: "On the map (SOP Prepare)", color: "#e3a33b" }, noise: { label: "Noise (SOP Watch)", color: "#8f9bb0" },
+};
 
 const cap = (s: unknown) => String(s ?? "").replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 const compact = (xs: (HoverBadge | null | undefined | false)[]) => xs.filter(Boolean) as HoverBadge[];
@@ -45,6 +52,10 @@ function describeIntel(layer: string, p: Record<string, unknown>): HoverItem | n
     case "assets": case "lines":
       return { key: `asset:${p.id}`, title: String(p.name), value: mw(p.capacity_mw) ?? (p.voltage_kv ? `${p.voltage_kv} kV` : undefined), accent: TONE.cyan,
         badges: compact([statusBadge(p.status), p.asset_type ? { label: cap(p.asset_type) } : null]), source: origin };
+    case "weather":
+      return { key: `wx:${p.id}`, title: `${p.label} ${p.pct} % · ${p.place}`, value: String(p.day), accent: WX_SHOW[String(p.show)]?.color ?? TONE.muted,
+        badges: compact([{ label: `SOP ${p.level}`, color: WX_SHOW[String(p.show)]?.color }, { label: String(p.validation).toUpperCase(), title: "reported = both ensembles agree or the previous daily run had it" },
+          { label: `ICS ${p.ics}` }]), source: { label: "Ensemble forecast", color: TONE.muted, title: "Model output: share of ECMWF ENS / ICON-EPS / GloFAS members over the threshold" } };
     case "plants":
       return { key: `plant:${p.id ?? p.name}`, title: String(p.name), value: mw(p.capacity_mw), accent: FUEL_COLOR[String(p.fuel)] ?? TONE.muted,
         badges: compact([p.fuel ? { label: String(p.fuel), color: FUEL_COLOR[String(p.fuel)] } : null]), source: { label: "WRI GPPD", color: TONE.muted, title: "Global Power Plant Database (WRI, 2021), CC BY 4.0" } };
@@ -80,7 +91,7 @@ export function IntelMap({ data, show, onSelect, focus, highlight, onBounds }: {
       m.addSource("countries", { type: "geojson", data: countries });
       m.addLayer({ id: "land", type: "fill", source: "countries", paint: { "fill-color": "#0e1626" } });
       m.addLayer({ id: "borders", type: "line", source: "countries", paint: { "line-color": "#22304a", "line-width": 0.7 } });
-      for (const k of ["plants", "lines", "relationships", "assets", "projects", "companies"]) m.addSource(k, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      for (const k of ["plants", "lines", "relationships", "assets", "projects", "companies", "weather"]) m.addSource(k, { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       // Events cluster at low zoom (count -> size; red when any P0 inside), split apart as you zoom in.
       m.addSource("events", { type: "geojson", data: { type: "FeatureCollection", features: [] }, cluster: true, clusterRadius: 36, clusterMaxZoom: 6,
         clusterProperties: { p0: ["+", ["case", ["==", ["get", "priority"], "P0"], 1, 0]], p1: ["+", ["case", ["==", ["get", "priority"], "P1"], 1, 0]] } });
@@ -95,6 +106,10 @@ export function IntelMap({ data, show, onSelect, focus, highlight, onBounds }: {
         "circle-color": ["case", [">", ["get", "p0"], 0], "#f05252", [">", ["get", "p1"], 0], "#e3a33b", "#4f8cff"], "circle-opacity": 0.35,
         "circle-stroke-color": ["case", [">", ["get", "p0"], 0], "#f05252", [">", ["get", "p1"], 0], "#e3a33b", "#4f8cff"], "circle-stroke-width": 1.5 } });
       m.addLayer({ id: "events", type: "circle", source: "events", filter: ["!", ["has", "point_count"]], paint: { "circle-radius": EVENT_RADIUS, "circle-color": PRIORITY_COLOR, "circle-opacity": PRECISION_OPACITY, "circle-stroke-color": PRIORITY_COLOR, "circle-stroke-width": 1.2, "circle-stroke-opacity": 0.9 } });
+      // Weather forecast on top of the events: a soft halo for pop-ups, then the dot.
+      m.addLayer({ id: "weather-halo", type: "circle", source: "weather", filter: ["==", ["get", "show"], "popup"], paint: { "circle-radius": ["+", WX_RADIUS, 7], "circle-color": "#f05252", "circle-opacity": 0.18, "circle-blur": 0.4 } });
+      m.addLayer({ id: "weather", type: "circle", source: "weather", paint: { "circle-radius": WX_RADIUS, "circle-color": WX_COLOR, "circle-opacity": ["match", ["get", "show"], "noise", 0.35, 0.8],
+        "circle-stroke-color": "#ffffff", "circle-stroke-width": ["match", ["get", "show"], "noise", 0.5, 1.6] } });
       // The event picked in the list: a white ring on top (an unclustered copy, so it shows at any zoom).
       m.addSource("events-highlight", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       m.addLayer({ id: "events-highlight", type: "circle", source: "events-highlight", paint: { "circle-radius": 11, "circle-color": "transparent", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2.2 } });
@@ -112,12 +127,12 @@ export function IntelMap({ data, show, onSelect, focus, highlight, onBounds }: {
         m.on("mouseleave", id, () => (m.getCanvas().style.cursor = ""));
       }
       m.on("click", "plants", (e) => { const f = e.features?.[0]; if (f) latest.current.onSelect("plants", f.properties as Record<string, unknown>); });
-      for (const id of ["events", "companies", "projects", "assets", "lines", "relationships"]) {
+      for (const id of ["events", "companies", "projects", "assets", "lines", "relationships", "weather"]) {
         m.on("click", id, (e) => { const f = e.features?.[0]; if (f) latest.current.onSelect(id, f.properties as Record<string, unknown>); });
         m.on("mouseenter", id, () => (m.getCanvas().style.cursor = "pointer"));
         m.on("mouseleave", id, () => (m.getCanvas().style.cursor = ""));
       }
-      attachHover(m, ["events-cluster", "events", "companies", "projects", "assets", "plants", "lines"], describeIntel);
+      attachHover(m, ["weather", "events-cluster", "events", "companies", "projects", "assets", "plants", "lines"], describeIntel);
       ready.current = true;
       apply();
     });
@@ -128,6 +143,7 @@ export function IntelMap({ data, show, onSelect, focus, highlight, onBounds }: {
         (map.current.getSource(k) as GeoJSONSource | undefined)?.setData(d?.[k] ?? { type: "FeatureCollection", features: [] });
         map.current.setLayoutProperty(k, "visibility", s[k] ? "visible" : "none");
         if (k === "events") map.current.setLayoutProperty("events-cluster", "visibility", s[k] ? "visible" : "none");
+        if (k === "weather") map.current.setLayoutProperty("weather-halo", "visibility", s[k] ? "visible" : "none");
       }
     }
     (m as unknown as { __apply: () => void }).__apply = apply;

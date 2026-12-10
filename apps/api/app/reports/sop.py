@@ -73,7 +73,11 @@ THREAT_KEYWORDS: list[tuple[str, tuple[str, ...]]] = [
                                       "permit", "assembly")),
 ]
 HAZARD_THREAT = {"icing": "Extreme weather", "storm": "Extreme weather", "wildfire": "Extreme weather", "heat": "Extreme weather", "flood": "Extreme weather",
+                 "river_flood": "Extreme weather", "rain": "Extreme weather", "snow": "Extreme weather", "cold": "Extreme weather",
                  "cascade": "Cascading events", "geomagnetic": "Space weather"}
+#: The rule written for each weather hazard (preferred by ``match`` when the hazard kind is known).
+HAZARD_RULE = {"icing": "SOP-023", "snow": "SOP-023", "storm": "SOP-024", "river_flood": "SOP-025", "rain": "SOP-025", "flood": "SOP-025",
+               "heat": "SOP-026", "wildfire": "SOP-027"}
 SCENARIO_THREAT = {"winter_stress": "Extreme weather", "outage": "Accidents / dig-ins / equipment failure"}
 
 
@@ -171,7 +175,8 @@ RULE_HINTS: dict[str, tuple[str, ...]] = {
 _ORDER = {b: n for n, b in enumerate(("<24h", "1-3d", "3-7d", ">7d"))}
 
 
-def match(threat: str | None, *, hours: float | None, likelihood: int | None, ics: int, validation: str, level: str, text: str = "") -> dict | None:
+def match(threat: str | None, *, hours: float | None, likelihood: int | None, ics: int, validation: str, level: str, text: str = "",
+          prefer: str | None = None) -> dict | None:
     """Best SOP rule for the alert, with the criteria it meets. ``None`` when no threat type fits."""
     if threat is None:
         return None
@@ -206,6 +211,7 @@ def match(threat: str | None, *, hours: float | None, likelihood: int | None, ic
         s += 2 if lv else 0
         hint = next((h for h in RULE_HINTS.get(r["id"], ()) if h in low), None)
         s += 4 if hint else 0
+        s += 10 if prefer and r["id"] == prefer else 0  # the rule written for this hazard kind
         crit.append({"criterion": "Situation", "rule": r["situation"], "alert": f"keyword '{hint.strip()}'" if hint else "no keyword", "met": bool(hint)})
         key = (s, LEVELS.index(r["level"]))  # if two rows tie, apply the higher level (rulebook Read me)
         if best is None or key > best[0]:

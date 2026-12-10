@@ -127,7 +127,8 @@ def test_icing_table_bands_humidity_wind():
 def test_hazards_become_events_with_line_scenario(db, monkeypatch):
     monkeypatch.setattr(hz, "fetch_forecast", lambda timeout=8.0: _wx([(-3.5, 96, 9, 25, 0.4, 0.2)] * 6 + [(2, 70, 3, 5, 0, 0)] * 10))
     b = ea.board(db, 1, 7, include_demo=True)
-    ice = [a for a in b["alerts"] if a["hazard"] and a["hazard"]["kind"] == "icing" and a["data_origin"] == "model"]
+    # the 72 h grid-hazards-v1 rule only (the daily ensemble forecast items have ids starting "wx-")
+    ice = [a for a in b["alerts"] if a["hazard"] and a["hazard"]["kind"] == "icing" and a["data_origin"] == "model" and not a["id"].startswith("wx-")]
     assert len(ice) == len(hz.REGIONS) and ice[0]["likelihood"]["value"] == min(95, round(50 * 1.5 * 1.1 + 15))
     assert ice[0]["severity"]["value"] == 3 and ice[0]["routing"]["tier"] == "call+whatsapp" and ice[0]["hazard"]["line"]
     assert any("de-icing" in a["do"] for a in ice[0]["actions"])
