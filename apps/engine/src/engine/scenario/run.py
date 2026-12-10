@@ -3,7 +3,7 @@
 Port of the reference project's `scenarios/engine.py` (`scenario-engine-v1`, TASKS.md T5.7).
 
 The source of each output:
-1. the DC load flow on the grid model (`dcflow-gridkit-v2`) for the types that it can express;
+1. the DC load flow on the grid model (`dcflow-gridkit-v3`) for the types that it can express;
 2. a stated merit-order rule for the price change of a price shock (`merit-order-rule-v1`);
 3. the delay finance model (`delay-cost-v1`) for a project delay;
 4. if no engine gives an output, its value is null and a note says why.
@@ -266,6 +266,7 @@ def _flow_case(
                 demand_factor=spec.params.demand_factor,
                 availability_factors={"Wind": spec.params.wind_factor},
                 live_load_mw=live,
+                season="winter",
             ),
             [],
         )

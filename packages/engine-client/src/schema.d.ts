@@ -1343,7 +1343,7 @@ export interface components {
         };
         /**
          * LoadFlowResult
-         * @description Result of `dcflow-gridkit-v2`: the baseline against the risk case.
+         * @description Result of `dcflow-gridkit-v3`: the baseline against the risk case.
          */
         LoadFlowResult: {
             /** Baseline Overloaded Lines */
@@ -1378,12 +1378,12 @@ export interface components {
             lost_substations: components["schemas"]["LostSubstation"][];
             /**
              * Method
-             * @default Two DC load flows on the GridKit model: the baseline without the disruption and the risk case with it. Loading = |flow| / typical thermal rating. Model output for screening: real ratings, topology changes and remedial actions of the control room are not modelled.
+             * @default Two DC load flows on the GridKit model: the baseline without the disruption and the risk case with it. Dispatch in merit order with imports from neighbours, load capped by the branch ratings, backfeed of cut-off load within 30 km, winter ratings in winter cases. Loading = |flow| / typical thermal rating. Model output for screening: real ratings, topology changes and remedial actions of the control room are not modelled.
              */
             method: string;
             /**
              * Model Version
-             * @default dcflow-gridkit-v2
+             * @default dcflow-gridkit-v3
              */
             model_version: string;
             /** New Overloads */
@@ -1681,7 +1681,7 @@ export interface components {
         };
         /**
          * OutageParams
-         * @description The inputs of one disruption of the DC load flow (`dcflow-gridkit-v2`).
+         * @description The inputs of one disruption of the DC load flow (`dcflow-gridkit-v3`).
          */
         OutageParams: {
             /**
