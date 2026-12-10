@@ -1,0 +1,53 @@
+// TypeScript types of the engine contract (CLAUDE.md §7, TASKS.md T0.10).
+// `schema.d.ts` is generated from apps/engine/openapi.json with openapi-typescript: run `pnpm gen:engine`
+// after the engine contract changes, and do not edit the file by hand. The script `check` of this package
+// fails when the file is old.
+// This package has types only: the caller makes the HTTP request and checks the answer.
+import type { components, paths } from "./schema";
+
+export type { components, operations, paths } from "./schema";
+
+type Schemas = components["schemas"];
+
+/** The engine paths that have a typed caller. */
+export const ENGINE_PATHS = {
+  scenarioDraft: "/v1/scenario/draft",
+  scenarioFollowup: "/v1/scenario/followup",
+  scenarioCheck: "/v1/scenario/check",
+  scenarioRun: "/v1/scenario/run",
+} as const satisfies Record<string, keyof paths>;
+
+export type Assumption = Schemas["Assumption"];
+
+// Scenario builder (TASKS.md T5.7): the facts that the caller sends.
+export type EventContext = Schemas["EventContext"];
+export type TrackedProject = Schemas["TrackedProject"];
+export type GridContext = Schemas["GridContext"];
+export type ProjectKind = NonNullable<TrackedProject["kind"]>;
+
+// Scenario builder: drafts.
+export type ScenarioSpec = Schemas["ScenarioRunRequest"]["spec"];
+export type ScenarioType = ScenarioSpec["type"];
+export type ScenarioDraftRequest = Schemas["ScenarioDraftRequest"];
+export type ScenarioDraftResponse = Schemas["ScenarioDraftResponse"];
+export type ScenarioFollowupRequest = Schemas["ScenarioFollowupRequest"];
+export type ScenarioFollowupResponse = Schemas["ScenarioFollowupResponse"];
+export type Proposal = Schemas["Proposal"];
+export type ParamRow = Schemas["ParamRow"];
+export type DraftContext = Schemas["DraftContext"];
+export type ScenarioCheckRequest = Schemas["ScenarioCheckRequest"];
+export type ScenarioCheckResponse = Schemas["ScenarioCheckResponse"];
+export type RefusedDraft = Schemas["RefusedDraft"];
+
+// Scenario builder: the result of a run.
+export type ScenarioRunRequest = Schemas["ScenarioRunRequest"];
+export type ScenarioRunResponse = Schemas["ScenarioRunResponse"];
+export type ScenarioOutputs = Schemas["ScenarioOutputs"];
+export type CostItem = Schemas["CostItem"];
+export type OverloadedLine = Schemas["OverloadedLine"];
+export type RecommendedAction = Schemas["RecommendedAction"];
+export type ScenarioActions = Schemas["ScenarioActions"];
+export type DelayFinance = Schemas["DelayFinance"];
+export type SiteResult = Schemas["SiteResult"];
+export type LoadFlowResult = Schemas["LoadFlowResult"];
+export type LineFlow = Schemas["LineFlow"];

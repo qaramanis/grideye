@@ -474,3 +474,66 @@ def test_http_rejects_bad_input_with_422(client: TestClient) -> None:
     assert no_input.status_code == 422
     assert no_change.status_code == 422
     assert "found nothing to change" in no_change.json()["detail"]
+
+
+def test_check_accepts_valid_drafts_and_refuses_invented_assets(client: TestClient) -> None:
+    # The drafts of another drafter (Claude, TASKS.md T6.6): a valid draft becomes a proposal; a
+    # draft that is not a valid spec or that names an asset the model does not have is refused.
+    zeebrugge = next(b for b, bus in network().buses.items() if bus["name"] == "Zeebrugge")
+    valid = {
+        "type": "outage",
+        "title": "Zeebrugge substation out, 1 day",
+        "why": {"bus_id": "nearest substation to the event"},
+        "params": {"disruption": "substation_outage", "bus_id": zeebrugge},
+    }
+    projects = [p.model_dump() for p in PROJECTS]
+    answer = client.post(
+        "/v1/scenario/check",
+        json={
+            "specs": [
+                valid,
+                {"type": "outage", "title": "x", "params": {"disruption": "meteor"}},
+                {
+                    "type": "outage",
+                    "title": "x",
+                    "params": {"disruption": "line_outage", "line_id": -1},
+                },
+                {
+                    "type": "winter_stress",
+                    "title": "x",
+                    "params": {"plants_out": ["No such plant"]},
+                },
+                {
+                    "type": "project_delay",
+                    "title": "x",
+                    "params": {"project_key": "atlantis", "delay_years": 2},
+                },
+                {
+                    "type": "project_delay",
+                    "title": "Ventilus 2 years late",
+                    "params": {"project_key": "ventilus", "delay_years": 2},
+                },
+            ],
+            "projects": projects,
+        },
+    )
+    assert answer.status_code == 200, answer.text
+    body = answer.json()
+    assert body["data_origin"] == "model"
+    assert [p["title"] for p in body["proposals"]] == [valid["title"], "Ventilus 2 years late"]
+    assert body["proposals"][0]["params"][-1]["source"] == "nearest substation to the event"
+    refused = {r["index"]: r["reason"] for r in body["refused"]}
+    assert set(refused) == {1, 2, 3, 4}
+    assert "disruption" in refused[1]
+    assert refused[2].startswith("Unknown line")
+    assert "No such plant" in refused[3]
+    assert "atlantis" in refused[4]
+
+    same = client.post(
+        "/v1/scenario/check",
+        json={"specs": [valid, {**valid, "title": "Same inputs, other title"}]},
+    ).json()
+    assert len(same["proposals"]) == 1
+    assert "same inputs" in same["refused"][0]["reason"].lower()
+
+    assert client.post("/v1/scenario/check", json={"specs": []}).status_code == 422

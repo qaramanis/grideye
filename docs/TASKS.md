@@ -37,7 +37,7 @@ What can run in parallel after G1: WS1, WS3, WS5 and WS7. WS7 works with fixture
 
 | # | Decision | Default |
 |---|---|---|
-| D1 | Alert bot channel: Telegram, Slack, Microsoft Teams or email | Telegram: free, quick to set up, and the jury can see a phone get the message |
+| D1 | Alert bot channel: Telegram, Slack, Microsoft Teams or email | **Decided 2026-12-10: Slack** (incoming webhook), and **Microsoft Teams** as a second channel (Workflows webhook). The Slack phone app shows the push notification, so the jury can see a phone get the message |
 | D2 | Brief languages | EN, NL, FR, DE |
 | D3 | Brief schedule | 07:00 Europe/Brussels, plus "make now" |
 | D4 | VoLL for Germany | Leave it out until an official source is found. Belgium uses €16,033/MWh (EU 2022/639). |
@@ -95,7 +95,7 @@ What can run in parallel after G1: WS1, WS3, WS5 and WS7. WS7 works with fixture
   - Dockerfile (Python 3.12 slim + uv); ruff, mypy and pytest config.
   - `scripts/export_openapi.py`.
   - Done when: `uv run pytest` passes and the container answers `/health`.
-- [ ] **T0.10** (P1) **`packages/engine-client`.** Owner: _ · Needs: T0.9
+- [ ] **T0.10** (P1) **`packages/engine-client`.** Owner: qaramanis (Claude) · Needs: T0.9 · Progress: the package exists; `pnpm gen:engine` writes `src/schema.d.ts` from `apps/engine/openapi.json` (openapi-typescript 7.13.0 through `pnpm dlx`), and `pnpm --filter @grideye/engine-client check` fails when the file is old. The web app (scenario builder) uses the types. Open: the worker does not import them yet, and CI does not run `check` yet.
   - Generate types from `openapi.json` with `openapi-typescript`, through the script `pnpm gen:engine`.
   - Done when: the worker imports the types, and a changed endpoint makes `pnpm gen:engine` show a diff.
 - [ ] **T0.11** (P0) **Env and docs.** Owner: _ · Needs: T0.4
@@ -359,6 +359,14 @@ An event is one energy story that Elia Group must act on or prepare for (CLAUDE.
   - `engine_v1.*` views for the project, registry and topology inputs. The engine reads only these views.
 - [ ] **T5.6** (P2) **Zonal model.** Owner: _ · Needs: T5.4
   - PyPSA zonal model for system cost (`POST /v1/grid/zonal`).
+- [x] **T5.7** (P1) **Scenario builder (engine).** Owner: qaramanis (Claude) · Needs: T5.2 · Done: `engine.grid` and `engine.scenario` with three endpoints (engine-0.2.0), and `POST /v1/scenario/check` (engine-0.3.0): it refuses a draft that is not a valid spec or that names a line, substation, plant or project that the model does not have. ruff, mypy and pytest pass. For the same inputs, the load flow, the costs, the actions and the rule drafts give the same numbers as the troullos code. Open: a person checks the cost values (T10.8); the grid model is the GridKit extract of troullos, inside the engine package, until T5.4 and T5.5 change it to the T3.5 topology.
+  - Port the troullos scenario builder (`scenarios/`, `risk/builder.py`, `risk/simulate.py`, `infra/network.py`, `infra/load_allocation.py`): draft what-if scenarios from an event or from a plain-language request, then calculate them.
+  - Grid model `ptdf-gridkit-v1` with `load-allocation-v1` (GridKit extract, WRI plants, GeoNames population; all CC BY 4.0) and DC load flow `dcflow-gridkit-v2`: baseline against risk case, newly overloaded lines, unserved energy × VoLL with its source.
+  - `scenario-spec-v3`: outage, large load, price or policy shock, project delay, winter stress, solar surplus. Rule drafter `scenario-drafter-v1` with `scenario-builder-v1`, cost rules `elia-cost-v2` with `unit-costs-v1`, actions `actions-v1`, result `scenario-engine-v2`.
+  - Stateless: the caller sends the event, the tracked projects and the stored load. A project delay gets its cost from `delay-cost-v1`.
+  - Endpoints `POST /v1/scenario/draft`, `POST /v1/scenario/followup` and `POST /v1/scenario/run`.
+  - Not ported: the PyPSA zonal confirmation (T5.6), the nightly scenario library, the surrogate model, accounts and sharing, the Natura 2000 check.
+  - T5.4 can use `engine.grid` for its DC load flow. T4.5 can get the `actions-v1` rules from `engine.scenario.actions`.
 
 ## WS6 — Use cases (worker logic + web API)
 
@@ -370,10 +378,17 @@ An event is one energy story that Elia Group must act on or prepare for (CLAUDE.
   - Languages from D2. A plain-text version for the alert bot.
   - Runs on the D3 schedule, and on demand.
   - Done when: a brief for today shows in the web app in EN and NL, and each item links to its sources.
-- [ ] **T6.2** (P0) **Alert bot.** Owner: _ · Needs: T4.3, T0.8
-  - `notify` queue: one channel adapter (D1) behind an interface, a rate limit, retries and `notification` rows.
-  - The message holds the severity, the **UNVERIFIED** label when needed, one line on what happened, the distance from the sites, and a link into the app.
+- [ ] **T6.2** (P0) **Alert bot.** Owner: qaramanis (Claude) · Needs: T4.3, T0.8 · Done: the Slack and Teams adapters, the `notify` and `score` handlers, the interim rule `alert-v0` and the daily digest `digest-v1`, unit tests; in live mode the Slack channel got the test message and the digest (2026-12-10). Open: a live test of the Teams channel (needs `TEAMS_WEBHOOK_URL`), the distance from the sites (needs the `site` rows and T4.1), the rules `alert-v1` (T4.3) and the brief `brief-v1` (T6.1) in place of the interim ones.
+  - `notify` queue: channel adapters (D1) behind an interface, a rate limit (1 message each 1.1 s), retries and one `notification` row for each channel. A channel is on when its webhook is set:
+    - Slack: incoming webhook, `SLACK_WEBHOOK_URL`;
+    - Microsoft Teams: Workflows webhook (template "Send webhook alerts to a channel"), `TEAMS_WEBHOOK_URL`, one Adaptive Card under the 28 KB limit. The Office 365 Connector webhooks of Teams were retired in May 2026.
+  - A retry skips the channels that already got the message.
+  - The message holds the severity, the **UNVERIFIED** label when needed, one line on what happened, the distance from the sites, and a link into the app (`APP_PUBLIC_URL`).
   - It also sends the daily brief (plain text).
+  - Until T4.3 and T6.1 are done, interim rules make the messages from the active events, with no LLM call:
+    - `alert-v0`: an active event with action level 3 ("act now") makes one alert, after the merge check (or 30 minutes);
+    - `digest-v1`: the active events of the last 24 h, at 07:00 Europe/Brussels (D3), stored in `brief`.
+  - Admin actions (`ADMIN_TOKEN`): `POST /admin/notify/test`, `POST /admin/digest/run` ("make now"), `POST /admin/alerts/run`.
   - `NOTIFY_MODE=sandbox` by default.
   - Done when: in sandbox mode the message is recorded, and in live mode a test phone or channel gets it.
 - [ ] **T6.3** (P0) **Case tracking `cases-v1`.** Owner: _ · Needs: T2.6
@@ -392,6 +407,12 @@ An event is one energy story that Elia Group must act on or prepare for (CLAUDE.
   - Retrieval: hybrid vector and full-text search over events and articles. Send the results as `search_result` or `document` blocks with `citations: { enabled: true }`.
   - Tools are read-only.
   - Done when: each answer shows citations that open the source.
+- [ ] **T6.6** (P1) **Scenario builder: our data and Claude drafts.** Owner: qaramanis (Claude) · Needs: T5.7, T0.10 · Progress: `apps/web/lib/server/scenarios.ts` builds the engine request from the stored event and the tracked projects, calls the engine directly (decision of 2026-12-09: a run takes less than a second) and stores each run in `sim_run`. The Claude draft `scenario-draft-v1` works: tested live on a text and on four stored events, each draft checked by `POST /v1/scenario/check`, with the LLM cache and the daily token budget (`LLM_DAILY_TOKEN_BUDGET_SCENARIO_DRAFT`). Open: no stored load yet (T1.11), and the projects come from the watchlist names until the registry seed exists (T3.2); the follow-up uses the rules only; no eval set for the prompt yet.
+  - Build the engine request from our data: the event (headline, summary, kind, categories, evidence status, point with its precision), the tracked projects (T3.2) and the latest stored load of each country (`observation`).
+  - Call `POST /v1/scenario/draft`, `/followup` and `/run`. Check each response with the `packages/engine-client` types. Store each run in `sim_run`.
+  - Claude draft (prompt `scenario-draft-v1` in `packages/ai`, structured output): Claude chooses the scenario type and the inputs from the trusted context of the draft response (nearest substation, lines, plants, hosting capacity, projects, rule drafts). Code makes the specs, and the engine checks each one (`POST /v1/scenario/check`). With no valid draft, use the rule drafts. Claude calculates nothing; an input with no number in the texts has the source "assumption: …".
+  - The web calls the engine directly for an interactive run (`ENGINE_URL` of the web). `draftScenarios` stays rules-only for the scenario chat (T7.14); the page uses `draftScenariosWithClaude`.
+  - Done when: a draft that starts from a stored event gives a result with our event, our projects and our load in its inputs.
 
 ## WS7 — Web (`apps/web`)
 
@@ -425,6 +446,22 @@ An event is one energy story that Elia Group must act on or prepare for (CLAUDE.
   - On 2026-12-09 the user removed the panel "How to read an event" and the pipeline numbers from `/events`. They come back later in a different form and layout. Agree the form with the user first: not a side panel, and not a row of stat tiles.
   - Reading help, the content: the action levels (Act now, Prepare, No action) and how they are made (Claude gives the level and its reason, code decides what the list shows, the level is not a probability); the confidence rule `evidence-v1` (the best source gives the start value: 75% official, 50% established media, 30% other; each more independent publisher adds 10 points, to a maximum of 20; a copy and a social post add nothing; sources that disagree take off 25 points; it is not a probability). The texts are in `ACTION_GROUPS` (`components/events/action-level.tsx`), `CONFIDENCE_DEFINITION` (`components/confidence.tsx`) and `SOURCE_TIER` (`components/source-tier.tsx`).
   - Pipeline summary, the content: the events to act on and the number of topics, the dismissed topics, the topics joined into events, the articles read and the articles skipped by the rules, the enabled sources, the topics not rated, the last ingest (UTC). Each number has a unit and a definition. The data is in `totals` of `GET /api/events`. The admin page (T7.9) is a possible place.
+- [ ] **T7.13** (P1) **`/scenarios`.** Owner: qaramanis (Claude) · Needs: T6.6 · Progress: the page is in the sidebar, in one reading column (the layout that the user accepted on 2026-12-09): request box, "start from an event", drafts as text with the source of each input, the result as text, earlier runs. It says who wrote the drafts (Claude or the engine rules) and why the rules were used. Three flows passed in a browser on 2026-12-09; the texts about the drafter are not checked in a browser yet.
+  - The scenario builder page: a request box and "start from an event"; the drafts, each with its inputs and the reason of each input; the result with its headline, the outputs (unit, definition, engine), the cost items (formula, source), the actions, the limits and the assumptions.
+  - All results are model output: say so one time on the page (`data_origin: model`).
+  - Agree the form with the user first: text first, no stat tiles, no badges. The chat layout of troullos does not fit the GRIDEYE pages.
+- [ ] **T7.14** (P1) **`/scenario-builder`: scenario chat with Claude.** Owner: qaramanis (Claude) · Needs: T6.6 · Done: the page, the chat route and the tools; live test on 2026-12-10 (a request, a follow-up and a browser run); the start view, browser test on 2026-12-10. Open: the user agrees the form; a small map of the overloaded lines.
+  - The scenario builder of troullos on a page of its own (user request, 2026-12-10): the chat at the left, the result at the right, the earlier scenarios below the result. The page `/scenarios` (T7.13) stays.
+  - Claude (`scenario-chat-v1`, `packages/ai`) runs the chat with three read-only tools: `find_events` (the active events), `draft_scenarios` (the rule drafter of the engine) and `calculate_scenario` (an engine run, stored in `sim_run`). A follow-up copies the spec of the last run and changes it. The engine calculates every number: Claude does no arithmetic and copies the numbers of the tool results.
+  - Each draft has a button "Calculate" that runs the engine without Claude. The next message tells Claude about these runs.
+  - `POST /api/scenario-chat` streams JSON lines (text, tool steps, drafts, runs, end status). The browser keeps the history of the conversation and sends it back with each message.
+  - Settings: `LLM_MODEL_SCENARIO`, `LLM_EFFORT_SCENARIO`, `LLM_DAILY_TOKEN_BUDGET_SCENARIO` (all tokens for one UTC day, counted in `llm_usage` under the task `scenario-chat`). With no `ANTHROPIC_API_KEY` the page says that the chat is off.
+  - Start view (user request, 2026-12-10; `components/scenario-builder/scenario-start.tsx`): while the chat is empty and no run is open, the page shows a text box that starts the chat, a line "OR", and the saved scenarios with a search (`GET /api/scenarios/runs?q=&limit=50`: each word must match the title, the kind, the headline of the result or of the event). A saved scenario opens at the right, and Claude hears of it with the next message. "New scenario" goes back to the start view. `?event=` still works. `/operations/scenarios` does not change.
+- [ ] **T7.15** (P1) **Live map: scenarios from the database.** Owner: qaramanis (Claude) · Needs: T7.13, T7.14 · Done: the stories in the database, the scenario picker, the engine numbers on the map, on `/monitoring/signals` and on `/operations/grid-balancer`, and the link "View simulation in live map" on each result; browser test on 2026-12-10. Open: Muhammad checks the change of his map demo; the user agrees the form.
+  - The three demo scenarios of the map (Drogenbos attack, Nemo Link subsea, winter icing at Doel; the map demo of Muhammad) are rows of `scenario_story` (migration `0005`, seed `packages/db/src/seeds/scenario-stories.ts` and `.json`): the title, the stage names, the asset, the synthetic posts (`data_origin: synthetic`) and an engine spec (`scenario-spec-v3`). The web runs the engine for a story with no run and links the run (`sim_run_id`). A changed spec clears the link.
+  - The engine gives every number on the map (user decision, 2026-12-10): the lines out, the new overloads, the stressed lines (80 % or more in the risk case), the load cut off, the cost for Elia and the ranked actions (`actions-v1`). The hand-written numbers are gone: the frequency, the VoLL per hour, the options A/B/C and their values after the action, the SCADA posts and the line loadings of the Grid Balancer. The engine does not calculate the grid after an action, and stage 4 says so.
+  - The engine cannot take an HVDC link out: the Nemo story is a 1,000 MW generation trip in BE. The winter story is `winter_stress` with DOEL 4 out. The Drogenbos story is the outage of the Drogenbos 380 kV substation. Posts that state measurements that the engine does not calculate (frequency, demand, margin, voltage) are not ported.
+  - The picker (`components/map/scenario-picker.tsx`, with the searchable combobox of demetra in `components/ui/combobox.tsx`) lists the demo stories, then the newest engine runs. Routes: `GET /api/map/scenarios`, `GET /api/map/scenarios/<runId>`. `/monitoring/live-grid-map?scenario=<runId>` opens and plays a run. The map view of a run is `map-scenario-v1` (`components/map/attack-simulation.ts`).
 
 ## WS8 — Demo and quality
 
@@ -535,10 +572,11 @@ Rules for each row:
   - Write two texts for each action: one for a verified event and one for an unverified event. For an unverified event, action 1 is "verify first", and the other actions read "prepare, do not execute".
   - Columns: risk category, alert type, owning team, horizon, action (verified), action (unverified), source of the team name.
   - Done when: each risk category has at least one action.
-- [ ] **T10.10** (P0) **Alert bot account and demo phone.** Owner: _ · For: T6.2 · Needs: D1 · Target: Thu midday
-  - For Telegram (the D1 default): make the bot with BotFather, make a demo group, and add the bot to the group.
-  - Give the bot token directly to the owner of T6.2. Never put it in the spreadsheet, in a chat or in git.
-  - Prepare the demo phone: notifications on, sound on, the group pinned.
+- [ ] **T10.10** (P0) **Alert bot account and demo phone.** Owner: _ · For: T6.2 · Needs: D1 · Target: Thu midday · Done: the Slack webhook is in the `.env` of the demo machine, and Slack accepted a test message (2026-12-10). Open: the demo phone.
+  - For Slack (D1): make a Slack app in a workspace that the team controls, turn on Incoming Webhooks, and add a webhook for the demo channel.
+  - For Microsoft Teams (second channel): in the demo channel, select More options (...) > Workflows > "Send webhook alerts to a channel", save, and copy the webhook link.
+  - Give the webhook URLs directly to the owner of T6.2. Never put them in the spreadsheet, in a chat or in git.
+  - Prepare the demo phone: the Slack app, notifications on for all messages of the demo channel, sound on, the channel starred.
   - Done when: the demo phone gets a test message from the bot.
 - [ ] **T10.11** (P1) **Translation review.** Owner: _ · For: T6.1, T7.3 · Needs: T6.1 · Target: Thu afternoon
   - A native or fluent speaker reads one real brief and the UI labels in NL, FR and DE.

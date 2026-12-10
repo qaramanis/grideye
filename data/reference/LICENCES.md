@@ -24,6 +24,16 @@ Every file committed under `data/reference/` is listed below with its upstream s
 
 The [financial reference manifest](financial/MANIFEST.md) records the source, licence and attribution for each curated snapshot and benchmark in `data/reference/financial/`. Its [dataset-specific review](financial/MANIFEST.md#dataset-specific-redistribution-and-attribution) documents the verified terms and redistribution credits for Elia `ods074`, the five published ACER medians, and the Belgian day-ahead price series credited to Bundesnetzagentur | SMARD.de via Fraunhofer ISE Energy-Charts.
 
+## Grid model data of the engine (`apps/engine/src/engine/grid/data/`, `T5.7`)
+
+These files are inside the engine package, not under `data/reference/`: the build context of the engine image is `apps/engine`. They come from the reference project without a change. They are public reference data, not Elia or 50Hertz data. `apps/engine/src/engine/grid/data/README.md` gives the limits that each result must show.
+
+| File | Source | Licence / Terms | Commercial Use | Attribution |
+|---|---|---|---|---|
+| `grid.json` | GridKit extract of the ENTSO-E interactive map (March 2022), through PyPSA-Eur: 220–380 kV buses, lines, links and transformers of the continental core, and the TYNDP 2020 projects | CC BY 4.0 | Permitted with attribution | "Unofficial ENTSO-E map extract processed by GridKit, redistributed by the PyPSA-Eur authors (CC BY 4.0). Not approved or endorsed by ENTSO-E." TYNDP 2020 projects: "TYNDP 2020 transmission projects as compiled by the PyPSA-Eur authors (CC BY 4.0)."
+| `power_plants.json` | WRI Global Power Plant Database v1.3.0, plants of 50 MW and more (data to 2021) | CC BY 4.0 | Permitted with attribution | "Global Power Plant Database (World Resources Institute, 2021), CC BY 4.0"
+| `population_points.json` | GeoNames cities1000 (populated places with at least 1,000 inhabitants) | CC BY 4.0 | Permitted with attribution | "Population: GeoNames (geonames.org), CC BY 4.0, via the all-the-cities package"
+
 ## Reproducible Bulk Downloaders (`data/scripts/`)
 
 Run from `data/scripts/` to regenerate full local raw datasets into gitignored `data/raw/`:

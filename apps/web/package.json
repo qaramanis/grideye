@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@grideye/ai": "workspace:*",
     "@grideye/db": "workspace:*",
+    "@grideye/engine-client": "workspace:*",
     "@grideye/shared": "workspace:*",
     "@tanstack/react-query": "5.108.7",
     "class-variance-authority": "^0.7.1",

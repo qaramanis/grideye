@@ -30,7 +30,7 @@ export const metadata: Metadata = {
 // The app has one theme, and it is light (globals.css). The value is the grey of the top bar (--sidebar):
 // change them together.
 export const viewport: Viewport = {
-  themeColor: "#FFFFFF",
+  themeColor: "#EDF0F4",
   colorScheme: "light",
 };
 
@@ -45,7 +45,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <AppSidebar />
               <SidebarInset className="min-w-0">
                 <TopBar />
-                {/* No padding here: the map of the home page fills this area. The other pages get the
+                {/* No padding here: the live grid map fills this area. The other pages get the
                     page width, the padding and the footer from app/(pages)/layout.tsx. */}
                 <main className="flex min-w-0 flex-1 flex-col">{children}</main>
               </SidebarInset>

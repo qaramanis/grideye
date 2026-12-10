@@ -5,13 +5,12 @@ import "./map.css";
 import { useQuery } from "@tanstack/react-query";
 import { Crosshair, Globe, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 import dynamic from "next/dynamic";
-import { type CSSProperties, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useMemo, useRef, useState } from "react";
 import { MapProvider } from "react-map-gl/maplibre";
 import { ChatWidget } from "@/components/chat/chat-widget";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
 import { eventQueries } from "@/lib/queries/events";
-import { SIMULATION_SCENARIOS, type ScenarioId } from "./attack-simulation";
 import {
   AssetInspectorCard,
   type BelgiumGridData,
@@ -21,7 +20,9 @@ import { groupByPoint } from "./event-groups";
 import { EventPanel } from "./event-panel";
 import { InterventionDrawer } from "./intervention-drawer";
 import { MapLegend } from "./map-legend";
+import { ScenarioPicker } from "./scenario-picker";
 import { useSimulation } from "./simulation-context";
+import { SimulationTimeline } from "./simulation-timeline";
 
 function MapLoading() {
   return (
@@ -33,7 +34,7 @@ function MapLoading() {
 
 const MapView = dynamic(() => import("./map-view"), { ssr: false, loading: MapLoading });
 
-/** The home page map shell: Belgium Elia infrastructure, 4 live crisis simulations, and event pins. */
+/** The home page map shell: Belgium Elia infrastructure, the stored scenarios, and event pins. */
 export function MapShell() {
   const { state: sidebarState, isMobile } = useSidebar();
   const cover = isMobile
@@ -43,18 +44,27 @@ export function MapShell() {
       : "var(--sidebar-width-icon)";
 
   const {
+    scenarios,
+    scenariosStatus,
     scenarioId,
     scenario,
+    scenarioStatus,
+    scenarioError,
     selectScenario,
     simStage,
+    elapsedStep,
+    playbackSpeed,
+    setPlaybackSpeed,
+    scrubToStep,
     jumpToStage,
     autoPlay,
     setAutoPlay,
     selectedPinId,
-    previewOption,
-    setPreviewOption,
-    approvedOption,
+    previewAction,
+    setPreviewAction,
+    approvedAction,
     approvedAt,
+    approvedAtStep,
     cameraTarget,
     fly,
     toggles,
@@ -64,7 +74,7 @@ export function MapShell() {
     nextStage,
     resetSimulation,
     selectPinAndFocus,
-    approveOption,
+    approveAction,
   } = useSimulation();
 
   const events = useQuery(eventQueries.map());
@@ -85,57 +95,82 @@ export function MapShell() {
   const panelRef = useRef<HTMLElement>(null);
   const [chatOpen, setChatOpen] = useState(false);
 
+  // Next.js hides this page with React <Activity> when a person opens another page (`cacheComponents`,
+  // guide "Preserving UI state"). react-map-gl then destroys its MapLibre map. On show it makes a new
+  // map, but the effects of its sources, layers and markers run first, on the destroyed map, so the map
+  // came back without its grid layers and pins. So the map view is in the page only while the page is
+  // visible: each show mounts a complete new map, with the view that the person left (map-memory.ts).
+  // The panels of a pin and of an asset close, as they do when Next.js removes the page after 3 other
+  // pages. React calls this ref on show and its cleanup on hide. They only set a state, so the extra
+  // calls of Strict Mode do not mount the map two times.
+  const [visible, setVisible] = useState(false);
+  const trackVisibility = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    setVisible(true);
+    return () => {
+      setVisible(false);
+      setSelectedKey(null);
+      setInspectedAsset(null);
+    };
+  }, []);
+
   const summary = gridQuery.data?.summary;
+  const showTimeline = simStage > 0 && scenario !== null && scenario.storyKey !== null;
 
   return (
     <MapProvider>
       <div
+        ref={trackVisibility}
         data-chat={chatOpen ? "open" : "closed"}
         style={{ "--map-cover": cover } as CSSProperties}
         className="fixed inset-x-0 top-12 bottom-0 z-0 overflow-hidden bg-muted"
       >
-        <MapView
-          cover={cover}
-          groups={groups}
-          selected={selected}
-          onSelect={setSelectedKey}
-          panelRef={panelRef}
-          grid={gridQuery.data}
-          toggles={toggles}
-          scenario={scenario}
-          simStage={simStage}
-          previewOption={simStage >= 3 ? (approvedOption ?? previewOption) : null}
-          selectedPinId={selectedPinId}
-          onSelectPin={selectPinAndFocus}
-          cameraTarget={cameraTarget}
-          onInspectAsset={setInspectedAsset}
-        />
+        {visible ? (
+          <MapView
+            cover={cover}
+            groups={groups}
+            selected={selected}
+            onSelect={setSelectedKey}
+            panelRef={panelRef}
+            grid={gridQuery.data}
+            toggles={toggles}
+            scenario={scenario}
+            simStage={simStage}
+            simPins={visiblePins}
+            selectedPinId={selectedPinId}
+            onSelectPin={selectPinAndFocus}
+            cameraTarget={cameraTarget}
+            onInspectAsset={setInspectedAsset}
+          />
+        ) : (
+          <MapLoading />
+        )}
 
         {/* Floating Top-Left Cloudflare-Style Scenario & Layer Control Bar */}
         <div
           style={{ left: `calc(${cover} + 0.75rem)` }}
           className="absolute top-3 z-10 flex max-w-[calc(100%-22rem)] flex-wrap items-center gap-1.5 rounded-lg border border-border-strong bg-card px-2.5 py-1.5 shadow-sm max-md:left-3 max-md:max-w-[calc(100%-1.5rem)]"
         >
-          {/* 4-Scenario Selector */}
-          <select
-            aria-label="Select crisis simulation scenario"
+          {/* Scenario picker: the demo stories and the engine runs (TASKS.md T7.15) */}
+          <ScenarioPicker
+            scenarios={scenarios}
+            status={scenariosStatus}
             value={scenarioId}
-            onChange={(e) => {
+            current={
+              scenario
+                ? { id: scenario.id, title: scenario.title, typeLabel: scenario.typeLabel }
+                : null
+            }
+            onSelect={(runId) => {
               setSelectedKey(null);
-              selectScenario(e.target.value as ScenarioId, simStage > 0);
+              selectScenario(runId, simStage > 0);
             }}
-            className="h-7 max-w-[178px] cursor-pointer rounded-md border border-border-strong bg-background px-2 text-[11.5px] font-semibold text-foreground outline-none focus:border-primary"
-          >
-            {SIMULATION_SCENARIOS.map((sc) => (
-              <option key={sc.id} value={sc.id}>
-                {sc.category}: {sc.shortTitle}
-              </option>
-            ))}
-          </select>
+          />
 
           {simStage === 0 ? (
             <Button
               size="sm"
+              disabled={!scenario}
               onClick={() => {
                 setSelectedKey(null);
                 startSimulation();
@@ -235,7 +270,7 @@ export function MapShell() {
           </div>
         </div>
 
-        {/* Right slot: either the Map Legend (idle) OR the Compact SCADA Indicator HUD */}
+        {/* Idle: the Map Legend (bottom left). Simulation: the Compact SCADA Indicator HUD (right). */}
         {simStage === 0 ? (
           <MapLegend
             status={events.status}
@@ -247,25 +282,43 @@ export function MapShell() {
         ) : (
           <InterventionDrawer
             scenario={scenario}
+            status={scenarioStatus}
+            error={scenarioError}
             stage={simStage}
+            pins={visiblePins}
             selectedPinId={selectedPinId}
-            previewOption={previewOption}
-            approvedOption={approvedOption}
+            previewAction={previewAction}
+            approvedAction={approvedAction}
             approvedAt={approvedAt}
             onJumpStage={jumpToStage}
             onSelectPin={selectPinAndFocus}
-            onPreviewOption={(opt) => {
-              setPreviewOption(opt);
-              fly({ kind: "belgium" });
-            }}
-            onApproveOption={approveOption}
+            onPreviewAction={setPreviewAction}
+            onApproveAction={approveAction}
             onReset={resetSimulation}
           />
         )}
 
+        {/* The timeline of a story (synthetic posts). A run without a story has no timeline to show. */}
+        {showTimeline && scenario ? (
+          <SimulationTimeline
+            cover={cover}
+            scenario={scenario}
+            stage={simStage}
+            elapsedStep={elapsedStep}
+            visibleCount={visiblePins.length}
+            autoPlay={autoPlay}
+            playbackSpeed={playbackSpeed}
+            approvedAtStep={approvedAtStep}
+            onTogglePlay={() => setAutoPlay((p) => !p)}
+            onToggleSpeed={() => setPlaybackSpeed(playbackSpeed === 1 ? 2 : 1)}
+            onScrub={scrubToStep}
+          />
+        ) : null}
+
         <AssetInspectorCard
           asset={inspectedAsset}
           cover={cover}
+          hasTimeline={showTimeline}
           onClose={() => setInspectedAsset(null)}
         />
         <EventPanel

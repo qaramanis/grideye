@@ -15,11 +15,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import {
-  SIMULATION_SCENARIOS,
-  type SimNewsPin,
-  type SimSourceType,
-} from "@/components/map/attack-simulation";
+import { type SimNewsPin, type SimSourceType } from "@/components/map/attack-simulation";
 import { useSimulation } from "@/components/map/simulation-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,15 +25,17 @@ type SourceFilter = "all" | SimSourceType;
 function SourceIcon({ type }: { type: SimSourceType }) {
   if (type === "social") return <MessageSquare className="size-3.5 shrink-0" />;
   if (type === "local_news") return <Newspaper className="size-3.5 shrink-0" />;
-  if (type === "police_alert") return <Siren className="size-3.5 shrink-0" />;
-  return <Zap className="size-3.5 shrink-0" />;
+  return <Siren className="size-3.5 shrink-0" />;
 }
 
 export function SignalsWorkbench() {
   const router = useRouter();
   const {
+    scenarios,
+    scenariosStatus,
     scenarioId,
     scenario,
+    scenarioStatus,
     selectScenario,
     simStage,
     autoPlay,
@@ -54,11 +52,19 @@ export function SignalsWorkbench() {
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
   const [query, setQuery] = useState("");
 
-  const activePins = simStage > 0 ? visiblePins : scenario.pins;
+  // The posts are synthetic: only a demo story has them (TASKS.md T7.15).
+  const stories = useMemo(
+    () => scenarios.filter((item) => item.story !== null && item.runId !== null),
+    [scenarios],
+  );
+  const activePins = useMemo(
+    () => (simStage > 0 ? visiblePins : (scenario?.pins ?? [])),
+    [simStage, visiblePins, scenario],
+  );
   const reversedPins = useMemo(() => [...activePins].reverse(), [activePins]);
 
   const counts = useMemo(() => {
-    const c = { social: 0, local_news: 0, police_alert: 0, grid_telemetry: 0 };
+    const c = { social: 0, local_news: 0, police_alert: 0 };
     for (const p of activePins) c[p.sourceType] += 1;
     return c;
   }, [activePins]);
@@ -82,7 +88,7 @@ export function SignalsWorkbench() {
     [activePins, filtered, reversedPins, selectedPinId],
   );
 
-  const tel = scenario.telemetry[simStage];
+  const tel = scenario?.telemetry[simStage] ?? null;
   const stageBadgeTone =
     simStage === 3
       ? "bg-critical text-critical-foreground"
@@ -95,20 +101,28 @@ export function SignalsWorkbench() {
   const handleLocateOnMap = (pin: SimNewsPin) => {
     if (simStage === 0) startSimulation();
     selectPinAndFocus(pin);
-    router.push("/");
+    router.push("/monitoring/live-grid-map");
   };
 
   return (
     <div className="space-y-4">
       {/* Cloudflare Scenario Selector Strip */}
       <div className="flex flex-wrap items-center gap-1.5">
-        {SIMULATION_SCENARIOS.map((sc) => {
-          const active = sc.id === scenarioId;
+        {scenariosStatus === "pending" ? (
+          <p className="text-xs text-muted-foreground">Loading the demo stories…</p>
+        ) : scenariosStatus === "error" ? (
+          <p className="text-xs text-critical">The demo stories did not load. Reload the page.</p>
+        ) : stories.length === 0 ? (
+          <p className="text-xs text-muted-foreground">There is no demo story in the database.</p>
+        ) : null}
+        {stories.map((item) => {
+          const runId = item.runId ?? "";
+          const active = runId === scenarioId;
           return (
             <button
-              key={sc.id}
+              key={runId}
               type="button"
-              onClick={() => selectScenario(sc.id, simStage > 0)}
+              onClick={() => selectScenario(runId, simStage > 0)}
               className={`cursor-pointer rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
                 active
                   ? "border-primary-border bg-primary-subtle text-primary"
@@ -116,9 +130,9 @@ export function SignalsWorkbench() {
               }`}
             >
               <span className="mr-1.5 font-mono text-[10px] uppercase text-muted-foreground">
-                {sc.category}
+                {item.story?.category}
               </span>
-              {sc.shortTitle}
+              {item.story?.shortTitle}
             </button>
           );
         })}
@@ -128,13 +142,14 @@ export function SignalsWorkbench() {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 shadow-xs">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className={`rounded-md px-2 py-1 font-mono text-xs font-bold ${stageBadgeTone}`}>
-            {simStage === 0 ? "IDLE · PREVIEW" : tel.code}
+            {simStage === 0 ? "IDLE · PREVIEW" : (tel?.code ?? "LOADING")}
           </span>
           <h1 className="text-base font-bold tracking-tight text-foreground">
-            {scenario.title}
+            {scenario?.title ??
+              (scenarioStatus === "error" ? "The scenario did not load" : "Loading the scenario…")}
           </h1>
-          <span className="rounded border border-border bg-muted px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-muted-foreground">
-            SIM · {activePins.length} posts
+          <span className="rounded border border-border bg-muted px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-model">
+            SYNTHETIC · {activePins.length} posts
           </span>
         </div>
 
@@ -143,6 +158,7 @@ export function SignalsWorkbench() {
             <Button
               size="sm"
               onClick={() => startSimulation()}
+              disabled={!scenario}
               className="gap-1.5 bg-brand-orange text-white hover:bg-warning"
             >
               <Play className="size-3.5" />
@@ -168,7 +184,7 @@ export function SignalsWorkbench() {
               </Button>
             </>
           )}
-          <Button size="sm" variant="outline" onClick={() => router.push("/balancer")} className="gap-1">
+          <Button size="sm" variant="outline" onClick={() => router.push("/operations/grid-balancer")} className="gap-1">
             Grid Balancer
             <ArrowUpRight className="size-3.5" />
           </Button>
@@ -176,14 +192,13 @@ export function SignalsWorkbench() {
       </div>
 
       {/* Visual Source Volume Indicator Strip */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         {(
           [
             ["all", "All Signals", activePins.length, "bg-foreground"],
             ["social", "Social / OSINT", counts.social, "bg-primary"],
             ["local_news", "Press Wire", counts.local_news, "bg-warning"],
             ["police_alert", "Authority / Police", counts.police_alert, "bg-warning"],
-            ["grid_telemetry", "SCADA Trips", counts.grid_telemetry, "bg-critical"],
           ] as const
         ).map(([key, label, count, dot]) => {
           const active = sourceFilter === key;
@@ -231,6 +246,13 @@ export function SignalsWorkbench() {
           </div>
 
           <div className="max-h-[540px] divide-y divide-border overflow-y-auto">
+            {filtered.length === 0 ? (
+              <p className="px-3 py-6 text-center text-xs text-muted-foreground">
+                {activePins.length === 0
+                  ? "This scenario has no posts. Only a demo story has synthetic posts."
+                  : "No post matches the filter."}
+              </p>
+            ) : null}
             {filtered.map((pin) => {
               const isSelected = inspectedPin?.id === pin.id;
               const sevDot =
@@ -343,7 +365,7 @@ export function SignalsWorkbench() {
                   <MapPin className="size-3.5" />
                   {inspectedPin.lat.toFixed(4)}°N, {inspectedPin.lon.toFixed(4)}°E
                 </span>
-                <span>{scenario.target.shortName}</span>
+                <span>{scenario?.target.shortName}</span>
               </div>
 
               <div className="flex gap-2">
@@ -359,7 +381,7 @@ export function SignalsWorkbench() {
                   <Button
                     size="sm"
                     className="gap-1.5 bg-balanced text-balanced-foreground hover:bg-balanced"
-                    onClick={() => router.push("/balancer")}
+                    onClick={() => router.push("/operations/grid-balancer")}
                   >
                     <Zap className="size-3.5" />
                     Balance Grid

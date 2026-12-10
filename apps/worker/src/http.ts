@@ -8,13 +8,13 @@ import {
   MERGE_PROMPT_VERSION,
   MERGE_TASK,
 } from "@grideye/ai";
-import { article, event, ingestRun, source } from "@grideye/db";
+import { article, event, ingestRun, notification, source } from "@grideye/db";
 import { QUEUE_NAMES, sourceConfigSchema } from "@grideye/shared";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import express from "express";
 import { z } from "zod";
 import { requireAdmin } from "./auth";
-import { GATE, PREFILTER } from "./config";
+import { ALERT, DIGEST, GATE, PREFILTER } from "./config";
 import type { AppContext } from "./context";
 import { enqueuePendingArticles, requestClassification } from "./enrich/article";
 import { waitsForClassification } from "./enrich/classify";
@@ -23,6 +23,7 @@ import { createLlmStore } from "./enrich/llm-store";
 import { runAllSourcesNow, runSourceNow } from "./ingest/schedule";
 import { isPipelinePaused, setPipelinePaused } from "./ingest/settings";
 import { addJob } from "./queues";
+import { requestAlertScan } from "./score/alerts";
 
 export interface HealthChecks {
   db: () => Promise<void>;
@@ -94,6 +95,22 @@ async function pipelineStatus(context: AppContext) {
       ),
     ),
   );
+  // The last messages of the alert bot (TASKS.md T6.2), with no message text.
+  const notifications = await db
+    .select({
+      id: notification.id,
+      channel: notification.channel,
+      mode: notification.mode,
+      status: notification.status,
+      alertId: notification.alertId,
+      briefId: notification.briefId,
+      attempts: notification.attempts,
+      error: notification.error,
+      createdAt: notification.createdAt,
+    })
+    .from(notification)
+    .orderBy(desc(notification.createdAt))
+    .limit(10);
   const store = createLlmStore(db);
   const used = await store.tokensUsedToday(CLASSIFY_TASK);
   const usedMerge = await store.tokensUsedToday(MERGE_TASK);
@@ -126,6 +143,14 @@ async function pipelineStatus(context: AppContext) {
       classify: CLASSIFY_PROMPT_VERSION,
       gate: GATE.version,
       merge: MERGE_PROMPT_VERSION,
+      alert: ALERT.version,
+      digest: DIGEST.version,
+    },
+    notify: {
+      mode: env.NOTIFY_MODE,
+      channels: context.notifiers.map((notifier) => notifier.channel),
+      digestSchedule: `${DIGEST.cron} ${DIGEST.timeZone}`,
+      last: notifications,
     },
     gate: { minRelevance: env.EVENT_MIN_RELEVANCE },
     articles: Object.fromEntries(articleCounts.map((row) => [row.status, row.count])),
@@ -241,6 +266,25 @@ export function createHttpApp(context: AppContext, health: HealthChecks) {
     await setPipelinePaused(db, queues, false);
     logger.info("pipeline resumed");
     res.json({ pipelinePaused: false });
+  });
+
+  // The alert bot (TASKS.md T6.2). In sandbox mode these only record the message.
+  app.post("/admin/notify/test", admin, async (_req, res) => {
+    const job = await addJob(queues, "notify", { kind: "test", note: "admin test" });
+    logger.info({ queue: "notify", jobId: job.id }, "test message added");
+    res.status(202).json({ jobId: job.id, mode: context.env.NOTIFY_MODE });
+  });
+
+  // "Make now" of the daily digest (decision D3). It writes today's digest again and sends it.
+  app.post("/admin/digest/run", admin, async (_req, res) => {
+    const job = await addJob(queues, "score", { kind: "digest" });
+    logger.info({ queue: "score", jobId: job.id }, "digest added");
+    res.status(202).json({ jobId: job.id, mode: context.env.NOTIFY_MODE });
+  });
+
+  app.post("/admin/alerts/run", admin, async (_req, res) => {
+    await requestAlertScan(context);
+    res.status(202).json({ rules: ALERT.version, mode: context.env.NOTIFY_MODE });
   });
 
   // Recovery, and the run after a new version of the rules or of the prompt: add the enrich jobs of the

@@ -148,3 +148,310 @@ export const mapEventsResponseSchema = z.object({
   unplacedEvents: z.number().int().min(0),
 });
 export type MapEventsResponse = z.infer<typeof mapEventsResponseSchema>;
+
+// ─── Scenario builder (TASKS.md T6.6, T7.13) ────────────────────────────────────────────────────
+// The engine owns the scenario contract (`scenario-spec-v3`, OpenAPI; types in @grideye/engine-client).
+// These schemas are the web API around it: the request bodies, and the part of each answer that GRIDEYE
+// adds. A scenario result is model output, never live data (CLAUDE.md §11).
+
+/** `sim_run.kind` of a stored scenario run. */
+export const SCENARIO_RUN_KIND = "scenario_run";
+
+/** A scenario spec as JSON. The engine checks it, and answers HTTP 422 when it is not valid. */
+const scenarioSpecJsonSchema = z.record(z.string(), z.unknown());
+
+/** Body of POST /api/scenarios/draft: a request in plain language, an event, or the two together. */
+export const scenarioDraftBodySchema = z
+  .object({
+    text: z.string().trim().max(2000).optional(),
+    eventId: z.uuid().optional(),
+  })
+  .refine((body) => Boolean(body.text) || Boolean(body.eventId), {
+    message: "Give a request or an event.",
+  });
+export type ScenarioDraftBody = z.infer<typeof scenarioDraftBodySchema>;
+
+/** Body of POST /api/scenarios/followup: one draft, and the change that the person asks for. */
+export const scenarioFollowupBodySchema = z.object({
+  spec: scenarioSpecJsonSchema,
+  message: z.string().trim().min(2).max(2000),
+});
+export type ScenarioFollowupBody = z.infer<typeof scenarioFollowupBodySchema>;
+
+/** Body of POST /api/scenarios/run. The event of the run is `spec.event_id`. */
+export const scenarioRunBodySchema = z.object({ spec: scenarioSpecJsonSchema });
+export type ScenarioRunBody = z.infer<typeof scenarioRunBodySchema>;
+
+/** The GRIDEYE data that went into an engine request. The page says it in one sentence. */
+export const scenarioInputsSchema = z.object({
+  event: z
+    .object({
+      id: z.uuid(),
+      heading: z.string(),
+      /**
+       * sent: the event has a point at its own place (city or better), so the engine looks for the grid
+       * assets near it. not_precise: the point is the centre of a region or a country, or the seat of an
+       * authority, so it was not sent. none: the event has no point.
+       */
+      point: z.enum(["sent", "not_precise", "none"]),
+    })
+    .nullable(),
+  projects: z.object({
+    count: z.number().int().min(0),
+    /** registry: the `project` table. watchlist: only the names of the tracked projects (no seed yet). */
+    origin: z.enum(["registry", "watchlist"]),
+  }),
+  /** Countries with a stored total load. Empty: the model balances the load to its own generation. */
+  loadCountries: z.array(z.string()),
+});
+export type ScenarioInputs = z.infer<typeof scenarioInputsSchema>;
+
+/** Each engine answer says its version and that it is model output. */
+const engineAnswerSchema = z.looseObject({
+  engine_version: z.string(),
+  data_origin: z.literal("model"),
+});
+
+/** Answer of POST /api/scenarios/draft. `draft` is the engine's ScenarioDraftResponse. */
+export const scenarioDraftAnswerSchema = z.object({
+  inputs: scenarioInputsSchema,
+  draft: engineAnswerSchema,
+  /** Who wrote the drafts: Claude (`scenario-draft-v1`, checked by the engine) or the engine rules. */
+  drafter: z.object({ by: z.enum(["claude", "rules"]), note: z.string().nullable() }),
+});
+
+/** Answer of POST /api/scenarios/followup. `proposal` is the engine's Proposal. */
+export const scenarioFollowupAnswerSchema = z.object({
+  proposal: z.looseObject({ spec: scenarioSpecJsonSchema, spec_hash: z.string() }),
+});
+
+/** Answer of POST /api/scenarios/run and GET /api/scenarios/runs/<id>: one stored run. */
+export const scenarioRunAnswerSchema = z.object({
+  runId: z.uuid(),
+  finishedAt: z.iso.datetime({ offset: true }),
+  inputs: scenarioInputsSchema,
+  /** The engine's ScenarioRunResponse. */
+  result: engineAnswerSchema,
+});
+
+/** One line of the list of earlier runs. */
+export const scenarioRunSummarySchema = z.object({
+  runId: z.uuid(),
+  finishedAt: z.iso.datetime({ offset: true }),
+  title: z.string(),
+  typeLabel: z.string(),
+  headline: z.string(),
+  /** Our headline of the event that the scenario started from. Null: it started from a text. */
+  eventHeading: z.string().nullable(),
+});
+export type ScenarioRunSummary = z.infer<typeof scenarioRunSummarySchema>;
+
+/** Query of GET /api/scenarios/runs. */
+export const scenarioRunListQuerySchema = z.object({
+  /** Search text: each word must occur in the title, the kind, the result or the event headline. */
+  q: z.string().trim().max(200).default(""),
+  limit: z.coerce.number().int().min(1).max(100).default(12),
+});
+export type ScenarioRunListQuery = z.infer<typeof scenarioRunListQuerySchema>;
+
+/** Answer of GET /api/scenarios/runs: the newest runs first. */
+export const scenarioRunListResponseSchema = z.object({
+  items: z.array(scenarioRunSummarySchema),
+  /** True: more runs match than the limit. */
+  hasMore: z.boolean(),
+});
+export type ScenarioRunListResponse = z.infer<typeof scenarioRunListResponseSchema>;
+
+// ─── Scenario chat (TASKS.md T7.14) ─────────────────────────────────────────────────────────────
+// The page /scenario-builder: a conversation with Claude, which uses the scenario builder as its tools.
+// The browser keeps the conversation (the Claude messages, with their tool calls and thinking blocks)
+// and sends it back unchanged with each new message. The answer is a stream of JSON lines.
+
+/** One message of the conversation, in the form of the Claude Messages API. The API checks the rest. */
+export const scenarioChatMessageSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z.union([z.string(), z.array(z.looseObject({ type: z.string() }))]),
+});
+export type ScenarioChatMessage = z.infer<typeof scenarioChatMessageSchema>;
+
+/** Body of POST /api/scenario-chat. */
+export const scenarioChatBodySchema = z.object({
+  message: z.string().trim().min(1).max(2000),
+  /** The event that the person selected to start from. */
+  eventId: z.uuid().optional(),
+  /**
+   * The runs that the person calculated with a button on the page since the last message, oldest
+   * first. The server tells Claude about them, so that a follow-up starts from the right scenario.
+   */
+  calculatedRunIds: z.array(z.uuid()).max(10).default([]),
+  /** The conversation so far, as the earlier answers gave it. */
+  history: z.array(scenarioChatMessageSchema).max(300),
+});
+export type ScenarioChatBody = z.infer<typeof scenarioChatBodySchema>;
+
+/** How a turn ended. */
+export const scenarioChatStatusSchema = z.enum([
+  "done",
+  "refused",
+  "truncated",
+  "rounds",
+  "budget",
+]);
+export type ScenarioChatStatus = z.infer<typeof scenarioChatStatusSchema>;
+
+/** One line of the answer stream of POST /api/scenario-chat. */
+export const scenarioChatEventSchema = z.discriminatedUnion("type", [
+  /** A new request to Claude starts. */
+  z.object({ type: z.literal("round"), index: z.number().int().min(0) }),
+  /** A piece of Claude's answer. */
+  z.object({ type: z.literal("text"), text: z.string() }),
+  /** A piece of a short note that Claude writes between two tool calls. */
+  z.object({ type: z.literal("note"), text: z.string() }),
+  /** The text and the notes since the last `round` are not valid: remove them. */
+  z.object({ type: z.literal("withdraw") }),
+  /** A tool call starts or ends. `label` says what it does, for the person. */
+  z.object({
+    type: z.literal("tool"),
+    id: z.string(),
+    phase: z.enum(["start", "end"]),
+    label: z.string(),
+    ok: z.boolean().optional(),
+  }),
+  /** The drafts of the engine for a `draft_scenarios` call. */
+  z.object({ type: z.literal("drafts"), id: z.string(), answer: scenarioDraftAnswerSchema }),
+  /** A calculated and stored run for a `calculate_scenario` call. */
+  z.object({ type: z.literal("run"), id: z.string(), answer: scenarioRunAnswerSchema }),
+  /** The turn ended. `messages` go at the end of the conversation, unchanged. */
+  z.object({
+    type: z.literal("done"),
+    status: scenarioChatStatusSchema,
+    messages: z.array(scenarioChatMessageSchema),
+  }),
+  /** The turn stopped with an error. The conversation does not change. */
+  z.object({ type: z.literal("error"), message: z.string() }),
+]);
+export type ScenarioChatEvent = z.infer<typeof scenarioChatEventSchema>;
+
+// ─── Map scenarios (TASKS.md T7.15) ──────────────────────────────────────────────────────────────
+// The live map plays a stored engine scenario. A demo scenario also has a story: synthetic posts that
+// appear step by step on its timeline around the asset. The engine gives every grid number; the story
+// gives none.
+
+/** One synthetic post of a story (social, local news or a police alert). Never real data. */
+export const mapStoryPinSchema = z.object({
+  id: z.string().min(1),
+  index: z.number().int().positive(),
+  /** The stage in which the post appears: 1 first signals, 2 escalation, 3 the event. */
+  stageAdded: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  sourceType: z.enum(["social", "local_news", "police_alert"]),
+  sourceLabel: z.string().min(1),
+  evidenceStatus: z.enum(["unverified", "corroborated", "confirmed"]),
+  shortTag: z.string().min(1),
+  context: z.string().min(1),
+  neighborhood: z.string(),
+  distanceKm: z.number().nonnegative(),
+  /** The step of the story timeline in which the post appears (0 to `maxStep`). */
+  step: z.number().int().nonnegative(),
+  /** The clock time of the step, CET (for example "18:40", or "D-1 21:00" in a story of two days). */
+  timestampOffset: z.string(),
+  lat: z.number().min(-90).max(90),
+  lon: z.number().min(-180).max(180),
+});
+export type MapStoryPin = z.infer<typeof mapStoryPinSchema>;
+
+/**
+ * The time window of a story: the clock time of step 0, the length of a step, and the steps where the
+ * escalation and the event start. Synthetic, as the posts.
+ */
+export const mapStoryTimelineSchema = z
+  .object({
+    /** Clock time of step 0, minutes after midnight CET. */
+    startMinutesFromMidnight: z.number().int().min(0).max(1439),
+    stepMinutes: z.number().int().positive(),
+    maxStep: z.number().int().positive(),
+    escalationStep: z.number().int().positive(),
+    interventionStep: z.number().int().positive(),
+    /** For example "4h window". */
+    windowLabel: z.string().min(1),
+    /** For example "3h 20m lead time". */
+    leadTimeLabel: z.string().min(1),
+    /** True: the window starts on the day before the event (clock labels "D-1" and "D0"). */
+    multiDay: z.boolean().optional(),
+  })
+  .refine((t) => t.escalationStep < t.interventionStep && t.interventionStep <= t.maxStep, {
+    message: "the steps must be escalationStep < interventionStep <= maxStep",
+  });
+export type MapStoryTimeline = z.infer<typeof mapStoryTimelineSchema>;
+
+/** The content of a story: stage names, the timeline, the asset and its area, and the posts. */
+export const mapStoryContentSchema = z.object({
+  stepLabels: z.tuple([z.string(), z.string(), z.string(), z.string()]),
+  timeline: mapStoryTimelineSchema,
+  asset: z.object({
+    name: z.string().min(1),
+    shortName: z.string().min(1),
+    kind: z.string().min(1),
+    regionLabel: z.string().min(1),
+    lat: z.number().min(-90).max(90),
+    lon: z.number().min(-180).max(180),
+    /** [lon, lat] */
+    zoomCenter: z.tuple([z.number(), z.number()]),
+    zoomLevel: z.number().min(0).max(22),
+  }),
+  pins: z.array(mapStoryPinSchema).max(500),
+});
+export type MapStoryContent = z.infer<typeof mapStoryContentSchema>;
+
+/** One story of the seed file (packages/db/src/seeds/scenario-stories.json). */
+export const scenarioStorySeedSchema = z.object({
+  key: z.string().regex(/^[a-z0-9_]+$/),
+  position: z.number().int().nonnegative(),
+  title: z.string().min(1),
+  shortTitle: z.string().min(1),
+  category: z.string().min(1),
+  /** A `scenario-spec-v3` document. The engine checks it when the web app runs it. */
+  spec: z.looseObject({
+    type: z.string(),
+    title: z.string(),
+    params: z.record(z.string(), z.unknown()),
+  }),
+  content: mapStoryContentSchema,
+});
+export type ScenarioStorySeed = z.infer<typeof scenarioStorySeedSchema>;
+
+/** A story as the map gets it. */
+export const mapStorySchema = z.object({
+  key: z.string().min(1),
+  title: z.string().min(1),
+  shortTitle: z.string().min(1),
+  category: z.string().min(1),
+  dataOrigin: z.literal("synthetic"),
+  source: z.string().min(1),
+  content: mapStoryContentSchema,
+});
+export type MapStory = z.infer<typeof mapStorySchema>;
+
+/** One line of the scenario picker of the map. */
+export const mapScenarioItemSchema = z.object({
+  /** The engine run. Null: the story is not calculated yet (the engine did not answer). */
+  runId: z.uuid().nullable(),
+  title: z.string(),
+  typeLabel: z.string(),
+  finishedAt: z.iso.datetime({ offset: true }).nullable(),
+  /** Set for a demo story. */
+  story: z.object({ key: z.string(), shortTitle: z.string(), category: z.string() }).nullable(),
+  /** False: the result has nothing to draw (no load flow and no sites), for example a price shock. */
+  mappable: z.boolean(),
+});
+export type MapScenarioItem = z.infer<typeof mapScenarioItemSchema>;
+
+/** Answer of GET /api/map/scenarios: the demo stories first, then the newest runs. */
+export const mapScenarioListSchema = z.object({ items: z.array(mapScenarioItemSchema) });
+export type MapScenarioList = z.infer<typeof mapScenarioListSchema>;
+
+/** Answer of GET /api/map/scenarios/<runId>: the run and its story, if it has one. */
+export const mapScenarioDetailSchema = z.object({
+  run: scenarioRunAnswerSchema,
+  story: mapStorySchema.nullable(),
+});
+export type MapScenarioDetail = z.infer<typeof mapScenarioDetailSchema>;

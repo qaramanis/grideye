@@ -39,9 +39,9 @@ Issue titles have no task IDs, and some titles are the same in two sprints ("Sit
 | WS2 | `Web Services 2 - AI enrichment` | T2.0 GRD-23 · T2.1 GRD-24 · T2.2 GRD-26 · T2.3 GRD-27 · T2.4 and T2.5 GRD-28 · T2.6–T2.10 GRD-29–GRD-33 · T2.11 GRD-47 · T2.12 GRD-106 · T2.13 GRD-107 |
 | WS3 | `Web Services 3 - Registry and geo data` | T3.1–T3.8 GRD-34–GRD-41 |
 | WS4 | `WS4 - Risk Scoring and Signals (queue score)` | T4.1–T4.7 GRD-48–GRD-54 |
-| WS5 | `WS5 - Engine (apps/engine)` | T5.1–T5.6 GRD-55–GRD-60 |
-| WS6 | `WS6 - Use Cases (worker logic + web API)` | T6.1–T6.5 GRD-61–GRD-65 |
-| WS7 | `WS7 - Web (apps/web)` | T7.1–T7.11 GRD-66–GRD-76 · T7.12 GRD-108 |
+| WS5 | `WS5 - Engine (apps/engine)` | T5.1–T5.6 GRD-55–GRD-60 · T5.7 GRD-109 |
+| WS6 | `WS6 - Use Cases (worker logic + web API)` | T6.1–T6.5 GRD-61–GRD-65 · T6.6 GRD-110 |
+| WS7 | `WS7 - Web (apps/web)` | T7.1–T7.11 GRD-66–GRD-76 · T7.12 GRD-108 · T7.13 GRD-111 · T7.14 GRD-112 · T7.15 GRD-113 |
 | WS8 | `WS8 - Demo and Quality` | T8.1–T8.6 GRD-77–GRD-82 |
 | WS9 | `WS9 - Live Demo POC (after the hackathon, P2)` | T9.1–T9.6 GRD-83–GRD-88 |
 | WS10 | `WS10 - Non-technical Tasks (research, language, test, pitch)` | T10.1–T10.17 GRD-89–GRD-105 |

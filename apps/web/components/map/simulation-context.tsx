@@ -1,5 +1,11 @@
 "use client";
 
+// The scenario that the live map, the Signals page and the Grid Balancer play (TASKS.md T7.15). The list
+// and the chosen run come from the database through TanStack Query (`lib/queries/map-scenarios.ts`).
+// The stage, the chosen action and the camera are page state, kept here so that they stay when a person
+// moves between these pages.
+import type { MapScenarioItem } from "@grideye/shared";
+import { useQuery } from "@tanstack/react-query";
 import {
   createContext,
   type ReactNode,
@@ -9,48 +15,85 @@ import {
   useMemo,
   useState,
 } from "react";
+import { mapScenarioQueries } from "@/lib/queries/map-scenarios";
 import {
-  getScenario,
-  type RebalanceOption,
-  type ScenarioId,
+  type ScenarioAction,
   type SimNewsPin,
   type SimStage,
   type SimulationScenario,
-  visibleScenarioPins,
+  stageForStep,
+  toSimulationScenario,
+  visibleScenarioPinsAtStep,
 } from "./attack-simulation";
 import type { CameraTarget, LayerToggles } from "./belgium-grid-layers";
 
+type LoadState = "pending" | "error" | "success";
+
 type SimulationContextValue = {
-  scenarioId: ScenarioId;
-  scenario: SimulationScenario;
-  selectScenario: (id: ScenarioId, autoStart?: boolean) => void;
+  /** The scenario picker: the demo stories, then the newest engine runs. */
+  scenarios: MapScenarioItem[];
+  scenariosStatus: LoadState;
+  scenariosError: Error | null;
+  /** The run id of the chosen scenario. Null: the list has no scenario with a run. */
+  scenarioId: string | null;
+  /** The chosen scenario. Null while it loads, or when there is none. */
+  scenario: SimulationScenario | null;
+  scenarioStatus: LoadState;
+  scenarioError: Error | null;
+  selectScenario: (runId: string, autoStart?: boolean) => void;
   simStage: SimStage;
+  /** The step of the scenario timeline that the playback has reached (0 to `timeline.maxStep`). */
+  elapsedStep: number;
+  playbackSpeed: 1 | 2;
+  setPlaybackSpeed: (v: 1 | 2) => void;
+  /** Moves the playback to a step, pauses it and clears the chosen action. */
+  scrubToStep: (step: number) => void;
   jumpToStage: (stage: SimStage) => void;
   autoPlay: boolean;
   setAutoPlay: (v: boolean | ((prev: boolean) => boolean)) => void;
   selectedPinId: string | null;
   setSelectedPinId: (id: string | null) => void;
-  previewOption: RebalanceOption | null;
-  setPreviewOption: (opt: RebalanceOption | null) => void;
-  approvedOption: RebalanceOption | null;
+  /** The engine action that the person looks at (the first one by default). */
+  previewAction: ScenarioAction | null;
+  setPreviewAction: (action: ScenarioAction | null) => void;
+  approvedAction: ScenarioAction | null;
   approvedAt: string | null;
+  /** The timeline step at which the action was chosen. */
+  approvedAtStep: number | null;
   cameraTarget: CameraTarget | null;
   fly: (target: Omit<CameraTarget, "seq">) => void;
   toggles: LayerToggles;
   setToggles: (v: LayerToggles | ((prev: LayerToggles) => LayerToggles)) => void;
   visiblePins: SimNewsPin[];
-  startSimulation: (idOverride?: ScenarioId) => void;
+  startSimulation: (runId?: string) => void;
   nextStage: () => void;
   resetSimulation: () => void;
   selectPinAndFocus: (pin: SimNewsPin) => void;
-  approveOption: (opt: RebalanceOption) => void;
+  approveAction: (action: ScenarioAction) => void;
 };
 
 const SimulationContext = createContext<SimulationContextValue | null>(null);
 
+const clock = () =>
+  new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
 export function SimulationProvider({ children }: { children: ReactNode }) {
-  const [scenarioId, setScenarioId] = useState<ScenarioId>("drogenbos_attack");
-  const scenario = useMemo(() => getScenario(scenarioId), [scenarioId]);
+  const list = useQuery(mapScenarioQueries.list());
+  const scenarios = useMemo(() => list.data?.items ?? [], [list.data]);
+
+  // The first demo story with a run is the default scenario.
+  const [chosenId, setChosenId] = useState<string | null>(null);
+  const scenarioId =
+    chosenId ?? scenarios.find((item) => item.runId !== null && item.mappable)?.runId ?? null;
+
+  const detail = useQuery({
+    ...mapScenarioQueries.detail(scenarioId ?? ""),
+    enabled: scenarioId !== null,
+  });
+  const scenario = useMemo(
+    () => (detail.data ? toSimulationScenario(detail.data) : null),
+    [detail.data],
+  );
 
   const [toggles, setToggles] = useState<LayerToggles>({
     activeLines: true,
@@ -62,66 +105,118 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
   });
 
   const [simStage, setSimStage] = useState<SimStage>(0);
+  const [elapsedStep, setElapsedStep] = useState(0);
+  const [playbackSpeed, setPlaybackSpeed] = useState<1 | 2>(1);
   const [autoPlay, setAutoPlay] = useState(false);
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
-  const [previewOption, setPreviewOption] = useState<RebalanceOption | null>(
-    scenario.rebalanceOptions[0] ?? null,
-  );
-  const [approvedOption, setApprovedOption] = useState<RebalanceOption | null>(null);
+  const [previewActionId, setPreviewActionId] = useState<string | null>(null);
+  const [approvedActionId, setApprovedActionId] = useState<string | null>(null);
   const [approvedAt, setApprovedAt] = useState<string | null>(null);
+  const [approvedAtStep, setApprovedAtStep] = useState<number | null>(null);
   const [cameraTarget, setCameraTarget] = useState<CameraTarget | null>(null);
+
+  const previewAction = useMemo(
+    () =>
+      scenario?.actions.find((action) => action.id === previewActionId) ??
+      scenario?.actions[0] ??
+      null,
+    [scenario, previewActionId],
+  );
+  const approvedAction = useMemo(
+    () => scenario?.actions.find((action) => action.id === approvedActionId) ?? null,
+    [scenario, approvedActionId],
+  );
+  const setPreviewAction = useCallback(
+    (action: ScenarioAction | null) => setPreviewActionId(action?.id ?? null),
+    [],
+  );
 
   const fly = useCallback((target: Omit<CameraTarget, "seq">) => {
     setCameraTarget((prev) => ({ ...target, seq: (prev?.seq ?? 0) + 1 }));
   }, []);
 
-  // Auto-advance Stage 1 -> Stage 2 -> Stage 3 (~4.5 s per stage) when autoPlay is active
+  // Step-by-step playback over the timeline of the scenario: the posts appear one step at a time, and
+  // the stage follows the step. The playback stops at the last step.
   useEffect(() => {
-    if (!autoPlay || simStage === 0 || simStage >= 3) return;
-    const timer = window.setTimeout(() => {
-      setSimStage((prev) => {
-        const next = (prev < 3 ? prev + 1 : prev) as SimStage;
-        setSelectedPinId(null);
-        if (next === 3) {
-          setAutoPlay(false);
-          setPreviewOption(scenario.rebalanceOptions[0] ?? null);
-        }
-        return next;
-      });
-    }, 4500);
+    if (!autoPlay || !scenario || simStage === 0 || simStage === 4) return;
+    const tl = scenario.timeline;
+    const timer = window.setTimeout(
+      () => {
+        const next = Math.min(tl.maxStep, elapsedStep + 1);
+        if (next === tl.escalationStep || next === tl.interventionStep) setSelectedPinId(null);
+        if (next >= tl.maxStep) setAutoPlay(false);
+        setElapsedStep(next);
+        setSimStage(stageForStep(scenario, next, false));
+      },
+      playbackSpeed === 2 ? 320 : 650,
+    );
     return () => window.clearTimeout(timer);
-  }, [autoPlay, simStage, scenario]);
+  }, [autoPlay, scenario, simStage, elapsedStep, playbackSpeed]);
+
+  const clearChoice = useCallback(() => {
+    setApprovedActionId(null);
+    setApprovedAt(null);
+    setApprovedAtStep(null);
+    setPreviewActionId(null);
+    setSelectedPinId(null);
+  }, []);
 
   const startSimulation = useCallback(
-    (idOverride?: ScenarioId) => {
-      const activeScen = idOverride ? getScenario(idOverride) : scenario;
-      if (idOverride) setScenarioId(idOverride);
-      setApprovedOption(null);
-      setApprovedAt(null);
-      setPreviewOption(activeScen.rebalanceOptions[0] ?? null);
-      setSelectedPinId(null);
+    (runId?: string) => {
+      if (runId) setChosenId(runId);
+      clearChoice();
+      setElapsedStep(0);
       setSimStage(1);
       setAutoPlay(true);
       fly({ kind: "incident" });
     },
-    [fly, scenario],
+    [clearChoice, fly],
   );
 
   const selectScenario = useCallback(
-    (id: ScenarioId, autoStart = false) => {
-      const nextScen = getScenario(id);
-      setScenarioId(id);
-      setApprovedOption(null);
-      setApprovedAt(null);
-      setPreviewOption(nextScen.rebalanceOptions[0] ?? null);
-      setSelectedPinId(null);
+    (runId: string, autoStart = false) => {
+      setChosenId(runId);
+      clearChoice();
       if (autoStart || simStage > 0) {
+        setElapsedStep(0);
         setSimStage(1);
         setAutoPlay(true);
         fly({ kind: "incident" });
       }
     },
-    [fly, simStage],
+    [clearChoice, fly, simStage],
+  );
+
+  const scrubToStep = useCallback(
+    (step: number) => {
+      if (!scenario) return;
+      const clamped = Math.max(0, Math.min(scenario.timeline.maxStep, Math.round(step)));
+      setAutoPlay(false);
+      setApprovedActionId(null);
+      setApprovedAt(null);
+      setApprovedAtStep(null);
+      setSelectedPinId(null);
+      setElapsedStep(clamped);
+      setSimStage(stageForStep(scenario, clamped, false));
+    },
+    [scenario],
+  );
+
+  const approveAction = useCallback(
+    (action: ScenarioAction) => {
+      setAutoPlay(false);
+      setPreviewActionId(action.id);
+      setApprovedActionId(action.id);
+      setApprovedAt(clock());
+      if (scenario) {
+        const tl = scenario.timeline;
+        setApprovedAtStep(Math.max(tl.interventionStep, elapsedStep));
+        setElapsedStep(tl.maxStep);
+      }
+      setSimStage(4);
+      fly({ kind: "belgium" });
+    },
+    [fly, scenario, elapsedStep],
   );
 
   const jumpToStage = useCallback(
@@ -130,35 +225,37 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
       if (stage === 0) {
         setAutoPlay(false);
         setSimStage(0);
-        setApprovedOption(null);
+        setElapsedStep(0);
+        setApprovedActionId(null);
         setApprovedAt(null);
+        setApprovedAtStep(null);
         fly({ kind: "belgium" });
         return;
       }
       if (stage === 4) {
-        const opt = approvedOption ?? previewOption ?? scenario.rebalanceOptions[0] ?? null;
-        if (opt) {
-          setAutoPlay(false);
-          setPreviewOption(opt);
-          setApprovedOption(opt);
-          setApprovedAt(
-            new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
-          );
-          setSimStage(4);
-          fly({ kind: "belgium" });
-        }
+        const action = approvedAction ?? previewAction;
+        if (action) approveAction(action);
         return;
       }
-      setApprovedOption(null);
+      if (scenario) {
+        // A step inside the stage: the middle of stages 1 and 2, the last step for stage 3.
+        const tl = scenario.timeline;
+        setElapsedStep(
+          stage === 1
+            ? Math.floor(tl.escalationStep / 2)
+            : stage === 2
+              ? Math.floor((tl.escalationStep + tl.interventionStep) / 2)
+              : tl.maxStep,
+        );
+      }
+      setApprovedActionId(null);
       setApprovedAt(null);
+      setApprovedAtStep(null);
       setSimStage(stage);
       setAutoPlay(false);
-      if (stage === 3) {
-        setPreviewOption(scenario.rebalanceOptions[0] ?? null);
-      }
       fly({ kind: "incident" });
     },
-    [approvedOption, previewOption, scenario, fly],
+    [scenario, approvedAction, previewAction, approveAction, fly],
   );
 
   const nextStage = useCallback(() => {
@@ -167,25 +264,24 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
       return;
     }
     if (simStage < 3) {
-      const next = (simStage + 1) as SimStage;
       setSelectedPinId(null);
-      setSimStage(next);
-      if (next === 3) {
-        setAutoPlay(false);
-        setPreviewOption(scenario.rebalanceOptions[0] ?? null);
+      if (scenario) {
+        const tl = scenario.timeline;
+        setElapsedStep(simStage === 1 ? tl.escalationStep : tl.interventionStep);
       }
+      setSimStage((simStage + 1) as SimStage);
+      // From the event the playback goes on to the last step, so that the posts of the event appear.
+      if (simStage === 2) setAutoPlay(true);
     }
-  }, [simStage, startSimulation, scenario]);
+  }, [simStage, scenario, startSimulation]);
 
   const resetSimulation = useCallback(() => {
     setAutoPlay(false);
     setSimStage(0);
-    setSelectedPinId(null);
-    setApprovedOption(null);
-    setApprovedAt(null);
-    setPreviewOption(scenario.rebalanceOptions[0] ?? null);
+    setElapsedStep(0);
+    clearChoice();
     fly({ kind: "belgium" });
-  }, [fly, scenario]);
+  }, [clearChoice, fly]);
 
   const selectPinAndFocus = useCallback(
     (pin: SimNewsPin) => {
@@ -195,37 +291,36 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
     [fly],
   );
 
-  const approveOption = useCallback(
-    (opt: RebalanceOption) => {
-      setAutoPlay(false);
-      setPreviewOption(opt);
-      setApprovedOption(opt);
-      setApprovedAt(
-        new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
-      );
-      setSimStage(4);
-      fly({ kind: "belgium" });
-    },
-    [fly],
+  const visiblePins = useMemo(
+    () => visibleScenarioPinsAtStep(scenario, simStage, elapsedStep),
+    [scenario, simStage, elapsedStep],
   );
-
-  const visiblePins = useMemo(() => visibleScenarioPins(scenario, simStage), [scenario, simStage]);
 
   const value = useMemo<SimulationContextValue>(
     () => ({
+      scenarios,
+      scenariosStatus: list.status,
+      scenariosError: list.error,
       scenarioId,
       scenario,
+      scenarioStatus: scenarioId === null && list.status === "success" ? "success" : detail.status,
+      scenarioError: detail.error,
       selectScenario,
       simStage,
+      elapsedStep,
+      playbackSpeed,
+      setPlaybackSpeed,
+      scrubToStep,
       jumpToStage,
       autoPlay,
       setAutoPlay,
       selectedPinId,
       setSelectedPinId,
-      previewOption,
-      setPreviewOption,
-      approvedOption,
+      previewAction,
+      setPreviewAction,
+      approvedAction,
       approvedAt,
+      approvedAtStep,
       cameraTarget,
       fly,
       toggles,
@@ -235,19 +330,29 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
       nextStage,
       resetSimulation,
       selectPinAndFocus,
-      approveOption,
+      approveAction,
     }),
     [
+      scenarios,
+      list.status,
+      list.error,
       scenarioId,
       scenario,
+      detail.status,
+      detail.error,
       selectScenario,
       simStage,
+      elapsedStep,
+      playbackSpeed,
+      scrubToStep,
       jumpToStage,
       autoPlay,
       selectedPinId,
-      previewOption,
-      approvedOption,
+      previewAction,
+      setPreviewAction,
+      approvedAction,
       approvedAt,
+      approvedAtStep,
       cameraTarget,
       fly,
       toggles,
@@ -256,7 +361,7 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
       nextStage,
       resetSimulation,
       selectPinAndFocus,
-      approveOption,
+      approveAction,
     ],
   );
 

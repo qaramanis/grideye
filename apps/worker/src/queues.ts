@@ -9,6 +9,7 @@ import {
   UnrecoverableError,
   Worker,
 } from "bullmq";
+import { NOTIFY } from "./config";
 import type { Logger } from "./logger";
 import { nextQueue } from "./pipeline";
 
@@ -23,6 +24,11 @@ const CONCURRENCY: Record<QueueName, number> = {
   score: 1,
   engine: 1,
   notify: 1,
+};
+
+/** Jobs that one worker process starts in a time window. Slack takes about one message each second. */
+const LIMITER: Partial<Record<QueueName, { max: number; duration: number }>> = {
+  notify: { max: 1, duration: NOTIFY.minGapMs },
 };
 
 const DEFAULT_JOB_OPTIONS: JobsOptions = {
@@ -74,7 +80,11 @@ export function createWorkers(
       new Worker(
         queue,
         (job: Job, token?: string) => runJob(queue, job, token, queues, handlers, logger),
-        { connection: { url: redisUrl }, concurrency: CONCURRENCY[queue] },
+        {
+          connection: { url: redisUrl },
+          concurrency: CONCURRENCY[queue],
+          ...(LIMITER[queue] ? { limiter: LIMITER[queue] } : {}),
+        },
       ),
   );
 }

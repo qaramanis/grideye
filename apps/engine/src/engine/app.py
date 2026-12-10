@@ -83,6 +83,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
     @app.post(
+        "/v1/scenario/check",
+        tags=["scenario"],
+        operation_id="checkScenarioDrafts",
+        response_model=scenario_api.ScenarioCheckResponse,
+    )
+    def scenario_check(
+        body: scenario_api.ScenarioCheckRequest,
+    ) -> scenario_api.ScenarioCheckResponse:
+        return scenario_api.check(body)
+
+    @app.post(
         "/v1/scenario/run",
         tags=["scenario"],
         operation_id="runScenario",

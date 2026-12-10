@@ -1,6 +1,6 @@
 // The frame of the pages that are not the map (the route group `(pages)` does not change the URL): the
-// page width, the padding and the footer. The map of the home page (`app/page.tsx`) fills the area
-// below the top bar, so it is not in this group.
+// page width, the padding and the footer. The live grid map (`app/monitoring/live-grid-map/page.tsx`)
+// fills the area below the top bar, so it is not in this group.
 import type { ReactNode } from "react";
 
 export default function PagesLayout({ children }: { children: ReactNode }) {

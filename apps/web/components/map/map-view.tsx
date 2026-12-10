@@ -14,8 +14,6 @@ import Map, {
   useMap,
 } from "react-map-gl/maplibre";
 import {
-  findSimPinById,
-  type RebalanceOption,
   type SimNewsPin,
   type SimStage,
   type SimulationScenario,
@@ -33,6 +31,7 @@ import { lengthPx } from "./css-length";
 import type { PinGroup } from "./event-groups";
 import { EventPins } from "./event-pins";
 import { KeepSelectionVisible } from "./keep-selection-visible";
+import { mapMemory, rememberView } from "./map-memory";
 
 maplibregl.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href);
 
@@ -47,25 +46,35 @@ const INITIAL_VIEW: NonNullable<MapProps["initialViewState"]> = {
 
 function SidebarPadding({ cover }: { cover: string }) {
   const { current } = useMap();
-  const fitted = useRef(false);
+  // The cover that the padding has now. The effect changes the map only when the cover changes: a
+  // second run with the same cover (Strict Mode) must not stop a camera move with a jump.
+  const appliedCover = useRef<string | null>(null);
 
   useEffect(() => {
     const map = current?.getMap();
-    if (!map) return;
+    if (!map || appliedCover.current === cover) return;
+    const first = appliedCover.current === null;
+    appliedCover.current = cover;
     const container = map.getContainer();
-    const { top = 0, right = 0, bottom = 0 } = map.getPadding();
-    const padding = { top, right, bottom, left: lengthPx(container, cover) };
 
-    if (!fitted.current) {
-      fitted.current = true;
-      map.setPadding(padding);
-      map.fitBounds(BELGIUM_AREA, {
-        padding: { top: 76, bottom: 36, left: 32, right: 32 },
-        duration: 0,
-      });
-      return;
+    if (first) {
+      const saved = mapMemory.view;
+      if (!saved) {
+        const { top = 0, right = 0, bottom = 0 } = map.getPadding();
+        map.setPadding({ top, right, bottom, left: lengthPx(container, cover) });
+        map.fitBounds(BELGIUM_AREA, {
+          padding: { top: 76, bottom: 36, left: 32, right: 32 },
+          duration: 0,
+        });
+        return;
+      }
+      // A new map after a visit to another page: it shows the view that the person left. The
+      // step below then keeps that view in place if the sidebar has a different width now.
+      map.jumpTo(saved);
     }
 
+    const { top = 0, right = 0, bottom = 0 } = map.getPadding();
+    const padding = { top, right, bottom, left: lengthPx(container, cover) };
     const width = container.clientWidth - padding.left - padding.right;
     const height = container.clientHeight - padding.top - padding.bottom;
     const center = map.unproject([padding.left + width / 2, padding.top + height / 2]);
@@ -85,7 +94,7 @@ export default function MapView({
   toggles,
   scenario,
   simStage,
-  previewOption,
+  simPins,
   selectedPinId,
   onSelectPin,
   cameraTarget,
@@ -98,9 +107,9 @@ export default function MapView({
   panelRef: RefObject<HTMLElement | null>;
   grid: BelgiumGridData | undefined;
   toggles: LayerToggles;
-  scenario: SimulationScenario;
+  scenario: SimulationScenario | null;
   simStage: SimStage;
-  previewOption: RebalanceOption | null;
+  simPins: SimNewsPin[];
   selectedPinId: string | null;
   onSelectPin: (pin: SimNewsPin) => void;
   cameraTarget: CameraTarget | null;
@@ -133,12 +142,13 @@ export default function MapView({
       maxPitch={0}
       attributionControl={false}
       onLoad={(event) => event.target.touchZoomRotate.disableRotation()}
+      onMoveEnd={(event) => rememberView(event.target)}
       interactiveLayerIds={interactiveLayerIds}
       onClick={(event) => {
         const feats = event.features ?? [];
         const simHit = feats.find((f) => f.layer?.id === "sim-pins-core");
         if (simHit && typeof simHit.properties?.id === "string") {
-          const found = findSimPinById(simHit.properties.id);
+          const found = scenario?.pins.find((pin) => pin.id === simHit.properties?.id);
           if (found) {
             onSelectPin(found);
             return;
@@ -219,7 +229,7 @@ export default function MapView({
         toggles={toggles}
         scenario={scenario}
         simStage={simStage}
-        previewOption={previewOption}
+        simPins={simPins}
         selectedPinId={selectedPinId}
         onInspectAsset={(a) => onInspectAsset(a)}
       />

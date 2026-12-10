@@ -495,7 +495,9 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 // - States: hover is the darker grey of the frame. The current page is white with a hairline (the
 //   colour of the page, under the sidebar), and its icon is blue; in the narrow sidebar it is a white
 //   square. The icons of the other entries are muted and become ink under the pointer. The fills fade
-//   in 150 ms (as `Button`), so a pointer that moves along the list leaves no trail.
+//   in 150 ms (as `Button`), so a pointer that moves along the list leaves no trail. Only the icon in
+//   front (a direct child) becomes blue: an icon inside the label, such as the chevron of a section,
+//   stays muted. Icons also turn (`rotate`) in 150 ms, for that chevron.
 // - Press: the entry becomes 3 % smaller while it is pressed (as `Button`).
 // - Phones: the entries are 2.5rem high in the sheet, for the finger.
 const sidebarMenuButtonVariants = cva(
@@ -504,7 +506,7 @@ const sidebarMenuButtonVariants = cva(
     "transition-[color,background-color,box-shadow,scale] duration-150 ease-out-strong active:scale-[0.97]",
     "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground",
     "data-active:bg-card data-active:font-medium data-active:text-sidebar-accent-foreground data-active:shadow-[inset_0_0_0_1px_var(--sidebar-border)]",
-    "[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-sidebar-muted-foreground [&_svg]:transition-colors [&_svg]:duration-150 [&_svg]:ease-out-strong hover:[&_svg]:text-sidebar-foreground data-active:[&_svg]:text-sidebar-primary",
+    "[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-sidebar-muted-foreground [&_svg]:transition-[color,rotate] [&_svg]:duration-150 [&_svg]:ease-out-strong hover:[&_svg]:text-sidebar-foreground data-active:[&>svg]:text-sidebar-primary",
     "[&>span:last-child]:truncate [&>span:last-child]:transition-opacity [&>span:last-child]:delay-50 [&>span:last-child]:duration-200 [&>span:last-child]:ease-out-strong",
     "group-data-[collapsible=icon]:[&>span:last-child]:text-clip group-data-[collapsible=icon]:[&>span:last-child]:opacity-0 group-data-[collapsible=icon]:[&>span:last-child]:delay-0 group-data-[collapsible=icon]:[&>span:last-child]:duration-100",
   ],
@@ -659,13 +661,15 @@ function SidebarMenuSkeleton({
   );
 }
 
+// GRIDEYE: the pages of a section, on a line under the icon of the section. The gap between the
+// entries is 2 px, as in `SidebarMenu`.
 function SidebarMenuSub({ className, ...props }: React.ComponentProps<"ul">) {
   return (
     <ul
       data-slot="sidebar-menu-sub"
       data-sidebar="menu-sub"
       className={cn(
-        "mx-3.5 flex min-w-0 translate-x-px flex-col gap-1 border-l border-sidebar-border px-2.5 py-0.5 group-data-[collapsible=icon]:hidden",
+        "mx-3.5 flex min-w-0 translate-x-px flex-col gap-0.5 border-l border-sidebar-border px-2.5 py-0.5 group-data-[collapsible=icon]:hidden",
         className,
       )}
       {...props}
@@ -673,17 +677,27 @@ function SidebarMenuSub({ className, ...props }: React.ComponentProps<"ul">) {
   );
 }
 
+// GRIDEYE: the line of the list becomes blue next to the current page. The pages have no icon, so
+// this segment is the blue mark of the current page (the main entries have a blue icon). The segment
+// is 1 px wide and lies on the line: 11 px left of the item (the line and the padding of the list).
 function SidebarMenuSubItem({ className, ...props }: React.ComponentProps<"li">) {
   return (
     <li
       data-slot="sidebar-menu-sub-item"
       data-sidebar="menu-sub-item"
-      className={cn("group/menu-sub-item relative", className)}
+      className={cn(
+        "group/menu-sub-item relative before:absolute before:inset-y-1.5 before:-left-[11px] before:w-px before:transition-colors before:duration-150 before:ease-out-strong has-data-active:before:bg-sidebar-primary",
+        className,
+      )}
       {...props}
     />
   );
 }
 
+// GRIDEYE: the pages of a section have the states and the motion of the main entries
+// (`sidebarMenuButtonVariants`): hover is the darker grey of the frame, the current page is white
+// with a hairline, the fills fade in 150 ms, and the entry becomes 3 % smaller while it is pressed.
+// On phones they are 2.25rem high, for the finger.
 function SidebarMenuSubButton({
   render,
   size = "md",
@@ -700,7 +714,10 @@ function SidebarMenuSubButton({
     props: mergeProps<"a">(
       {
         className: cn(
-          "flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 text-sidebar-foreground ring-sidebar-ring outline-hidden group-data-[collapsible=icon]:hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:text-sm data-[size=sm]:text-xs data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
+          "flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 text-sidebar-foreground ring-sidebar-ring outline-hidden group-data-[collapsible=icon]:hidden in-data-[mobile=true]:h-9 focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:text-sm data-[size=sm]:text-xs [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
+          "transition-[color,background-color,box-shadow,scale] duration-150 ease-out-strong active:scale-[0.97]",
+          "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground",
+          "data-active:bg-card data-active:font-medium data-active:text-sidebar-accent-foreground data-active:shadow-[inset_0_0_0_1px_var(--sidebar-border)]",
           className,
         ),
       },

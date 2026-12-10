@@ -12,7 +12,8 @@
     "format:check": "prettier --check .",
     "db:generate": "pnpm --filter @grideye/db generate",
     "db:migrate": "pnpm --filter @grideye/db migrate",
-    "db:seed": "pnpm --filter @grideye/db seed"
+    "db:seed": "pnpm --filter @grideye/db seed",
+    "gen:engine": "pnpm --filter @grideye/engine-client generate"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
