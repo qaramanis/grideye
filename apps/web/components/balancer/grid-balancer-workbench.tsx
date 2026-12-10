@@ -16,10 +16,8 @@ import {
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
-  DROGENBOS_TARGET,
-  REBALANCE_OPTIONS,
   type RebalanceOption,
-  STAGE_TELEMETRY,
+  SIMULATION_SCENARIOS,
 } from "@/components/map/attack-simulation";
 import type { BelgiumGridData } from "@/components/map/belgium-grid-layers";
 import { useSimulation } from "@/components/map/simulation-context";
@@ -64,6 +62,9 @@ type LineFilter = "all" | "active" | "inactive" | "hvdc" | "impacted";
 export function GridBalancerWorkbench() {
   const router = useRouter();
   const {
+    scenarioId,
+    scenario,
+    selectScenario,
     simStage,
     previewOption,
     setPreviewOption,
@@ -88,20 +89,20 @@ export function GridBalancerWorkbench() {
     staleTime: 300_000,
   });
 
-  const activeOption = approvedOption ?? previewOption ?? REBALANCE_OPTIONS[0];
-  const tel = STAGE_TELEMETRY[simStage];
+  const activeOption = approvedOption ?? previewOption ?? scenario.rebalanceOptions[0];
+  const tel = scenario.telemetry[simStage];
   const livePeakPct =
     simStage === 4 && approvedOption ? approvedOption.maxLoadingAfterPct : tel.peakLoadPct;
 
   const tone: "primary" | "warning" | "critical" | "balanced" =
     simStage === 3 ? "critical" : simStage === 2 ? "warning" : simStage === 4 ? "balanced" : "primary";
 
-  // Derive live status + estimated thermal load for every real Belgian line
   const lineRows = useMemo(() => {
     const features = gridQuery.data?.lines.features ?? [];
-    const tripped = new Set(DROGENBOS_TARGET.trippedLineIds);
-    const stressed = new Set(DROGENBOS_TARGET.stressedLineIds);
-    const overloaded = new Set(DROGENBOS_TARGET.overloadedLineIds);
+    const target = scenario.target;
+    const tripped = new Set(target.trippedLineIds);
+    const stressed = new Set(target.stressedLineIds);
+    const overloaded = new Set(target.overloadedLineIds);
     const rerouted = new Set(
       (simStage === 3 || simStage === 4) && activeOption ? activeOption.rerouteLineIds : [],
     );
@@ -134,7 +135,7 @@ export function GridBalancerWorkbench() {
 
       if (simStage === 2 && stressed.has(id)) {
         status = "STRESSED";
-        loadPct = 91;
+        loadPct = scenario.telemetry[2].peakLoadPct;
         rowTone = "warning";
         impacted = true;
       } else if (simStage === 3) {
@@ -150,7 +151,7 @@ export function GridBalancerWorkbench() {
           impacted = true;
         } else if (overloaded.has(id)) {
           status = "OVERLOAD";
-          loadPct = id === 14011 ? 112 : 106;
+          loadPct = target.overloadBadgePct;
           rowTone = "critical";
           impacted = true;
         }
@@ -171,9 +172,8 @@ export function GridBalancerWorkbench() {
       return { id, name, kv, km, kind, isBaseInactive, status, loadPct, rowTone, impacted };
     });
 
-    // Sort impacted lines to the top so operators immediately see critical & rerouted lines
     return rows.sort((a, b) => Number(b.impacted) - Number(a.impacted) || b.loadPct - a.loadPct);
-  }, [gridQuery.data, simStage, activeOption, approvedOption]);
+  }, [gridQuery.data, scenario, simStage, activeOption, approvedOption]);
 
   const filteredLines = useMemo(() => {
     return lineRows.filter((r) => {
@@ -191,16 +191,36 @@ export function GridBalancerWorkbench() {
     router.push("/");
   };
 
-  const handleConfirm = (opt: RebalanceOption) => {
-    approveOption(opt);
-  };
-
   const summary = gridQuery.data?.summary;
 
   return (
     <div className="space-y-4">
+      {/* Cloudflare Scenario Selector Strip */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {SIMULATION_SCENARIOS.map((sc) => {
+          const active = sc.id === scenarioId;
+          return (
+            <button
+              key={sc.id}
+              type="button"
+              onClick={() => selectScenario(sc.id, simStage > 0)}
+              className={`cursor-pointer rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                active
+                  ? "border-primary-border bg-primary-subtle text-primary"
+                  : "border-border bg-card text-foreground-soft hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              <span className="mr-1.5 font-mono text-[10px] uppercase text-muted-foreground">
+                {sc.category}
+              </span>
+              {sc.shortTitle}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-strong bg-card px-4 py-3 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 shadow-xs">
         <div className="flex flex-wrap items-center gap-2.5">
           <span
             className={`rounded-md px-2 py-1 font-mono text-xs font-bold ${
@@ -216,7 +236,7 @@ export function GridBalancerWorkbench() {
             {tel.code}
           </span>
           <h1 className="text-base font-bold tracking-tight text-foreground">
-            Grid Layout &amp; Balancer · Elia Belgium
+            Grid Layout &amp; Balancer · {scenario.target.shortName}
           </h1>
           <span className="rounded border border-border bg-muted px-2 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground">
             {summary
@@ -227,9 +247,13 @@ export function GridBalancerWorkbench() {
 
         <div className="flex flex-wrap items-center gap-1.5">
           {simStage === 0 ? (
-            <Button size="sm" onClick={startSimulation} className="gap-1.5">
+            <Button
+              size="sm"
+              onClick={() => startSimulation()}
+              className="gap-1.5 bg-brand-orange text-white hover:bg-warning"
+            >
               <Play className="size-3.5" />
-              Simulate Attack
+              Simulate
             </Button>
           ) : (
             <>
@@ -254,13 +278,13 @@ export function GridBalancerWorkbench() {
 
       {/* Live SCADA Telemetry Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-border-strong bg-card p-3">
+        <div className="rounded-lg border border-border bg-card p-3 shadow-xs">
           <div className="flex items-center justify-between font-mono text-[10.5px] uppercase text-muted-foreground">
             <span className="inline-flex items-center gap-1">
               <Activity className="size-3" /> Peak 380 kV
             </span>
             <span
-              className={`text-sm font-bold ${
+              className={`text-sm font-bold tabular-nums ${
                 tone === "critical"
                   ? "text-critical"
                   : tone === "warning"
@@ -278,7 +302,7 @@ export function GridBalancerWorkbench() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-border-strong bg-card p-3 font-mono">
+        <div className="rounded-lg border border-border bg-card p-3 font-mono tabular-nums shadow-xs">
           <div className="text-[10.5px] uppercase text-muted-foreground">Frequency</div>
           <div
             className={`mt-1 text-xl font-bold ${
@@ -289,7 +313,7 @@ export function GridBalancerWorkbench() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-border-strong bg-card p-3 font-mono">
+        <div className="rounded-lg border border-border bg-card p-3 font-mono tabular-nums shadow-xs">
           <div className="text-[10.5px] uppercase text-muted-foreground">MW Balance</div>
           <div
             className={`mt-1 text-xl font-bold ${
@@ -304,7 +328,7 @@ export function GridBalancerWorkbench() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-border-strong bg-card p-3 font-mono">
+        <div className="rounded-lg border border-border bg-card p-3 font-mono tabular-nums shadow-xs">
           <div className="text-[10.5px] uppercase text-muted-foreground">Belgian VoLL / h</div>
           <div
             className={`mt-1 text-xl font-bold ${
@@ -321,12 +345,12 @@ export function GridBalancerWorkbench() {
       </div>
 
       {/* Visual Rebalancing Alternatives (A / B / C) */}
-      <section className="space-y-2.5 rounded-xl border border-border-strong bg-card p-4 shadow-xs">
+      <section className="space-y-2.5 rounded-lg border border-border bg-card p-4 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Zap className={`size-4 ${simStage === 3 ? "text-critical" : "text-balanced"}`} />
             <h2 className="text-sm font-bold text-foreground">
-              Rebalancing Alternatives · Drogenbos TGV (-465 MW)
+              Rebalancing Alternatives · {scenario.target.plantName} (-{scenario.target.capacityMw} MW)
             </h2>
           </div>
           {simStage === 4 && approvedOption ? (
@@ -346,7 +370,7 @@ export function GridBalancerWorkbench() {
         </div>
 
         <div className="grid gap-3 md:grid-cols-3">
-          {REBALANCE_OPTIONS.map((opt) => {
+          {scenario.rebalanceOptions.map((opt) => {
             const isSelected = activeOption?.id === opt.id;
             const isApproved = approvedOption?.id === opt.id && simStage === 4;
             const netSaved = (opt.avoidedVollMeurPerHr - opt.estimatedCostMeurPerHr).toFixed(2);
@@ -360,7 +384,7 @@ export function GridBalancerWorkbench() {
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") setPreviewOption(opt);
                 }}
-                className={`cursor-pointer rounded-xl border p-3.5 transition-colors ${
+                className={`cursor-pointer rounded-lg border p-3.5 transition-colors ${
                   isApproved
                     ? "border-balanced bg-balanced-subtle ring-2 ring-balanced"
                     : isSelected
@@ -394,19 +418,17 @@ export function GridBalancerWorkbench() {
                   ) : null}
                 </div>
 
-                {/* Before -> After Thermal Load Gauge */}
                 <div className="mt-3 space-y-1">
-                  <div className="flex items-center justify-between font-mono text-[11px]">
+                  <div className="flex items-center justify-between font-mono text-[11px] tabular-nums">
                     <span className="text-muted-foreground">Peak Load</span>
                     <span className="font-bold text-balanced">
-                      112% → {opt.maxLoadingAfterPct}%
+                      {opt.maxLoadingBeforePct}% → {opt.maxLoadingAfterPct}%
                     </span>
                   </div>
                   <ThermalBar pct={opt.maxLoadingAfterPct} tone="balanced" />
                 </div>
 
-                {/* Compact KPI Pills */}
-                <div className="mt-3 grid grid-cols-3 gap-1.5 text-center font-mono text-[10.5px]">
+                <div className="mt-3 grid grid-cols-3 gap-1.5 text-center font-mono text-[10.5px] tabular-nums">
                   <div className="rounded border border-border bg-card py-1">
                     <div className="text-[9px] text-muted-foreground">ETA</div>
                     <div className="inline-flex items-center gap-0.5 font-bold text-foreground">
@@ -424,7 +446,6 @@ export function GridBalancerWorkbench() {
                   </div>
                 </div>
 
-                {/* Reroute Line ID Chips */}
                 <div className="mt-2.5 flex flex-wrap gap-1 font-mono text-[9.5px]">
                   {opt.rerouteLineIds.map((lid) => (
                     <span
@@ -434,9 +455,14 @@ export function GridBalancerWorkbench() {
                       #{lid}
                     </span>
                   ))}
-                  <span className="rounded border border-border bg-muted px-1.5 py-0.5 text-muted-foreground">
-                    ✕ #5384
-                  </span>
+                  {opt.isolatedLineIds.map((lid) => (
+                    <span
+                      key={lid}
+                      className="rounded border border-border bg-muted px-1.5 py-0.5 text-muted-foreground"
+                    >
+                      ✕ #{lid}
+                    </span>
+                  ))}
                 </div>
 
                 <div className="mt-3 flex gap-1.5">
@@ -458,7 +484,7 @@ export function GridBalancerWorkbench() {
                     className="h-7 flex-1 gap-1 bg-balanced text-[11px] font-bold text-balanced-foreground hover:bg-balanced"
                     onClick={(e) => {
                       e.stopPropagation();
-                      handleConfirm(opt);
+                      approveOption(opt);
                     }}
                   >
                     <Check className="size-3" />
@@ -472,7 +498,7 @@ export function GridBalancerWorkbench() {
       </section>
 
       {/* Elia Belgium Active vs Inactive Transmission Lines Matrix */}
-      <section className="overflow-hidden rounded-xl border border-border-strong bg-card shadow-xs">
+      <section className="overflow-hidden rounded-lg border border-border bg-card shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
           <h2 className="text-sm font-bold text-foreground">
             Elia Transmission Corridors ({filteredLines.length})
@@ -535,12 +561,12 @@ export function GridBalancerWorkbench() {
                         {row.status}
                       </span>
                     </td>
-                    <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">
+                    <td className="px-3 py-2 font-mono text-[11px] tabular-nums text-muted-foreground">
                       #{row.id}
                     </td>
                     <td className="px-3 py-2 font-medium text-foreground">{row.name}</td>
-                    <td className="px-3 py-2 font-mono text-[11px]">{row.kv}</td>
-                    <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">
+                    <td className="px-3 py-2 font-mono text-[11px] tabular-nums">{row.kv}</td>
+                    <td className="px-3 py-2 font-mono text-[11px] tabular-nums text-muted-foreground">
                       {row.km.toFixed(1)}
                     </td>
                     <td className="px-3 py-2">
@@ -548,7 +574,7 @@ export function GridBalancerWorkbench() {
                         <div className="flex-1">
                           <ThermalBar pct={row.loadPct} tone={row.rowTone} />
                         </div>
-                        <span className="w-9 text-right font-mono text-[10.5px] font-bold">
+                        <span className="w-9 text-right font-mono text-[10.5px] font-bold tabular-nums">
                           {row.loadPct}%
                         </span>
                       </div>

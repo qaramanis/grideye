@@ -19,14 +19,12 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import {
-  DROGENBOS_TARGET,
-  REBALANCE_OPTIONS,
   type RebalanceOption,
   type SimNewsPin,
   type SimSourceType,
   type SimStage,
-  STAGE_TELEMETRY,
-  visibleSimPins,
+  type SimulationScenario,
+  visibleScenarioPins,
 } from "./attack-simulation";
 
 function PinSourceIcon({ type }: { type: SimSourceType }) {
@@ -69,35 +67,32 @@ function ThermalBar({
   );
 }
 
-const STEP_LABELS: { stage: 1 | 2 | 3 | 4; label: string }[] = [
-  { stage: 1, label: "SOCIAL" },
-  { stage: 2, label: "BREACH" },
-  { stage: 3, label: "TRIP" },
-  { stage: 4, label: "SAFE" },
-];
-
 export function InterventionDrawer({
+  scenario,
   stage,
   selectedPinId,
   previewOption,
   approvedOption,
   approvedAt,
+  onJumpStage,
   onSelectPin,
   onPreviewOption,
   onApproveOption,
   onReset,
 }: {
+  scenario: SimulationScenario;
   stage: SimStage;
   selectedPinId: string | null;
   previewOption: RebalanceOption | null;
   approvedOption: RebalanceOption | null;
   approvedAt: string | null;
+  onJumpStage: (s: SimStage) => void;
   onSelectPin: (pin: SimNewsPin) => void;
   onPreviewOption: (opt: RebalanceOption) => void;
   onApproveOption: (opt: RebalanceOption) => void;
   onReset: () => void;
 }) {
-  const pins = useMemo(() => visibleSimPins(stage), [stage]);
+  const pins = useMemo(() => visibleScenarioPins(scenario, stage), [scenario, stage]);
   const newestPins = useMemo(() => [...pins].reverse().slice(0, 6), [pins]);
 
   const inspectedPin = useMemo(
@@ -107,8 +102,8 @@ export function InterventionDrawer({
 
   if (stage === 0) return null;
 
-  const activeOption = approvedOption ?? previewOption ?? REBALANCE_OPTIONS[0];
-  const baseTel = STAGE_TELEMETRY[stage];
+  const activeOption = approvedOption ?? previewOption ?? scenario.rebalanceOptions[0];
+  const baseTel = scenario.telemetry[stage];
   const livePeakPct =
     stage === 4 && approvedOption ? approvedOption.maxLoadingAfterPct : baseTel.peakLoadPct;
 
@@ -138,7 +133,7 @@ export function InterventionDrawer({
       aria-label="Map SCADA indicator HUD"
       className="absolute top-3 right-3 bottom-3 z-10 flex w-[316px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-lg border border-border-strong bg-card text-card-foreground shadow-sm"
     >
-      {/* 1. Compact LED + 4-Step Escalation Indicator */}
+      {/* 1. Compact LED + Clickable 4-Step Escalation Indicator */}
       <div className={`shrink-0 border-b px-3 py-2.5 ${headerTone}`}>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -161,31 +156,38 @@ export function InterventionDrawer({
               {baseTel.code}
             </span>
           </div>
-          <span className="rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[9px] font-semibold text-muted-foreground">
-            SIM · {DROGENBOS_TARGET.plantName}
+          <span className="truncate rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[9px] font-semibold text-muted-foreground">
+            SIM · {scenario.target.shortName}
           </span>
         </div>
 
+        {/* Clickable 4-stage scrubber */}
         <div className="mt-2 grid grid-cols-4 gap-1">
-          {STEP_LABELS.map((step) => {
-            const active = stage >= step.stage;
+          {([1, 2, 3, 4] as const).map((stepNum, i) => {
+            const active = stage >= stepNum;
             const segColor =
               !active
                 ? "bg-muted"
-                : step.stage === 4
+                : stepNum === 4
                   ? "bg-balanced"
-                  : step.stage === 3
+                  : stepNum === 3
                     ? "bg-critical"
-                    : step.stage === 2
+                    : stepNum === 2
                       ? "bg-warning"
                       : "bg-primary";
             return (
-              <div key={step.stage} className="space-y-0.5">
+              <button
+                key={stepNum}
+                type="button"
+                title={`Jump to Stage ${stepNum}`}
+                onClick={() => onJumpStage(stepNum)}
+                className="cursor-pointer space-y-0.5 text-center transition-opacity hover:opacity-80"
+              >
                 <div className={`h-1.5 w-full rounded-full transition-colors ${segColor}`} />
-                <div className="text-center font-mono text-[8.5px] font-semibold text-foreground-soft">
-                  {step.label}
+                <div className="truncate font-mono text-[8.5px] font-semibold text-foreground-soft">
+                  {scenario.stepLabels[i]}
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -193,13 +195,13 @@ export function InterventionDrawer({
 
       {/* 2. Live SCADA Telemetry Strip */}
       <div className="shrink-0 border-b border-border bg-background px-3 py-2">
-        <div className="flex items-center justify-between text-[10px]">
+        <div className="flex items-center justify-between text-[10.5px]">
           <span className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide text-muted-foreground">
             <Activity className="size-3" />
             Peak 380 kV
           </span>
           <span
-            className={`font-mono text-xs font-bold ${
+            className={`font-mono text-xs font-bold tabular-nums ${
               tone === "critical"
                 ? "text-critical"
                 : tone === "warning"
@@ -219,7 +221,7 @@ export function InterventionDrawer({
           <ThermalBar pct={livePeakPct} tone={tone} />
         </div>
 
-        <div className="mt-1.5 grid grid-cols-4 gap-1 text-center font-mono">
+        <div className="mt-1.5 grid grid-cols-4 gap-1 text-center font-mono tabular-nums">
           <div className="rounded border border-border bg-card py-1">
             <div className="text-[8px] uppercase text-muted-foreground">Freq</div>
             <div
@@ -266,8 +268,7 @@ export function InterventionDrawer({
       </div>
 
       {/* 3. Action Area + Compact Selected Signal Context */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-2 space-y-2 text-xs">
-        {/* Stage 3: Quick 1-Click Rebalance Selector + Link to Full Grid Balancer */}
+      <div className="flex min-h-0 flex-1 flex-col space-y-2 overflow-y-auto px-3 py-2 text-xs">
         {stage === 3 ? (
           <section className="space-y-1.5 rounded-lg border border-critical-border bg-critical-subtle p-2">
             <div className="flex items-center justify-between">
@@ -285,7 +286,7 @@ export function InterventionDrawer({
             </div>
 
             <div className="grid grid-cols-3 gap-1">
-              {REBALANCE_OPTIONS.map((opt) => {
+              {scenario.rebalanceOptions.map((opt) => {
                 const isSelected = activeOption?.id === opt.id;
                 return (
                   <button
@@ -301,7 +302,7 @@ export function InterventionDrawer({
                     <div className="font-mono text-[10px] font-bold text-foreground">
                       Opt {opt.code}
                     </div>
-                    <div className="font-mono text-xs font-bold text-balanced">
+                    <div className="font-mono text-xs font-bold tabular-nums text-balanced">
                       {opt.maxLoadingAfterPct}%
                     </div>
                     <div className="inline-flex items-center gap-0.5 font-mono text-[9px] text-muted-foreground">
@@ -326,7 +327,6 @@ export function InterventionDrawer({
           </section>
         ) : null}
 
-        {/* Stage 4: Compact Balanced Pill */}
         {stage === 4 && approvedOption ? (
           <section className="space-y-1.5 rounded-lg border border-balanced-border bg-balanced-subtle p-2">
             <div className="flex items-center justify-between gap-1">
@@ -338,7 +338,7 @@ export function InterventionDrawer({
                 <span className="font-mono text-[9px] text-muted-foreground">{approvedAt}</span>
               ) : null}
             </div>
-            <div className="flex items-center justify-between font-mono text-[10px]">
+            <div className="flex items-center justify-between font-mono text-[10px] tabular-nums">
               <span className="font-bold text-balanced">{approvedOption.maxLoadingAfterPct}% peak</span>
               <span className="font-bold text-balanced">
                 €{(approvedOption.avoidedVollMeurPerHr - approvedOption.estimatedCostMeurPerHr).toFixed(2)}M/h saved
@@ -350,9 +350,8 @@ export function InterventionDrawer({
           </section>
         ) : null}
 
-        {/* Selected Pin Context Card (click any dot on map to inspect) */}
         {inspectedPin ? (
-          <section className="rounded-lg border border-border-strong bg-background p-2 text-[11px]">
+          <section className="rounded-lg border border-border bg-background p-2 text-[11px]">
             <div className="flex items-center justify-between gap-1">
               <span className="font-mono text-[10px] font-bold text-foreground">
                 #{inspectedPin.index} · {inspectedPin.sourceLabel}
@@ -371,7 +370,6 @@ export function InterventionDrawer({
           </section>
         ) : null}
 
-        {/* Latest 6 Signal Rows + Direct Link to /signals */}
         <section className="space-y-1">
           <div className="flex items-center justify-between font-mono text-[9.5px] uppercase text-muted-foreground">
             <span>Latest Signals</span>

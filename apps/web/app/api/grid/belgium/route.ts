@@ -1,6 +1,7 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { NextResponse } from "next/server";
+import ods121Json from "../../../../data/elia-substations-ods121.json";
+import gridJson from "../../../../../engine/src/engine/grid/data/grid.json";
+import plantsJson from "../../../../../engine/src/engine/grid/data/power_plants.json";
 
 type RawBus = {
   id: number;
@@ -114,37 +115,6 @@ type BelgiumGridPayload = {
 };
 
 let cached: BelgiumGridPayload | null = null;
-
-function resolveEngineDataFile(filename: string): string {
-  const candidates = [
-    path.resolve(process.cwd(), "..", "engine", "src", "engine", "grid", "data", filename),
-    path.resolve(process.cwd(), "apps", "engine", "src", "engine", "grid", "data", filename),
-  ];
-  for (const p of candidates) {
-    try {
-      readFileSync(p, { flag: "r" });
-      return p;
-    } catch {
-      // next candidate
-    }
-  }
-  throw new Error(`Grid reference file not found: ${filename}`);
-}
-
-function readOptionalWebData<T>(filename: string): T | null {
-  const candidates = [
-    path.resolve(process.cwd(), "data", filename),
-    path.resolve(process.cwd(), "apps", "web", "data", filename),
-  ];
-  for (const p of candidates) {
-    try {
-      return JSON.parse(readFileSync(p, "utf-8")) as T;
-    } catch {
-      // optional
-    }
-  }
-  return null;
-}
 
 // Known planned-maintenance inactive Belgian lines (in addition to uc=true under-construction lines)
 const MAINTENANCE_INACTIVE_LINE_IDS = new Set<number>([14839, 3714]);
@@ -391,7 +361,7 @@ function normalizeFuel(rawFuel: string, name: string): BelgiumPlant["fuel"] {
 function loadBelgiumGrid(): BelgiumGridPayload {
   if (cached) return cached;
 
-  const gridRaw = JSON.parse(readFileSync(resolveEngineDataFile("grid.json"), "utf-8")) as {
+  const gridRaw = gridJson as unknown as {
     dataset: string;
     license: string;
     attribution: string;
@@ -400,10 +370,10 @@ function loadBelgiumGrid(): BelgiumGridPayload {
     lines: RawLine[];
     links: RawLink[];
   };
-  const plantsRaw = JSON.parse(readFileSync(resolveEngineDataFile("power_plants.json"), "utf-8")) as {
+  const plantsRaw = plantsJson as unknown as {
     plants?: RawPlant[];
   };
-  const ods121Raw = readOptionalWebData<{ substations: RawOds121[] }>("elia-substations-ods121.json");
+  const ods121Raw = ods121Json as unknown as { substations: RawOds121[] };
 
   const allBuses = new Map<number, RawBus>(gridRaw.buses.map((b) => [b.id, b]));
   const beBusIds = new Set<number>(

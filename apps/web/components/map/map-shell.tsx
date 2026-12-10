@@ -11,6 +11,7 @@ import { ChatWidget } from "@/components/chat/chat-widget";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
 import { eventQueries } from "@/lib/queries/events";
+import { SIMULATION_SCENARIOS, type ScenarioId } from "./attack-simulation";
 import {
   AssetInspectorCard,
   type BelgiumGridData,
@@ -32,7 +33,7 @@ function MapLoading() {
 
 const MapView = dynamic(() => import("./map-view"), { ssr: false, loading: MapLoading });
 
-/** The home page map shell: Belgium Elia infrastructure, live attack simulation, and event pins. */
+/** The home page map shell: Belgium Elia infrastructure, 4 live crisis simulations, and event pins. */
 export function MapShell() {
   const { state: sidebarState, isMobile } = useSidebar();
   const cover = isMobile
@@ -42,7 +43,11 @@ export function MapShell() {
       : "var(--sidebar-width-icon)";
 
   const {
+    scenarioId,
+    scenario,
+    selectScenario,
     simStage,
+    jumpToStage,
     autoPlay,
     setAutoPlay,
     selectedPinId,
@@ -97,6 +102,7 @@ export function MapShell() {
           panelRef={panelRef}
           grid={gridQuery.data}
           toggles={toggles}
+          scenario={scenario}
           simStage={simStage}
           previewOption={simStage >= 3 ? (approvedOption ?? previewOption) : null}
           selectedPinId={selectedPinId}
@@ -105,11 +111,28 @@ export function MapShell() {
           onInspectAsset={setInspectedAsset}
         />
 
-        {/* Floating Top-Left Cloudflare-Style Indicator Control Bar */}
+        {/* Floating Top-Left Cloudflare-Style Scenario & Layer Control Bar */}
         <div
           style={{ left: `calc(${cover} + 0.75rem)` }}
           className="absolute top-3 z-10 flex max-w-[calc(100%-22rem)] flex-wrap items-center gap-1.5 rounded-lg border border-border-strong bg-card px-2.5 py-1.5 shadow-sm max-md:left-3 max-md:max-w-[calc(100%-1.5rem)]"
         >
+          {/* 4-Scenario Selector */}
+          <select
+            aria-label="Select crisis simulation scenario"
+            value={scenarioId}
+            onChange={(e) => {
+              setSelectedKey(null);
+              selectScenario(e.target.value as ScenarioId, simStage > 0);
+            }}
+            className="h-7 max-w-[178px] cursor-pointer rounded-md border border-border-strong bg-background px-2 text-[11.5px] font-semibold text-foreground outline-none focus:border-primary"
+          >
+            {SIMULATION_SCENARIOS.map((sc) => (
+              <option key={sc.id} value={sc.id}>
+                {sc.category}: {sc.shortTitle}
+              </option>
+            ))}
+          </select>
+
           {simStage === 0 ? (
             <Button
               size="sm"
@@ -117,15 +140,15 @@ export function MapShell() {
                 setSelectedKey(null);
                 startSimulation();
               }}
-              className="h-7 gap-1.5 rounded-md bg-brand-orange px-3 text-xs font-semibold text-white hover:bg-warning"
+              className="h-7 gap-1.5 rounded-md bg-brand-orange px-2.5 text-xs font-semibold text-white hover:bg-warning"
             >
               <Play className="size-3.5" />
-              Simulate Attack
+              Simulate
             </Button>
           ) : (
             <>
               <span
-                className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[10.5px] font-bold ${
+                className={`inline-flex items-center rounded-md px-2 py-1 font-mono text-[10.5px] font-bold tabular-nums ${
                   simStage === 3
                     ? "bg-critical text-critical-foreground"
                     : simStage === 2
@@ -135,7 +158,7 @@ export function MapShell() {
                         : "bg-primary text-primary-foreground"
                 }`}
               >
-                <span>{visiblePins.length} posts</span>
+                {visiblePins.length} posts
               </span>
               {simStage < 3 ? (
                 <Button size="xs" variant="secondary" onClick={() => setAutoPlay((p) => !p)} className="h-7 gap-1">
@@ -146,7 +169,7 @@ export function MapShell() {
               {simStage < 3 ? (
                 <Button size="xs" onClick={nextStage} className="h-7 gap-1">
                   <SkipForward className="size-3" />
-                  Stage {simStage + 1}/3
+                  S{simStage + 1}/3
                 </Button>
               ) : null}
               <Button size="xs" variant="outline" onClick={() => fly({ kind: "incident" })} className="h-7 gap-1">
@@ -182,29 +205,28 @@ export function MapShell() {
             </Button>
           </div>
 
-          <span className="h-4 w-px bg-border max-lg:hidden" />
+          <span className="h-4 w-px bg-border max-xl:hidden" />
 
           {/* Color-Swatched Infrastructure Layer Toggles */}
-          <div className="flex flex-wrap items-center gap-1 text-xs max-lg:hidden">
+          <div className="flex flex-wrap items-center gap-1 text-xs max-xl:hidden">
             {(
               [
-                ["activeLines", "TSO 380/220", "bg-[#1660ca]"],
-                ["dsoNetwork", "DSO + 70–150kV", "bg-[#0d9488]"],
-                ["windSolar", "Wind/Solar", "bg-[#06b6d4]"],
+                ["activeLines", "380/220kV", "bg-[#0051c3]"],
+                ["dsoNetwork", "DSO+150kV", "bg-[#0d9488]"],
+                ["windSolar", "Wind/PV", "bg-[#06b6d4]"],
                 ["inactiveLines", "Inactive", "bg-muted-foreground"],
                 ["plants", `Plants ${summary?.plants ?? ""}`, "bg-[#6d28d9]"],
-                ["substations", "Substations", "border border-foreground bg-card"],
+                ["substations", "Nodes", "border border-foreground bg-card"],
               ] as const
             ).map(([key, label, swatch]) => (
               <button
                 key={key}
                 type="button"
                 onClick={() => setToggles((t) => ({ ...t, [key]: !t[key] }))}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${
-                  toggles[key]
-                    ? "border-primary-border bg-primary-subtle text-primary"
-                    : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
-                }`}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${toggles[key]
+                  ? "border-primary-border bg-primary-subtle text-primary"
+                  : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                  }`}
               >
                 <span className={`size-2 rounded-full ${swatch}`} />
                 {label}
@@ -224,11 +246,13 @@ export function MapShell() {
           />
         ) : (
           <InterventionDrawer
+            scenario={scenario}
             stage={simStage}
             selectedPinId={selectedPinId}
             previewOption={previewOption}
             approvedOption={approvedOption}
             approvedAt={approvedAt}
+            onJumpStage={jumpToStage}
             onSelectPin={selectPinAndFocus}
             onPreviewOption={(opt) => {
               setPreviewOption(opt);

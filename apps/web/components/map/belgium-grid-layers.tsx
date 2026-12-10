@@ -14,12 +14,12 @@ import {
 import { useEffect, useMemo } from "react";
 import { Layer, Marker, Source, useMap } from "react-map-gl/maplibre";
 import {
-  DROGENBOS_TARGET,
   type RebalanceOption,
   type SimNewsPin,
   type SimStage,
+  type SimulationScenario,
   stagePinSeverity,
-  visibleSimPins,
+  visibleScenarioPins,
 } from "./attack-simulation";
 import { BELGIUM_BOUNDS, ELIA_GROUP_BOUNDS } from "./config";
 
@@ -147,12 +147,14 @@ function plantStyle(plant: BelgiumPlant): { bg: string; label: string } {
   }
 }
 
-/** Smoothly zooms MapLibre camera to Belgium, Elia Group, Drogenbos incident region, or a specific pin. */
+/** Smoothly zooms MapLibre camera to Belgium, Elia Group, active scenario region, or a specific pin. */
 export function MapCameraController({
   cameraTarget,
+  scenario,
   hasDrawer,
 }: {
   cameraTarget: CameraTarget | null;
+  scenario: SimulationScenario;
   hasDrawer: boolean;
 }) {
   const { current } = useMap();
@@ -162,7 +164,7 @@ export function MapCameraController({
     const map = current?.getMap();
     if (!map) return;
 
-    const rightPad = hasDrawer ? 330 : 32;
+    const rightPad = hasDrawer ? 336 : 32;
     if (cameraTarget.kind === "belgium") {
       map.fitBounds(
         [BELGIUM_BOUNDS[0], BELGIUM_BOUNDS[1], BELGIUM_BOUNDS[2], BELGIUM_BOUNDS[3]],
@@ -175,8 +177,8 @@ export function MapCameraController({
       );
     } else if (cameraTarget.kind === "incident") {
       map.flyTo({
-        center: DROGENBOS_TARGET.zoomCenter,
-        zoom: DROGENBOS_TARGET.zoomLevel,
+        center: scenario.target.zoomCenter,
+        zoom: scenario.target.zoomLevel,
         padding: { top: 72, bottom: 36, left: 32, right: rightPad },
         duration: 1200,
         essential: true,
@@ -184,13 +186,13 @@ export function MapCameraController({
     } else if (cameraTarget.kind === "pin" && cameraTarget.lon != null && cameraTarget.lat != null) {
       map.flyTo({
         center: [cameraTarget.lon, cameraTarget.lat],
-        zoom: cameraTarget.zoom ?? 12.2,
+        zoom: cameraTarget.zoom ?? 11.8,
         padding: { top: 72, bottom: 36, left: 32, right: rightPad },
         duration: 750,
         essential: true,
       });
     }
-  }, [cameraTarget, current, hasDrawer]);
+  }, [cameraTarget, current, hasDrawer, scenario.target.zoomCenter, scenario.target.zoomLevel]);
 
   return null;
 }
@@ -261,6 +263,7 @@ export function AssetInspectorCard({
 export function BelgiumGridLayers({
   grid,
   toggles,
+  scenario,
   simStage,
   previewOption,
   selectedPinId,
@@ -268,17 +271,20 @@ export function BelgiumGridLayers({
 }: {
   grid: BelgiumGridData | undefined;
   toggles: LayerToggles;
+  scenario: SimulationScenario;
   simStage: SimStage;
   previewOption: RebalanceOption | null;
   selectedPinId: string | null;
   onInspectAsset: (asset: InspectedAsset) => void;
 }) {
-  // Compute dynamic visual state for each Belgian TSO line based on simulation stage & rebalancing option
+  const target = scenario.target;
+
+  // Compute dynamic visual state for each Belgian TSO line based on active scenario, stage & rebalancing option
   const styledLines = useMemo<{ type: "FeatureCollection"; features: GeoLineFeature[] } | null>(() => {
     if (!grid) return null;
-    const tripped = new Set(DROGENBOS_TARGET.trippedLineIds);
-    const stressed = new Set(DROGENBOS_TARGET.stressedLineIds);
-    const overloaded = new Set(DROGENBOS_TARGET.overloadedLineIds);
+    const tripped = new Set(target.trippedLineIds);
+    const stressed = new Set(target.stressedLineIds);
+    const overloaded = new Set(target.overloadedLineIds);
     const rerouted = new Set(
       (simStage === 3 || simStage === 4) && previewOption ? previewOption.rerouteLineIds : [],
     );
@@ -322,9 +328,9 @@ export function BelgiumGridLayers({
       });
     }
     return { type: "FeatureCollection", features };
-  }, [grid, toggles.activeLines, toggles.inactiveLines, simStage, previewOption]);
+  }, [grid, toggles.activeLines, toggles.inactiveLines, simStage, previewOption, target]);
 
-  const simPins = useMemo<SimNewsPin[]>(() => visibleSimPins(simStage), [simStage]);
+  const simPins = useMemo<SimNewsPin[]>(() => visibleScenarioPins(scenario, simStage), [scenario, simStage]);
   const pinSev = stagePinSeverity(simStage);
 
   const simPinsGeoJson = useMemo<{ type: "FeatureCollection"; features: GeoPointFeature[] } | null>(() => {
@@ -708,8 +714,8 @@ export function BelgiumGridLayers({
               "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 3.2, 11, 5.2],
               "circle-color": [
                 "case",
-                ["==", ["get", "id"], DROGENBOS_TARGET.substationId],
-                simStage === 3 ? "#c92a28" : simStage === 2 ? "#d97706" : "#1660ca",
+                ["==", ["get", "id"], target.substationId],
+                simStage === 3 ? "#d92d20" : simStage === 2 ? "#d9680b" : "#0051c3",
                 ["==", ["get", "status"], "inactive"],
                 "#9aa3af",
                 "#ffffff",
@@ -783,25 +789,77 @@ export function BelgiumGridLayers({
         </Marker>
       ) : null}
 
-      {/* On-Map Live Corridor Telemetry Badges */}
+      {/* On-Map Live Corridor Telemetry Badges & Active Scenario Target Epicenter */}
+      {simStage > 0 ? (
+        <Marker longitude={target.lon} latitude={target.lat} anchor="center">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onInspectAsset({
+                name: target.plantName,
+                kind: target.assetKind,
+                operator: "Elia / Belgian Grid",
+                metric: `-${target.capacityMw} MW impact · ${target.substationName}`,
+                status: simStage === 3 ? "TRIPPED" : simStage === 4 ? "ISOLATED" : simStage === 2 ? "ALERT" : "MONITOR",
+                source: `Scenario: ${scenario.shortTitle}`,
+                coords: `${target.lat.toFixed(3)}°N, ${target.lon.toFixed(3)}°E`,
+              });
+            }}
+            className="relative flex cursor-pointer items-center"
+          >
+            {(simStage === 2 || simStage === 3) && (
+              <span
+                className={`absolute -inset-2.5 rounded-full animate-ping ${
+                  simStage === 3 ? "bg-critical-border" : "bg-warning-border"
+                }`}
+              />
+            )}
+            <div
+              className={`relative flex items-center gap-1.5 rounded-md border-2 px-2 py-0.5 text-[10.5px] font-bold shadow-md whitespace-nowrap ${
+                simStage === 3
+                  ? "border-card bg-critical text-critical-foreground"
+                  : simStage === 2
+                    ? "border-card bg-warning text-warning-foreground"
+                    : simStage === 4
+                      ? "border-balanced-border bg-balanced-subtle text-balanced"
+                      : "border-card bg-primary text-primary-foreground"
+              }`}
+            >
+              <Zap className="size-3 shrink-0" />
+              <span>{target.shortName}</span>
+              <span className="font-mono text-[9.5px] tabular-nums">
+                {simStage === 3
+                  ? `-${target.capacityMw} MW`
+                  : simStage === 2
+                    ? `${scenario.telemetry[2].peakLoadPct}%`
+                    : simStage === 4
+                      ? "ISOLATED"
+                      : "WATCH"}
+              </span>
+            </div>
+          </button>
+        </Marker>
+      ) : null}
+
       {simStage === 3 ? (
         <>
           <Marker
-            longitude={DROGENBOS_TARGET.trippedMarkerCoord[0]}
-            latitude={DROGENBOS_TARGET.trippedMarkerCoord[1]}
+            longitude={target.trippedMarkerCoord[0]}
+            latitude={target.trippedMarkerCoord[1]}
             anchor="center"
           >
-            <div className="pointer-events-none rounded border-2 border-card bg-critical px-1.5 py-0.5 font-mono text-[10px] font-bold text-critical-foreground shadow-md">
-              ✕ 5384 TRIP
+            <div className="pointer-events-none rounded border-2 border-card bg-critical px-1.5 py-0.5 font-mono text-[10px] font-bold text-critical-foreground shadow-sm">
+              ✕ {target.trippedLabel} TRIP
             </div>
           </Marker>
           <Marker
-            longitude={DROGENBOS_TARGET.overloadMarkerCoord[0]}
-            latitude={DROGENBOS_TARGET.overloadMarkerCoord[1]}
+            longitude={target.overloadMarkerCoord[0]}
+            latitude={target.overloadMarkerCoord[1]}
             anchor="center"
           >
-            <div className="pointer-events-none rounded border-2 border-card bg-critical px-1.5 py-0.5 font-mono text-[10px] font-bold text-critical-foreground shadow-md">
-              ▲ 112% LOAD
+            <div className="pointer-events-none rounded border-2 border-card bg-critical px-1.5 py-0.5 font-mono text-[10px] font-bold text-critical-foreground shadow-sm">
+              ▲ {target.overloadBadgePct}% LOAD
             </div>
           </Marker>
         </>
@@ -813,108 +871,56 @@ export function BelgiumGridLayers({
           latitude={previewOption.rerouteMarkerCoord[1]}
           anchor="center"
         >
-          <div className="pointer-events-none rounded border-2 border-card bg-balanced px-1.5 py-0.5 font-mono text-[10px] font-bold text-balanced-foreground shadow-md">
+          <div className="pointer-events-none rounded border-2 border-card bg-balanced px-1.5 py-0.5 font-mono text-[10px] font-bold text-balanced-foreground shadow-sm">
             {simStage === 4 ? "✓" : "→"} {previewOption.code} · {previewOption.maxLoadingAfterPct}%
           </div>
         </Marker>
       ) : null}
 
-      {/* 6. Fuel-Typed Clickable Belgian Power Plants (Nuclear, Offshore Wind, Hydro, Gas, Solar, BESS, Biomass) */}
-      {grid && toggles.plants
+      {/* 6. Fuel-Typed Clickable Belgian Power Plants (shown cleanly on overview) */}
+      {grid && toggles.plants && simStage === 0
         ? grid.plants.map((p) => {
-            const isTarget = p.name.toUpperCase().includes("DROGENBOS");
-            if (!isTarget && simStage > 0) return null;
             const style = plantStyle(p);
             const isFlagship =
               p.fuel === "Nuclear" ||
               p.fuel === "Hydro" ||
               p.id === "be-offshore-pe-island" ||
-              p.id === "be-offshore-seamade";
+              p.id === "be-offshore-seamade" ||
+              p.name.toUpperCase().includes("DROGENBOS");
 
             return (
               <Marker key={p.id} longitude={p.lon} latitude={p.lat} anchor="center">
-                {isTarget ? (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onInspectAsset({
-                        name: p.name,
-                        kind: p.fuel,
-                        operator: p.operator,
-                        metric: `${p.capacity_mw} MW · ${p.grid_level}`,
-                        status: simStage === 3 ? "TRIPPED" : simStage === 4 ? "ISOLATED" : "ACTIVE",
-                        source: "Elia / JRC Plant Registry",
-                        coords: `${p.lat.toFixed(3)}°N, ${p.lon.toFixed(3)}°E`,
-                      });
-                    }}
-                    className="relative flex cursor-pointer items-center"
-                  >
-                    {(simStage === 2 || simStage === 3) && (
-                      <span
-                        className={`absolute -inset-2.5 rounded-full animate-ping ${
-                          simStage === 3 ? "bg-critical-border" : "bg-warning-border"
-                        }`}
-                      />
-                    )}
-                    <div
-                      title={`${p.name} (${p.capacity_mw} MW ${p.fuel})`}
-                      className={`relative flex items-center gap-1 rounded-md border-2 px-2 py-0.5 text-[10.5px] font-bold shadow-md whitespace-nowrap ${
-                        simStage === 3
-                          ? "border-card bg-critical text-critical-foreground"
-                          : simStage === 2
-                            ? "border-card bg-warning text-warning-foreground"
-                            : simStage === 4
-                              ? "border-balanced-border bg-balanced-subtle text-balanced"
-                              : "border-card bg-[#c2410c] text-white"
-                      }`}
-                    >
-                      <Flame className="size-3 shrink-0" />
-                      <span>DROGENBOS</span>
-                      <span className="font-mono text-[9.5px]">
-                        {simStage === 3
-                          ? "-465 MW"
-                          : simStage === 2
-                            ? "91%"
-                            : simStage === 4
-                              ? "ISOLATED"
-                              : `${p.capacity_mw} MW`}
-                      </span>
-                    </div>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    title={`${p.name} · ${p.capacity_mw} MW (${p.fuel})`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onInspectAsset({
-                        name: p.name,
-                        kind: style.label,
-                        operator: p.operator,
-                        metric: `${p.capacity_mw} MW · ${p.grid_level}`,
-                        status:
-                          p.status === "under_construction"
-                            ? "UNDER CONST."
-                            : p.status === "decommissioning"
-                              ? "DECOMM."
-                              : "ACTIVE",
-                        source: "2026 BE Generation Fleet",
-                        coords: `${p.lat.toFixed(3)}°N, ${p.lon.toFixed(3)}°E`,
-                      });
-                    }}
-                    className={`group flex cursor-pointer items-center gap-1 rounded-full border shadow-sm transition-transform hover:scale-115 ${
-                      isFlagship ? "px-1.5 py-0.5" : "p-1"
-                    } ${style.bg}`}
-                  >
-                    <PlantFuelIcon fuel={p.fuel} className="size-3 shrink-0" />
-                    {isFlagship ? (
-                      <span className="font-mono text-[9px] font-bold whitespace-nowrap">
-                        {p.name.split(" ")[0]} {p.status === "active" ? `${p.capacity_mw}` : ""}
-                      </span>
-                    ) : null}
-                  </button>
-                )}
+                <button
+                  type="button"
+                  title={`${p.name} · ${p.capacity_mw} MW (${p.fuel})`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onInspectAsset({
+                      name: p.name,
+                      kind: style.label,
+                      operator: p.operator,
+                      metric: `${p.capacity_mw} MW · ${p.grid_level}`,
+                      status:
+                        p.status === "under_construction"
+                          ? "UNDER CONST."
+                          : p.status === "decommissioning"
+                            ? "DECOMM."
+                            : "ACTIVE",
+                      source: "2026 BE Generation Fleet",
+                      coords: `${p.lat.toFixed(3)}°N, ${p.lon.toFixed(3)}°E`,
+                    });
+                  }}
+                  className={`group flex cursor-pointer items-center gap-1 rounded-full border shadow-xs transition-transform hover:scale-115 ${
+                    isFlagship ? "px-1.5 py-0.5" : "p-1"
+                  } ${style.bg}`}
+                >
+                  <PlantFuelIcon fuel={p.fuel} className="size-3 shrink-0" />
+                  {isFlagship ? (
+                    <span className="font-mono text-[9px] font-bold whitespace-nowrap">
+                      {p.name.split(" ")[0]} {p.status === "active" ? `${p.capacity_mw}` : ""}
+                    </span>
+                  ) : null}
+                </button>
               </Marker>
             );
           })

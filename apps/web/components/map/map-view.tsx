@@ -18,6 +18,7 @@ import {
   type RebalanceOption,
   type SimNewsPin,
   type SimStage,
+  type SimulationScenario,
 } from "./attack-simulation";
 import {
   type BelgiumGridData,
@@ -82,6 +83,7 @@ export default function MapView({
   panelRef,
   grid,
   toggles,
+  scenario,
   simStage,
   previewOption,
   selectedPinId,
@@ -96,6 +98,7 @@ export default function MapView({
   panelRef: RefObject<HTMLElement | null>;
   grid: BelgiumGridData | undefined;
   toggles: LayerToggles;
+  scenario: SimulationScenario;
   simStage: SimStage;
   previewOption: RebalanceOption | null;
   selectedPinId: string | null;
@@ -210,10 +213,11 @@ export default function MapView({
       style={{ position: "absolute", inset: 0 }}
     >
       <SidebarPadding cover={cover} />
-      <MapCameraController cameraTarget={cameraTarget} hasDrawer={simStage > 0} />
+      <MapCameraController cameraTarget={cameraTarget} scenario={scenario} hasDrawer={simStage > 0} />
       <BelgiumGridLayers
         grid={grid}
         toggles={toggles}
+        scenario={scenario}
         simStage={simStage}
         previewOption={previewOption}
         selectedPinId={selectedPinId}

@@ -10,18 +10,22 @@ import {
   useState,
 } from "react";
 import {
-  REBALANCE_OPTIONS,
+  getScenario,
   type RebalanceOption,
+  type ScenarioId,
   type SimNewsPin,
   type SimStage,
-  visibleSimPins,
+  type SimulationScenario,
+  visibleScenarioPins,
 } from "./attack-simulation";
 import type { CameraTarget, LayerToggles } from "./belgium-grid-layers";
 
-const DEFAULT_REBALANCE_OPTION: RebalanceOption | null = REBALANCE_OPTIONS[0] ?? null;
-
 type SimulationContextValue = {
+  scenarioId: ScenarioId;
+  scenario: SimulationScenario;
+  selectScenario: (id: ScenarioId, autoStart?: boolean) => void;
   simStage: SimStage;
+  jumpToStage: (stage: SimStage) => void;
   autoPlay: boolean;
   setAutoPlay: (v: boolean | ((prev: boolean) => boolean)) => void;
   selectedPinId: string | null;
@@ -35,7 +39,7 @@ type SimulationContextValue = {
   toggles: LayerToggles;
   setToggles: (v: LayerToggles | ((prev: LayerToggles) => LayerToggles)) => void;
   visiblePins: SimNewsPin[];
-  startSimulation: () => void;
+  startSimulation: (idOverride?: ScenarioId) => void;
   nextStage: () => void;
   resetSimulation: () => void;
   selectPinAndFocus: (pin: SimNewsPin) => void;
@@ -45,6 +49,9 @@ type SimulationContextValue = {
 const SimulationContext = createContext<SimulationContextValue | null>(null);
 
 export function SimulationProvider({ children }: { children: ReactNode }) {
+  const [scenarioId, setScenarioId] = useState<ScenarioId>("drogenbos_attack");
+  const scenario = useMemo(() => getScenario(scenarioId), [scenarioId]);
+
   const [toggles, setToggles] = useState<LayerToggles>({
     activeLines: true,
     inactiveLines: true,
@@ -57,7 +64,9 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
   const [simStage, setSimStage] = useState<SimStage>(0);
   const [autoPlay, setAutoPlay] = useState(false);
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null);
-  const [previewOption, setPreviewOption] = useState<RebalanceOption | null>(DEFAULT_REBALANCE_OPTION);
+  const [previewOption, setPreviewOption] = useState<RebalanceOption | null>(
+    scenario.rebalanceOptions[0] ?? null,
+  );
   const [approvedOption, setApprovedOption] = useState<RebalanceOption | null>(null);
   const [approvedAt, setApprovedAt] = useState<string | null>(null);
   const [cameraTarget, setCameraTarget] = useState<CameraTarget | null>(null);
@@ -75,23 +84,82 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
         setSelectedPinId(null);
         if (next === 3) {
           setAutoPlay(false);
-          setPreviewOption(DEFAULT_REBALANCE_OPTION);
+          setPreviewOption(scenario.rebalanceOptions[0] ?? null);
         }
         return next;
       });
     }, 4500);
     return () => window.clearTimeout(timer);
-  }, [autoPlay, simStage]);
+  }, [autoPlay, simStage, scenario]);
 
-  const startSimulation = useCallback(() => {
-    setApprovedOption(null);
-    setApprovedAt(null);
-    setPreviewOption(DEFAULT_REBALANCE_OPTION);
-    setSelectedPinId(null);
-    setSimStage(1);
-    setAutoPlay(true);
-    fly({ kind: "incident" });
-  }, [fly]);
+  const startSimulation = useCallback(
+    (idOverride?: ScenarioId) => {
+      const activeScen = idOverride ? getScenario(idOverride) : scenario;
+      if (idOverride) setScenarioId(idOverride);
+      setApprovedOption(null);
+      setApprovedAt(null);
+      setPreviewOption(activeScen.rebalanceOptions[0] ?? null);
+      setSelectedPinId(null);
+      setSimStage(1);
+      setAutoPlay(true);
+      fly({ kind: "incident" });
+    },
+    [fly, scenario],
+  );
+
+  const selectScenario = useCallback(
+    (id: ScenarioId, autoStart = false) => {
+      const nextScen = getScenario(id);
+      setScenarioId(id);
+      setApprovedOption(null);
+      setApprovedAt(null);
+      setPreviewOption(nextScen.rebalanceOptions[0] ?? null);
+      setSelectedPinId(null);
+      if (autoStart || simStage > 0) {
+        setSimStage(1);
+        setAutoPlay(true);
+        fly({ kind: "incident" });
+      }
+    },
+    [fly, simStage],
+  );
+
+  const jumpToStage = useCallback(
+    (stage: SimStage) => {
+      setSelectedPinId(null);
+      if (stage === 0) {
+        setAutoPlay(false);
+        setSimStage(0);
+        setApprovedOption(null);
+        setApprovedAt(null);
+        fly({ kind: "belgium" });
+        return;
+      }
+      if (stage === 4) {
+        const opt = approvedOption ?? previewOption ?? scenario.rebalanceOptions[0] ?? null;
+        if (opt) {
+          setAutoPlay(false);
+          setPreviewOption(opt);
+          setApprovedOption(opt);
+          setApprovedAt(
+            new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+          );
+          setSimStage(4);
+          fly({ kind: "belgium" });
+        }
+        return;
+      }
+      setApprovedOption(null);
+      setApprovedAt(null);
+      setSimStage(stage);
+      setAutoPlay(false);
+      if (stage === 3) {
+        setPreviewOption(scenario.rebalanceOptions[0] ?? null);
+      }
+      fly({ kind: "incident" });
+    },
+    [approvedOption, previewOption, scenario, fly],
+  );
 
   const nextStage = useCallback(() => {
     if (simStage === 0) {
@@ -104,10 +172,10 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
       setSimStage(next);
       if (next === 3) {
         setAutoPlay(false);
-        setPreviewOption(DEFAULT_REBALANCE_OPTION);
+        setPreviewOption(scenario.rebalanceOptions[0] ?? null);
       }
     }
-  }, [simStage, startSimulation]);
+  }, [simStage, startSimulation, scenario]);
 
   const resetSimulation = useCallback(() => {
     setAutoPlay(false);
@@ -115,14 +183,14 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
     setSelectedPinId(null);
     setApprovedOption(null);
     setApprovedAt(null);
-    setPreviewOption(DEFAULT_REBALANCE_OPTION);
+    setPreviewOption(scenario.rebalanceOptions[0] ?? null);
     fly({ kind: "belgium" });
-  }, [fly]);
+  }, [fly, scenario]);
 
   const selectPinAndFocus = useCallback(
     (pin: SimNewsPin) => {
       setSelectedPinId(pin.id);
-      fly({ kind: "pin", lon: pin.lon, lat: pin.lat, zoom: 12.2 });
+      fly({ kind: "pin", lon: pin.lon, lat: pin.lat, zoom: 11.8 });
     },
     [fly],
   );
@@ -141,11 +209,15 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
     [fly],
   );
 
-  const visiblePins = useMemo(() => visibleSimPins(simStage), [simStage]);
+  const visiblePins = useMemo(() => visibleScenarioPins(scenario, simStage), [scenario, simStage]);
 
   const value = useMemo<SimulationContextValue>(
     () => ({
+      scenarioId,
+      scenario,
+      selectScenario,
       simStage,
+      jumpToStage,
       autoPlay,
       setAutoPlay,
       selectedPinId,
@@ -166,7 +238,11 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
       approveOption,
     }),
     [
+      scenarioId,
+      scenario,
+      selectScenario,
       simStage,
+      jumpToStage,
       autoPlay,
       selectedPinId,
       previewOption,

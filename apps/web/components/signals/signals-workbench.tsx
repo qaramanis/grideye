@@ -16,11 +16,9 @@ import {
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import {
-  DROGENBOS_TARGET,
-  SIM_NEWS_PINS,
+  SIMULATION_SCENARIOS,
   type SimNewsPin,
   type SimSourceType,
-  STAGE_TELEMETRY,
 } from "@/components/map/attack-simulation";
 import { useSimulation } from "@/components/map/simulation-context";
 import { Button } from "@/components/ui/button";
@@ -38,6 +36,9 @@ function SourceIcon({ type }: { type: SimSourceType }) {
 export function SignalsWorkbench() {
   const router = useRouter();
   const {
+    scenarioId,
+    scenario,
+    selectScenario,
     simStage,
     autoPlay,
     setAutoPlay,
@@ -53,8 +54,7 @@ export function SignalsWorkbench() {
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
   const [query, setQuery] = useState("");
 
-  // Show active stage pins (or full 72-post dataset preview when idle so the page is immediately rich)
-  const activePins = simStage > 0 ? visiblePins : SIM_NEWS_PINS;
+  const activePins = simStage > 0 ? visiblePins : scenario.pins;
   const reversedPins = useMemo(() => [...activePins].reverse(), [activePins]);
 
   const counts = useMemo(() => {
@@ -82,7 +82,7 @@ export function SignalsWorkbench() {
     [activePins, filtered, reversedPins, selectedPinId],
   );
 
-  const tel = STAGE_TELEMETRY[simStage];
+  const tel = scenario.telemetry[simStage];
   const stageBadgeTone =
     simStage === 3
       ? "bg-critical text-critical-foreground"
@@ -100,25 +100,53 @@ export function SignalsWorkbench() {
 
   return (
     <div className="space-y-4">
+      {/* Cloudflare Scenario Selector Strip */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {SIMULATION_SCENARIOS.map((sc) => {
+          const active = sc.id === scenarioId;
+          return (
+            <button
+              key={sc.id}
+              type="button"
+              onClick={() => selectScenario(sc.id, simStage > 0)}
+              className={`cursor-pointer rounded-md border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                active
+                  ? "border-primary-border bg-primary-subtle text-primary"
+                  : "border-border bg-card text-foreground-soft hover:bg-muted hover:text-foreground"
+              }`}
+            >
+              <span className="mr-1.5 font-mono text-[10px] uppercase text-muted-foreground">
+                {sc.category}
+              </span>
+              {sc.shortTitle}
+            </button>
+          );
+        })}
+      </div>
+
       {/* Top Indicator Control Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-strong bg-card px-4 py-3 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3 shadow-xs">
         <div className="flex flex-wrap items-center gap-2.5">
           <span className={`rounded-md px-2 py-1 font-mono text-xs font-bold ${stageBadgeTone}`}>
             {simStage === 0 ? "IDLE · PREVIEW" : tel.code}
           </span>
           <h1 className="text-base font-bold tracking-tight text-foreground">
-            Signal Messages · {DROGENBOS_TARGET.plantName}
+            {scenario.title}
           </h1>
-          <span className="rounded border border-border bg-muted px-2 py-0.5 font-mono text-[11px] font-semibold text-muted-foreground">
+          <span className="rounded border border-border bg-muted px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-muted-foreground">
             SIM · {activePins.length} posts
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
           {simStage === 0 ? (
-            <Button size="sm" onClick={startSimulation} className="gap-1.5">
+            <Button
+              size="sm"
+              onClick={() => startSimulation()}
+              className="gap-1.5 bg-brand-orange text-white hover:bg-warning"
+            >
               <Play className="size-3.5" />
-              Simulate Attack
+              Simulate
             </Button>
           ) : (
             <>
@@ -152,9 +180,9 @@ export function SignalsWorkbench() {
         {(
           [
             ["all", "All Signals", activePins.length, "bg-foreground"],
-            ["social", "Social (Unverified)", counts.social, "bg-primary"],
-            ["local_news", "Local Press", counts.local_news, "bg-warning"],
-            ["police_alert", "Police / Fire", counts.police_alert, "bg-warning"],
+            ["social", "Social / OSINT", counts.social, "bg-primary"],
+            ["local_news", "Press Wire", counts.local_news, "bg-warning"],
+            ["police_alert", "Authority / CCB", counts.police_alert, "bg-warning"],
             ["grid_telemetry", "SCADA Trips", counts.grid_telemetry, "bg-critical"],
           ] as const
         ).map(([key, label, count, dot]) => {
@@ -165,7 +193,7 @@ export function SignalsWorkbench() {
               key={key}
               type="button"
               onClick={() => setSourceFilter(key)}
-              className={`cursor-pointer rounded-xl border p-3 text-left transition-colors ${
+              className={`cursor-pointer rounded-lg border p-3 text-left transition-colors ${
                 active
                   ? "border-primary-border bg-primary-subtle ring-1 ring-primary"
                   : "border-border bg-card hover:border-border-strong"
@@ -176,7 +204,7 @@ export function SignalsWorkbench() {
                   <span className={`size-2 rounded-full ${dot}`} />
                   {label}
                 </span>
-                <span className="font-mono text-sm font-bold text-foreground">{count}</span>
+                <span className="font-mono text-sm font-bold tabular-nums text-foreground">{count}</span>
               </div>
               <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
                 <div className={`h-full rounded-full ${dot}`} style={{ width: `${pct}%` }} />
@@ -186,10 +214,9 @@ export function SignalsWorkbench() {
         })}
       </div>
 
-      {/* Master-Detail: Scrollable 72-Post Stream + Focused Context Inspector */}
+      {/* Master-Detail: Scrollable Post Stream + Focused Context Inspector */}
       <div className="grid gap-4 lg:grid-cols-12">
-        {/* Left: Compact Scannable Post Stream */}
-        <div className="flex flex-col overflow-hidden rounded-xl border border-border-strong bg-card lg:col-span-7">
+        <div className="flex flex-col overflow-hidden rounded-lg border border-border bg-card shadow-xs lg:col-span-7">
           <div className="flex items-center gap-2 border-b border-border px-3 py-2.5">
             <Search className="size-4 text-muted-foreground" />
             <Input
@@ -198,7 +225,7 @@ export function SignalsWorkbench() {
               placeholder="Filter neighborhood, source, or keyword…"
               className="h-7 border-0 bg-transparent px-0 text-xs shadow-none focus-visible:ring-0"
             />
-            <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+            <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
               {filtered.length}/{activePins.length}
             </span>
           </div>
@@ -248,10 +275,9 @@ export function SignalsWorkbench() {
           </div>
         </div>
 
-        {/* Right: Focused Message Context & Geo-Proximity Card */}
         <div className="lg:col-span-5">
           {inspectedPin ? (
-            <div className="sticky top-16 space-y-3 rounded-xl border border-border-strong bg-card p-4 shadow-xs">
+            <div className="sticky top-16 space-y-3 rounded-lg border border-border bg-card p-4 shadow-xs">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span
@@ -291,7 +317,7 @@ export function SignalsWorkbench() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-3 gap-2 text-center font-mono">
+              <div className="grid grid-cols-3 gap-2 text-center font-mono tabular-nums">
                 <div className="rounded-lg border border-border bg-background p-2">
                   <div className="text-[9.5px] uppercase text-muted-foreground">Area</div>
                   <div className="truncate text-xs font-bold text-foreground">
@@ -317,7 +343,7 @@ export function SignalsWorkbench() {
                   <MapPin className="size-3.5" />
                   {inspectedPin.lat.toFixed(4)}°N, {inspectedPin.lon.toFixed(4)}°E
                 </span>
-                <span>Target: {DROGENBOS_TARGET.plantName}</span>
+                <span>{scenario.target.shortName}</span>
               </div>
 
               <div className="flex gap-2">

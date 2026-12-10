@@ -33,35 +33,35 @@ function TopBarBreadcrumb() {
 }
 
 function LiveStatusPill() {
-  const { simStage } = useSimulation();
+  const { simStage, scenario } = useSimulation();
 
   const config =
     simStage === 3
       ? {
           dot: "bg-critical",
           pill: "border-critical-border bg-critical-subtle text-critical",
-          label: "Intervention Required",
+          label: `${scenario.shortTitle} · Act Now`,
           pulse: true,
         }
       : simStage === 2
         ? {
             dot: "bg-warning",
             pill: "border-warning-border bg-warning-subtle text-warning",
-            label: "Escalating Alert",
+            label: `${scenario.shortTitle} · Alert`,
             pulse: true,
           }
         : simStage === 1
           ? {
               dot: "bg-primary",
               pill: "border-primary-border bg-primary-subtle text-primary",
-              label: "Monitoring Burst",
+              label: `${scenario.shortTitle} · Watch`,
               pulse: false,
             }
           : simStage === 4
             ? {
                 dot: "bg-balanced",
                 pill: "border-balanced-border bg-balanced-subtle text-balanced",
-                label: "Grid Balanced",
+                label: `${scenario.shortTitle} · Balanced`,
                 pulse: false,
               }
             : {
