@@ -53,7 +53,10 @@ async function Chat({ params, searchParams }: { params: Params; searchParams: Se
   }
 
   // A new chat. From an event, the first message goes at once (with the chat on).
-  const event = z.uuid().safeParse((await searchParams).event);
+  const query = await searchParams;
+  const event = z.uuid().safeParse(query.event);
+  // A first message from the map (a weather forecast): in the box, not sent.
+  const prompt = z.string().trim().min(1).max(600).safeParse(query.prompt);
   const heading = event.success ? await getEventHeading(event.data) : null;
   const start = event.success && heading !== null ? { eventId: event.data, heading } : null;
   return (
@@ -63,6 +66,7 @@ async function Chat({ params, searchParams }: { params: Params; searchParams: Se
       enabled={enabled}
       autoStart={enabled ? start : null}
       initialEventId={!enabled && start ? start.eventId : null}
+      initialText={start === null && prompt.success ? prompt.data : null}
     />
   );
 }

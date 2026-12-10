@@ -13,6 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useEffect, useMemo } from "react";
+import Link from "next/link";
 import { Layer, Marker, Source, useMap } from "react-map-gl/maplibre";
 import {
   type ScenarioLine,
@@ -92,6 +93,8 @@ export type LayerToggles = {
   europeGrid: boolean;
   /** The active events, as radius circles (europe-grid-layers.tsx). */
   events: boolean;
+  /** The extreme-weather forecast icons (weather-layers.tsx, wx-forecast-v1). */
+  weather: boolean;
 };
 
 export type CameraTarget = {
@@ -110,6 +113,10 @@ export type InspectedAsset = {
   status: string;
   source: string;
   coords?: string;
+  /** A next step for the item, such as the scenario chat of a forecast. */
+  action?: { label: string; href: string };
+  /** The names of the two fact boxes, when they are not a grid asset's. */
+  labels?: { metric: string; operator: string };
 };
 
 function PlantFuelIcon({ fuel, className = "size-3" }: { fuel: BelgiumPlant["fuel"]; className?: string }) {
@@ -268,11 +275,15 @@ export function AssetInspectorCard({
 
       <div className="mt-2 grid grid-cols-2 gap-1.5 font-mono text-[10.5px]">
         <div className="rounded border border-border bg-background px-2 py-1">
-          <div className="text-[8.5px] uppercase text-muted-foreground">Capacity / kV</div>
+          <div className="text-[8.5px] uppercase text-muted-foreground">
+            {asset.labels?.metric ?? "Capacity / kV"}
+          </div>
           <div className="font-bold text-foreground">{asset.metric}</div>
         </div>
         <div className="rounded border border-border bg-background px-2 py-1">
-          <div className="text-[8.5px] uppercase text-muted-foreground">Operator</div>
+          <div className="text-[8.5px] uppercase text-muted-foreground">
+            {asset.labels?.operator ?? "Operator"}
+          </div>
           <div className="truncate font-bold text-foreground">{asset.operator}</div>
         </div>
       </div>
@@ -281,6 +292,15 @@ export function AssetInspectorCard({
         <span className="truncate">{asset.source}</span>
         {asset.coords ? <span className="shrink-0">{asset.coords}</span> : null}
       </div>
+      {asset.action ? (
+        <Link
+          href={asset.action.href}
+          prefetch={false}
+          className="mt-2 inline-block text-[11px] font-medium text-primary hover:text-primary-hover hover:underline"
+        >
+          {asset.action.label}
+        </Link>
+      ) : null}
     </div>
   );
 }
