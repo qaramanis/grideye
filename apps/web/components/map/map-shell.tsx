@@ -3,13 +3,14 @@
 import "./map.css";
 
 import { useQuery } from "@tanstack/react-query";
-import { Crosshair, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
+import { Crosshair, Globe, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 import dynamic from "next/dynamic";
 import { type CSSProperties, useCallback, useState } from "react";
 import { MapProvider } from "react-map-gl/maplibre";
 import { ChatWidget } from "@/components/chat/chat-widget";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
+import { eventQueries } from "@/lib/queries/events";
 import {
   AssetInspectorCard,
   type BelgiumGridData,
@@ -84,6 +85,10 @@ export function MapShell() {
     staleTime: 300_000,
   });
 
+  // The active events with a point, as radius circles (europe-grid-layers.tsx).
+  const eventsQuery = useQuery(eventQueries.map());
+  const mapEvents = eventsQuery.data?.items ?? [];
+
   const [inspectedAsset, setInspectedAsset] = useState<InspectedAsset | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
 
@@ -128,6 +133,7 @@ export function MapShell() {
             onSelectPin={selectPinAndFocus}
             cameraTarget={cameraTarget}
             onInspectAsset={setInspectedAsset}
+            events={mapEvents}
           />
         ) : (
           <MapLoading />
@@ -200,11 +206,30 @@ export function MapShell() {
 
           <span className="h-4 w-px bg-border max-xl:hidden" />
 
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => fly({ kind: "central_europe" })}
+            className="h-7 gap-1 max-xl:hidden"
+            title="Zoom out to the Central Europe grid"
+          >
+            <Globe className="size-3" />
+            Europe
+          </Button>
+
           {/* Color-Swatched Infrastructure Layer Toggles */}
           <div className="flex flex-wrap items-center gap-1 text-xs max-xl:hidden">
             {(
               [
                 ["activeLines", "380/220kV", "bg-[#0051c3]"],
+                ["europeGrid", "Central Europe", "bg-[#1660ca]"],
+                [
+                  "events",
+                  eventsQuery.isError
+                    ? "Events (offline)"
+                    : `Events${eventsQuery.data ? ` ${mapEvents.length}` : ""}`,
+                  "bg-critical",
+                ],
                 ["dsoNetwork", "DSO+150kV", "bg-[#0d9488]"],
                 ["windSolar", "Wind/PV", "bg-[#06b6d4]"],
                 ["inactiveLines", "Inactive", "bg-muted-foreground"],

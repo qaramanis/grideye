@@ -4,6 +4,7 @@
 // fuel-typed Belgian plants (Nuclear, Offshore Wind, Windmills, Hydro, Gas, Solar, BESS), and simulation pins.
 import "maplibre-gl/dist/maplibre-gl.css";
 
+import type { MapEvent } from "@grideye/shared";
 import * as maplibregl from "maplibre-gl";
 import { useEffect, useMemo, useRef } from "react";
 import Map, {
@@ -27,6 +28,14 @@ import {
   MapCameraController,
 } from "./belgium-grid-layers";
 import { BASEMAP_STYLE, BELGIUM_BOUNDS, MAP_ID } from "./config";
+import {
+  EUROPE_FUEL_LABELS,
+  EUROPE_GRID_ATTRIBUTION,
+  EUROPE_LAYER_IDS,
+  EVENT_LAYER_IDS,
+  EuropeGridLayers,
+  EventRadiusLayers,
+} from "./europe-grid-layers";
 import { lengthPx } from "./css-length";
 import { mapMemory, rememberView } from "./map-memory";
 
@@ -92,6 +101,7 @@ export default function MapView({
   onSelectPin,
   cameraTarget,
   onInspectAsset,
+  events,
 }: {
   cover: string;
   grid: BelgiumGridData | undefined;
@@ -103,10 +113,18 @@ export default function MapView({
   onSelectPin: (pin: SimNewsPin) => void;
   cameraTarget: CameraTarget | null;
   onInspectAsset: (asset: InspectedAsset | null) => void;
+  events: MapEvent[];
 }) {
   const interactiveLayerIds = useMemo(() => {
     const ids: string[] = [];
     if (simStage > 0) ids.push("sim-pins-core");
+    if (toggles.events && simStage === 0) ids.push(EVENT_LAYER_IDS.dot, EVENT_LAYER_IDS.fill);
+    if (toggles.europeGrid) {
+      ids.push(EUROPE_LAYER_IDS.hvdc, EUROPE_LAYER_IDS.lines380, EUROPE_LAYER_IDS.lines220);
+      if (toggles.substations) ids.push(EUROPE_LAYER_IDS.substations);
+      if (toggles.inactiveLines) ids.push(EUROPE_LAYER_IDS.projects);
+    }
+    if (toggles.plants) ids.push(EUROPE_LAYER_IDS.plants);
     if (grid && toggles.substations) ids.push("be-substations-dots");
     if (toggles.substations) ids.push("oim-substations");
     if (toggles.windSolar) ids.push("oim-wind-turbines", "oim-solar-farms");
@@ -142,6 +160,85 @@ export default function MapView({
             onSelectPin(found);
             return;
           }
+        }
+
+        // The event and the Central Europe layers (europe-grid-layers.tsx). An event wins over the grid.
+        const coordsText = `${event.lngLat.lat.toFixed(3)}°N, ${event.lngLat.lng.toFixed(3)}°E`;
+        const eventHit =
+          feats.find((f) => f.layer?.id === EVENT_LAYER_IDS.dot) ??
+          feats.find((f) => f.layer?.id === EVENT_LAYER_IDS.fill);
+        if (eventHit) {
+          const p = (eventHit.properties ?? {}) as Record<string, unknown>;
+          onInspectAsset({
+            name: String(p.title ?? "Event"),
+            kind: `Event · ${String(p.levelLabel ?? "")}`,
+            operator: String(p.place || "Place not named"),
+            metric: `${String(p.radiusKm)} km radius (${String(p.precision)})`,
+            status: String(p.evidence ?? "unverified"),
+            source: `${String(p.sources ?? 0)} independent sources${p.outlet ? ` · ${String(p.outlet)}` : ""}`,
+            coords: coordsText,
+          });
+          return;
+        }
+        const euHit = feats.find((f) => (f.layer?.id ?? "").startsWith("eu-"));
+        if (euHit && feats[0]?.layer?.id.startsWith("eu-")) {
+          const lid = euHit.layer?.id ?? "";
+          const p = (euHit.properties ?? {}) as Record<string, unknown>;
+          const osm = "OpenStreetMap (ODbL) · PyPSA-Eur";
+          if (lid === EUROPE_LAYER_IDS.plants) {
+            onInspectAsset({
+              name: String(p.name ?? "Power plant"),
+              kind: EUROPE_FUEL_LABELS[String(p.fuel)] ?? String(p.fuel ?? "Plant"),
+              operator: String(p.country ?? ""),
+              metric: `${Number(p.mw ?? 0).toLocaleString("en")} MW`,
+              status: "ACTIVE",
+              source: "powerplantmatching (fleet-ppm-v1)",
+              coords: coordsText,
+            });
+          } else if (lid === EUROPE_LAYER_IDS.substations) {
+            onInspectAsset({
+              name: String(p.name ?? "Substation"),
+              kind: "Substation",
+              operator: `${String(p.country ?? "")} TSO`,
+              metric: `${String(p.kv)} kV`,
+              status: p.uc ? "UNDER CONST." : "ACTIVE",
+              source: osm,
+              coords: coordsText,
+            });
+          } else if (lid === EUROPE_LAYER_IDS.hvdc) {
+            onInspectAsset({
+              name: String(p.name ?? "HVDC link"),
+              kind: "HVDC",
+              operator: "Interconnector",
+              metric: `${Number(p.mw ?? 0).toLocaleString("en")} MW · ${String(p.km ?? "?")} km`,
+              status: p.uc ? "UNDER CONST." : "ACTIVE",
+              source: osm,
+              coords: coordsText,
+            });
+          } else if (lid === EUROPE_LAYER_IDS.projects) {
+            onInspectAsset({
+              name: `TYNDP project ${String(p.id ?? "")}`,
+              kind: String(p.kind ?? "project").replace("_", " "),
+              operator: p.year ? `Planned ${String(p.year)}` : "Planned",
+              metric: p.kv ? `${String(p.kv)} kV` : "HVDC",
+              status: String(p.status ?? "").replaceAll("_", " ").toUpperCase(),
+              source: "TYNDP 2020 via PyPSA-Eur (CC BY 4.0)",
+              coords: coordsText,
+            });
+          } else {
+            const from = p.from ? String(p.from) : null;
+            const to = p.to ? String(p.to) : null;
+            onInspectAsset({
+              name: from && to ? `${from} – ${to}` : "Transmission line",
+              kind: p.tie ? "Cross-border line" : "TSO line",
+              operator: `${String(p.countries ?? "")} TSO`,
+              metric: `${String(p.kv)} kV · ${String(p.circuits ?? 1)}× · ${Number(p.mva ?? 0).toLocaleString("en")} MVA`,
+              status: p.uc ? "UNDER CONST." : "ACTIVE",
+              source: osm,
+              coords: coordsText,
+            });
+          }
+          return;
         }
 
         const infraHit = feats[0];
@@ -212,6 +309,7 @@ export default function MapView({
     >
       <SidebarPadding cover={cover} />
       <MapCameraController cameraTarget={cameraTarget} scenario={scenario} hasDrawer={simStage > 0} />
+      <EuropeGridLayers toggles={toggles} dimmed={simStage >= 2} />
       <BelgiumGridLayers
         grid={grid}
         toggles={toggles}
@@ -221,7 +319,12 @@ export default function MapView({
         selectedPinId={selectedPinId}
         onInspectAsset={(a) => onInspectAsset(a)}
       />
-      <AttributionControl compact position="bottom-right" />
+      <EventRadiusLayers events={events} visible={toggles.events && simStage === 0} />
+      <AttributionControl
+        compact
+        position="bottom-right"
+        customAttribution={toggles.europeGrid || toggles.plants ? EUROPE_GRID_ATTRIBUTION : undefined}
+      />
       <NavigationControl position="bottom-right" showCompass={false} />
       <ScaleControl position="bottom-right" unit="metric" />
     </Map>
