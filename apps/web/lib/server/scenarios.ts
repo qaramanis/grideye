@@ -35,6 +35,7 @@ import {
   type ScenarioRunResponse,
   type ScenarioSpec,
   type TrackedProject,
+  type ZonalResponse,
 } from "@grideye/engine-client";
 import {
   eventKindSchema,
@@ -111,14 +112,18 @@ function rejectionText(body: unknown): string {
  * One POST to the engine. The answer is the engine's Pydantic model (the contract of
  * @grideye/engine-client); this function checks only that it is an engine answer with model origin.
  */
-async function callEngine<T>(path: string, body: unknown): Promise<T> {
+async function callEngine<T>(
+  path: string,
+  body: unknown,
+  timeoutMs = ENGINE_TIMEOUT_MS,
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(new URL(path, getEnv().ENGINE_URL), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(ENGINE_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
     throw new EngineUnavailableError(
@@ -540,7 +545,115 @@ export async function runScenario(body: ScenarioRunBody): Promise<ScenarioRunAns
     })
     .returning({ id: simRun.id });
   if (!row) throw new Error("the run was not stored");
+  // The PyPSA market model of the same scenario runs after the answer (a few seconds), so the chat
+  // does not wait for it. The scenario panel asks for it with GET /api/scenarios/runs/<id>/zonal.
+  void runZonalForRun(row.id, request).catch((error: unknown) => {
+    console.error(
+      JSON.stringify({
+        msg: "zonal model failed",
+        runId: row.id,
+        error: error instanceof Error ? error.message : String(error),
+      }),
+    );
+  });
   return { runId: row.id, finishedAt: finishedAt.toISOString(), inputs, result };
+}
+
+// ─── PyPSA zonal market model of a run (zonal-pypsa-v1) ─────────────────────────────────────────
+
+/** `sim_run.kind` of the zonal PyPSA model (the kind that the schema comment plans). */
+export const ZONAL_RUN_KIND = "grid_zonal";
+/** Two linear programs and the first PyPSA import of the engine process: allow a minute. */
+const ZONAL_TIMEOUT_MS = 60_000;
+
+export interface ZonalRunAnswer {
+  status: "succeeded" | "running" | "failed" | "none";
+  zonalRunId: string | null;
+  error: string | null;
+  result: ZonalResponse | null;
+}
+
+/** Runs the zonal PyPSA model for a stored scenario run and stores it (`sim_run`, kind grid_zonal). */
+export async function runZonalForRun(
+  runId: string,
+  known?: ScenarioRunRequest,
+): Promise<ZonalRunAnswer> {
+  let request = known;
+  if (!request) {
+    const [row] = await getDb()
+      .select({ inputs: simRun.inputs })
+      .from(simRun)
+      .where(and(eq(simRun.id, runId), eq(simRun.kind, SCENARIO_RUN_KIND)))
+      .limit(1);
+    const stored = z.object({ request: z.record(z.string(), z.unknown()) }).safeParse(row?.inputs);
+    if (!stored.success) return { status: "none", zonalRunId: null, error: null, result: null };
+    request = stored.data.request as unknown as ScenarioRunRequest;
+  }
+  const inputHash = createHash("sha256").update(`zonal:${runId}`).digest("hex");
+  const db = getDb();
+  const [row] = await db
+    .insert(simRun)
+    .values({
+      kind: ZONAL_RUN_KIND,
+      inputHash,
+      inputs: { scenarioRunId: runId, request },
+      engineVersion: "pending",
+      status: "running",
+    })
+    .onConflictDoUpdate({
+      target: [simRun.kind, simRun.inputHash, simRun.engineVersion],
+      set: { status: "running", error: null },
+    })
+    .returning({ id: simRun.id });
+  if (!row) throw new Error("the zonal run was not stored");
+  try {
+    const result = await callEngine<ZonalResponse>(
+      ENGINE_PATHS.scenarioZonal,
+      request,
+      ZONAL_TIMEOUT_MS,
+    );
+    await db
+      .update(simRun)
+      .set({
+        outputs: result,
+        status: "succeeded",
+        engineVersion: result.engine_version ?? "unknown",
+        finishedAt: new Date(),
+      })
+      .where(eq(simRun.id, row.id));
+    return { status: "succeeded", zonalRunId: row.id, error: null, result };
+  } catch (error) {
+    const text = error instanceof Error ? error.message : String(error);
+    await db
+      .update(simRun)
+      .set({ status: "failed", error: text, finishedAt: new Date() })
+      .where(eq(simRun.id, row.id));
+    return { status: "failed", zonalRunId: row.id, error: text, result: null };
+  }
+}
+
+/** The newest zonal model of a stored scenario run, if one was started. */
+export async function getZonalForRun(runId: string): Promise<ZonalRunAnswer> {
+  const [row] = await getDb()
+    .select({
+      id: simRun.id,
+      status: simRun.status,
+      error: simRun.error,
+      outputs: simRun.outputs,
+    })
+    .from(simRun)
+    .where(and(eq(simRun.kind, ZONAL_RUN_KIND), sql`${simRun.inputs}->>'scenarioRunId' = ${runId}`))
+    .orderBy(desc(simRun.createdAt))
+    .limit(1);
+  if (!row) return { status: "none", zonalRunId: null, error: null, result: null };
+  const status =
+    row.status === "succeeded" ? "succeeded" : row.status === "failed" ? "failed" : "running";
+  return {
+    status,
+    zonalRunId: row.id,
+    error: row.error,
+    result: status === "succeeded" ? (row.outputs as ZonalResponse) : null,
+  };
 }
 
 // ─── Stored runs ────────────────────────────────────────────────────────────────────────────────

@@ -42,7 +42,9 @@ class Settings(BaseSettings):
     # Optional: GitHub token (fine-grained, Actions: write on this repository only) to start the PyPSA confirmation run
     # right away. Without it, queued risk scenarios run with the next scheduled simulation.
     github_dispatch_token: str | None = None
-    github_repo: str = "AntoniosTroullos/Grideye"
+    github_repo: str = "qaramanis/grideye"
+    #: Branch whose workflow file GitHub runs. Dispatch works only for workflows on the default branch.
+    github_dispatch_ref: str = "main"
     # Protects /internal/* cron endpoints (Vercel Cron or an external scheduler).
     cron_secret: str | None = None
 

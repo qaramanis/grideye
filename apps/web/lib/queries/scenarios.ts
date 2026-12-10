@@ -8,6 +8,7 @@ import type {
   ScenarioDraftResponse,
   ScenarioRunResponse,
   ScenarioSpec,
+  ZonalResponse,
 } from "@grideye/engine-client";
 import {
   type ScenarioDraftBody,
@@ -113,4 +114,23 @@ export const scenarioQueries = {
       },
       staleTime: Number.POSITIVE_INFINITY,
     }),
+  /** The PyPSA zonal market model of one run: polled every 3 s while it runs. */
+  zonal: (runId: string) =>
+    queryOptions({
+      queryKey: queryKeys.scenarios.zonal(runId),
+      queryFn: async ({ signal }): Promise<ZonalRunAnswer> =>
+        (await get(`/api/scenarios/runs/${runId}/zonal`, signal)) as ZonalRunAnswer,
+      refetchInterval: (query) =>
+        query.state.data?.status === "running" || query.state.data?.status === "none"
+          ? 3_000
+          : false,
+    }),
 };
+
+/** GET /api/scenarios/runs/<id>/zonal (lib/server/scenarios.ts, runZonalForRun). */
+export interface ZonalRunAnswer {
+  status: "succeeded" | "running" | "failed" | "none";
+  zonalRunId: string | null;
+  error: string | null;
+  result: ZonalResponse | null;
+}

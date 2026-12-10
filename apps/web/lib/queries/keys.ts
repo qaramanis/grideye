@@ -36,6 +36,8 @@ export const queryKeys = {
     runs: () => [...queryKeys.scenarios.all, "runs"] as const,
     /** One stored run with its result. A stored run does not change. */
     run: (runId: string) => [...queryKeys.scenarios.all, "run", runId] as const,
+    /** The PyPSA zonal market model of one run. It changes until its status is final. */
+    zonal: (runId: string) => [...queryKeys.scenarios.all, "zonal", runId] as const,
     /** The scenario picker of the live map. It is under `runs`, so a new run refreshes it too. */
     mapList: () => [...queryKeys.scenarios.runs(), "map"] as const,
     /** One run for the live map, with its story. */

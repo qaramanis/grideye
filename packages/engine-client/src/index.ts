@@ -15,6 +15,8 @@ export const ENGINE_PATHS = {
   scenarioFollowup: "/v1/scenario/followup",
   scenarioCheck: "/v1/scenario/check",
   scenarioRun: "/v1/scenario/run",
+  scenarioZonal: "/v1/scenario/zonal",
+  gridZonal: "/v1/grid/zonal",
 } as const satisfies Record<string, keyof paths>;
 
 export type Assumption = Schemas["Assumption"];
@@ -51,3 +53,12 @@ export type DelayFinance = Schemas["DelayFinance"];
 export type SiteResult = Schemas["SiteResult"];
 export type LoadFlowResult = Schemas["LoadFlowResult"];
 export type LineFlow = Schemas["LineFlow"];
+
+// Live PyPSA zonal market model (`zonal-pypsa-v1`): POST /v1/scenario/zonal and /v1/grid/zonal.
+export type ZonalRequest = Schemas["ZonalRequest"];
+export type ZonalResponse = Schemas["ZonalResponse"];
+export type ZonalResult = Schemas["ZonalResult"];
+export type ZonalCase = Schemas["ZonalCase"];
+export type ZoneResult = Schemas["ZoneResult"];
+export type ZoneChange = Schemas["ZoneChange"];
+export type LinkResult = Schemas["LinkResult"];

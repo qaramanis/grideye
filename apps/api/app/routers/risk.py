@@ -222,7 +222,7 @@ def _dispatch() -> str:
     import httpx
 
     try:
-        r = httpx.post(f"https://api.github.com/repos/{s.github_repo}/actions/workflows/risk-requests.yml/dispatches", json={"ref": "main"}, timeout=10,
+        r = httpx.post(f"https://api.github.com/repos/{s.github_repo}/actions/workflows/risk-requests.yml/dispatches", json={"ref": s.github_dispatch_ref}, timeout=10,
                        headers={"Authorization": f"Bearer {s.github_dispatch_token}", "Accept": "application/vnd.github+json"})
         return "started" if r.status_code == 204 else f"queued: dispatch answered HTTP {r.status_code}"
     except httpx.HTTPError as e:

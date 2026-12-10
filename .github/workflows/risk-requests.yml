@@ -2,12 +2,12 @@ name: Risk scenario PyPSA runs
 
 # Confirms risk scenarios queued from the Scenario lab (table sim_requests) with the zonal PyPSA model.
 # Started by the API right after a request when GITHUB_DISPATCH_TOKEN is set on grideye-api; otherwise the
-# schedule below picks requests up during the hackathon rehearsal and demo days (7-8 Dec 2026, every 15 min),
+# schedule below picks requests up during the hackathon rehearsal and demo days (10-11 Dec 2026, every 15 min; schedules run only from the default branch),
 # and the daily simulation processes any that are left.
 on:
   workflow_dispatch:
   schedule:
-    - cron: "*/15 7-20 7,8 12 *"
+    - cron: "*/15 7-20 10,11 12 *"
 
 permissions:
   contents: read

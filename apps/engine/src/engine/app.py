@@ -9,9 +9,11 @@ from fastapi import FastAPI, HTTPException
 from engine.delay import DelayEstimateRequest, DelayEstimateResponse, estimate_delay
 from engine.finance import FinanceCompareRequest, FinanceCompareResponse, compare_finance
 from engine.financial_analysis.router import router as financial_analysis_router
+from engine.grid import zonal
 from engine.models import HealthResponse
 from engine.scenario import api as scenario_api
 from engine.scenario import run as scenario_run
+from engine.scenario import zonal as scenario_zonal
 from engine.settings import Settings, get_settings
 from engine.version import ENGINE_VERSION
 
@@ -104,6 +106,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ) -> scenario_run.ScenarioRunResponse:
         try:
             return scenario_run.run(body)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+    # The zonal PyPSA model solves two linear programs (baseline and risk case): a few seconds.
+    @app.post(
+        "/v1/grid/zonal",
+        tags=["grid"],
+        operation_id="runZonalModel",
+        response_model=zonal.ZonalResponse,
+    )
+    def grid_zonal(body: zonal.ZonalRequest) -> zonal.ZonalResponse:
+        try:
+            return zonal.respond(body)
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
+
+    @app.post(
+        "/v1/scenario/zonal",
+        tags=["scenario"],
+        operation_id="runScenarioZonal",
+        response_model=zonal.ZonalResponse,
+    )
+    def scenario_zonal_endpoint(body: scenario_run.ScenarioRunRequest) -> zonal.ZonalResponse:
+        try:
+            return scenario_zonal.run(body)
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
