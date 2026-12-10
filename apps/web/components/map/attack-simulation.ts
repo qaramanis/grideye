@@ -19,6 +19,7 @@ export type SimNewsPin = {
   context: string;
   neighborhood: string;
   distanceKm: number;
+  minute: number;
   timestampOffset: string;
   lat: number;
   lon: number;
@@ -161,6 +162,7 @@ function generatePins(opts: {
       context: tpl.context,
       neighborhood,
       distanceKm: distKm,
+      minute,
       timestampOffset: `T+${String(minute).padStart(2, "0")}m`,
       lat: Number((opts.centerLat + dLat).toFixed(5)),
       lon: Number((opts.centerLon + dLon).toFixed(5)),
@@ -170,15 +172,15 @@ function generatePins(opts: {
 
   for (let i = 0; i < opts.stage1Count; i += 1) {
     const tpl = opts.stage1[i % opts.stage1.length]!;
-    pushPin(1, tpl, 0.4, spread, Math.floor((i / opts.stage1Count) * 8));
+    pushPin(1, tpl, 0.4, spread, Math.floor((i / opts.stage1Count) * 9));
   }
   for (let i = 0; i < opts.stage2Count; i += 1) {
     const tpl = opts.stage2[i % opts.stage2.length]!;
-    pushPin(2, tpl, 0.2, spread * 0.55, 9 + Math.floor((i / opts.stage2Count) * 7));
+    pushPin(2, tpl, 0.2, spread * 0.55, 9 + Math.floor((i / opts.stage2Count) * 8));
   }
   for (let i = 0; i < opts.stage3.length; i += 1) {
     const tpl = opts.stage3[i]!;
-    pushPin(3, tpl, 0.08, spread * 0.35, 17 + Math.floor((i / opts.stage3.length) * 4));
+    pushPin(3, tpl, 0.08, spread * 0.35, 17 + Math.floor((i / opts.stage3.length) * 5));
   }
 
   return posts;
@@ -613,6 +615,27 @@ export function stagePinSeverity(stage: SimStage): SimPinSeverity {
   if (stage === 2) return "orange";
   if (stage === 3) return "red";
   return "resolved";
+}
+
+export const ESCALATION_MINUTE = 9;
+export const INTERVENTION_MINUTE = 17;
+export const MAX_TIMELINE_MINUTE = 21;
+
+export function stageForMinute(minute: number, isBalanced: boolean): SimStage {
+  if (isBalanced) return 4;
+  if (minute >= INTERVENTION_MINUTE) return 3;
+  if (minute >= ESCALATION_MINUTE) return 2;
+  return 1;
+}
+
+export function visibleScenarioPinsAtMinute(
+  scenario: SimulationScenario,
+  stage: SimStage,
+  elapsedMin: number,
+): SimNewsPin[] {
+  if (stage === 0) return [];
+  const cap = stage === 4 ? MAX_TIMELINE_MINUTE : elapsedMin;
+  return scenario.pins.filter((p) => p.minute <= cap);
 }
 
 export function visibleScenarioPins(scenario: SimulationScenario, stage: SimStage): SimNewsPin[] {

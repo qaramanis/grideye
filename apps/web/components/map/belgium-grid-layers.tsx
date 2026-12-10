@@ -19,7 +19,6 @@ import {
   type SimStage,
   type SimulationScenario,
   stagePinSeverity,
-  visibleScenarioPins,
 } from "./attack-simulation";
 import { BELGIUM_BOUNDS, ELIA_GROUP_BOUNDS } from "./config";
 
@@ -165,21 +164,22 @@ export function MapCameraController({
     if (!map) return;
 
     const rightPad = hasDrawer ? 336 : 32;
+    const bottomPad = hasDrawer ? 128 : 36;
     if (cameraTarget.kind === "belgium") {
       map.fitBounds(
         [BELGIUM_BOUNDS[0], BELGIUM_BOUNDS[1], BELGIUM_BOUNDS[2], BELGIUM_BOUNDS[3]],
-        { padding: { top: 72, bottom: 36, left: 32, right: rightPad }, duration: 900 },
+        { padding: { top: 72, bottom: bottomPad, left: 32, right: rightPad }, duration: 900 },
       );
     } else if (cameraTarget.kind === "elia_group") {
       map.fitBounds(
         [ELIA_GROUP_BOUNDS[0], ELIA_GROUP_BOUNDS[1], ELIA_GROUP_BOUNDS[2], ELIA_GROUP_BOUNDS[3]],
-        { padding: { top: 72, bottom: 36, left: 32, right: rightPad }, duration: 900 },
+        { padding: { top: 72, bottom: bottomPad, left: 32, right: rightPad }, duration: 900 },
       );
     } else if (cameraTarget.kind === "incident") {
       map.flyTo({
         center: scenario.target.zoomCenter,
         zoom: scenario.target.zoomLevel,
-        padding: { top: 72, bottom: 36, left: 32, right: rightPad },
+        padding: { top: 72, bottom: bottomPad, left: 32, right: rightPad },
         duration: 1200,
         essential: true,
       });
@@ -187,7 +187,7 @@ export function MapCameraController({
       map.flyTo({
         center: [cameraTarget.lon, cameraTarget.lat],
         zoom: cameraTarget.zoom ?? 11.8,
-        padding: { top: 72, bottom: 36, left: 32, right: rightPad },
+        padding: { top: 72, bottom: bottomPad, left: 32, right: rightPad },
         duration: 750,
         essential: true,
       });
@@ -201,17 +201,19 @@ export function MapCameraController({
 export function AssetInspectorCard({
   asset,
   cover,
+  hasTimeline,
   onClose,
 }: {
   asset: InspectedAsset | null;
   cover: string;
+  hasTimeline?: boolean;
   onClose: () => void;
 }) {
   if (!asset) return null;
   return (
     <div
       style={{ left: `calc(${cover} + 0.75rem)` }}
-      className="absolute bottom-4 z-20 w-[300px] max-w-[calc(100%-1.5rem)] rounded-xl border border-border-strong bg-card p-3 text-xs text-card-foreground shadow-lg max-md:left-3"
+      className={`absolute ${hasTimeline ? "bottom-32" : "bottom-4"} z-20 w-[300px] max-w-[calc(100%-1.5rem)] rounded-lg border border-border-strong bg-card p-3 text-xs text-card-foreground shadow-sm max-md:left-3`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -265,6 +267,7 @@ export function BelgiumGridLayers({
   toggles,
   scenario,
   simStage,
+  simPins,
   previewOption,
   selectedPinId,
   onInspectAsset,
@@ -273,6 +276,7 @@ export function BelgiumGridLayers({
   toggles: LayerToggles;
   scenario: SimulationScenario;
   simStage: SimStage;
+  simPins: SimNewsPin[];
   previewOption: RebalanceOption | null;
   selectedPinId: string | null;
   onInspectAsset: (asset: InspectedAsset) => void;
@@ -330,7 +334,6 @@ export function BelgiumGridLayers({
     return { type: "FeatureCollection", features };
   }, [grid, toggles.activeLines, toggles.inactiveLines, simStage, previewOption, target]);
 
-  const simPins = useMemo<SimNewsPin[]>(() => visibleScenarioPins(scenario, simStage), [scenario, simStage]);
   const pinSev = stagePinSeverity(simStage);
 
   const simPinsGeoJson = useMemo<{ type: "FeatureCollection"; features: GeoPointFeature[] } | null>(() => {

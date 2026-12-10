@@ -24,7 +24,6 @@ import {
   type SimSourceType,
   type SimStage,
   type SimulationScenario,
-  visibleScenarioPins,
 } from "./attack-simulation";
 
 function PinSourceIcon({ type }: { type: SimSourceType }) {
@@ -70,6 +69,7 @@ function ThermalBar({
 export function InterventionDrawer({
   scenario,
   stage,
+  pins,
   selectedPinId,
   previewOption,
   approvedOption,
@@ -82,6 +82,7 @@ export function InterventionDrawer({
 }: {
   scenario: SimulationScenario;
   stage: SimStage;
+  pins: SimNewsPin[];
   selectedPinId: string | null;
   previewOption: RebalanceOption | null;
   approvedOption: RebalanceOption | null;
@@ -92,7 +93,6 @@ export function InterventionDrawer({
   onApproveOption: (opt: RebalanceOption) => void;
   onReset: () => void;
 }) {
-  const pins = useMemo(() => visibleScenarioPins(scenario, stage), [scenario, stage]);
   const newestPins = useMemo(() => [...pins].reverse().slice(0, 6), [pins]);
 
   const inspectedPin = useMemo(
