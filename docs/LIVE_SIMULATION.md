@@ -39,6 +39,23 @@ There are three simulation paths. Each result is model output, never a measureme
 
 ## 3. What GitHub needs
 
-- **Workflows run only from the default branch (`main`).** Until `develop` is merged into `main`, `main` has no workflow files. GitHub then cannot start any of them, neither on schedule nor on dispatch. Merge `develop` into `main` (team decision, 10 Dec), or make `develop` the default branch.
+- **Schedules run only from the default branch (`main`),** and `main` has no workflow files until `develop` is merged into it (team decision, 10 Dec). Dispatch works on `develop` already: `risk-requests.yml` is registered (PR 21), and the API dispatches on `GITHUB_DISPATCH_REF=develop`.
 - Repository secrets: `GRIDEYE_DATABASE_URL` (Neon) and `ANTHROPIC_API_KEY`.
 - On the API host (grideye-api): `GITHUB_DISPATCH_TOKEN`, a fine-grained token with "Actions: write" on `qaramanis/grideye`. `GITHUB_REPO` now defaults to `qaramanis/grideye`.
+
+## 4. Handoff for Apostolos: run it in the local Docker stack (`compose.yaml`)
+
+The team stack needs no GitHub token, Vercel or Neon for simulations: the PyPSA model runs inside the `engine` container, in the request.
+
+1. Pull `develop` and rebuild the engine, because its image must now include PyPSA and HiGHS (from `apps/engine/uv.lock`, `engine-0.4.0`):
+   `docker compose up --build -d postgres redis migrate engine web` (add `worker` and `embeddings` as usual).
+2. Nothing new in `.env`. `compose.yaml` already sets `ENGINE_URL=http://engine:8000` for `web`. Give Docker at least 2 GB of RAM: a solve uses about 1 GB.
+3. Check the engine: `curl -s localhost:${ENGINE_PORT:-8000}/health` gives `engine-0.4.0`. A direct test:
+   `curl -s -X POST localhost:8000/v1/scenario/zonal -H 'content-type: application/json' -d '{"spec":{"type":"outage","title":"Doel 4 trips","params":{"disruption":"plant_outage","plant_name":"DOEL 4"}},"grid":{"live_load_mw":{"BE":9500}}}'`
+   answers in about 10 s (15 s on the first call) with `result.model_version = "zonal-pypsa-v1"`.
+4. In the app: run a scenario in `/operations/scenario-builder`. The load flow answers at once. The section "Market model (PyPSA)" of the panel fills about 10 s later. The result is in `sim_run` (`kind = 'grid_zonal'`).
+5. The weather timeline needs outbound HTTPS from the `web` container to `api.open-meteo.com`. Without it, the model runs on typical shapes and the panel says so.
+
+If something fails: `docker compose logs engine` (a solve error or out of memory), and `docker compose logs web` (`ENGINE_URL`, or the 60 s time limit of the zonal call).
+
+The older GridEye stack (`docker-compose.yml`, project `grideye-old`) also runs alone: its `sim` container takes queued week-long PyPSA runs every 30 s from the local database (see section 2).
