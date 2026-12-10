@@ -1,0 +1,47 @@
+name: Neon snapshot (public data for the local Docker stacks)
+
+# Exports the public tables of the hosted GridEye database (Neon) to data/snapshots/neon-grideye/*.csv.gz and
+# commits them to the branch it runs on. No personal data: user accounts, sessions, contacts, employees, audit logs,
+# meetings and article text stay out (the repository is public). Load the files with scripts/load-neon-snapshot.sh.
+# Needs the repository secret GRIDEYE_DATABASE_URL.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/neon-snapshot]
+    paths:
+      - .github/workflows/neon-snapshot.yml
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Export the public tables
+        env:
+          DB: ${{ secrets.GRIDEYE_DATABASE_URL }}
+        run: |
+          if [ -z "$DB" ]; then echo "::error::Repository secret GRIDEYE_DATABASE_URL is not set"; exit 1; fi
+          url="${DB/postgresql+psycopg:/postgresql:}"
+          out=data/snapshots/neon-grideye
+          mkdir -p "$out"
+          q() { psql "$url" -v ON_ERROR_STOP=1 -c "\\copy ($2) to stdout with (format csv, header true)" | gzip -n > "$out/$1.csv.gz"; echo "$1: $(zcat "$out/$1.csv.gz" | tail -n +2 | wc -l) rows"; }
+          q market_series "select key, country, upstream_name, label, category, \"group\", unit, source, attribution, license_note, last_observed_at from market_series order by key"
+          q market_observations "select series_key, observed_at, value, duration_minutes from market_observations order by series_key, observed_at"
+          q grid_outages "select key, revision, kind, document_type, status, outage_type, zone, zone_to, asset_name, asset_eic, psr_type, fuel, location, nominal_mw, min_available_mw, start_at, end_at, periods, reason_code, reason_text, source, data_origin from grid_outages order by key, revision"
+          q events "select id, title, summary, event_type, status, severity, confidence, relevance, urgency, priority, country, region, lat, lon, geo_precision, technologies, topics, legal_stage, deadline, amount_m_eur, capacity_mw, occurred_at, first_published_at, first_detected_at, last_updated_at, document_count, independent_source_count, superseded_by_id, scoring, implications, data_origin, noise_score, is_noise from events order by id"
+          q scenario_library "select id, run_id, event_id, spec_hash, type, title, origin, drafted_by, spec, features, changes, mapping_note, inputs_used, status, result, error from scenario_library order by id"
+          q sim_runs "select id, model_version, started_at, finished_at, status, runner, period_start, period_end, inputs, error from sim_runs order by id"
+          q sim_scenarios "select id, run_id, key, title, kind, description, trigger, changes, summary, hourly from sim_scenarios order by id"
+          date -u +%Y-%m-%dT%H:%M:%SZ > "$out/EXPORTED_AT"
+      - name: Commit the snapshot
+        run: |
+          git config user.name breakthroughhubteam
+          git config user.email 343930878+breakthroughhubteam@users.noreply.github.com
+          git add data/snapshots/neon-grideye
+          git diff --cached --quiet && exit 0
+          git commit -m "Neon snapshot of the public GridEye tables ($(cat data/snapshots/neon-grideye/EXPORTED_AT))"
+          git push
