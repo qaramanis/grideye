@@ -5,7 +5,7 @@
 export type SimStage = 0 | 1 | 2 | 3 | 4;
 export type SimPinSeverity = "info" | "orange" | "red" | "resolved";
 export type SimSourceType = "social" | "local_news" | "police_alert" | "grid_telemetry";
-export type ScenarioId = "drogenbos_attack" | "nemo_subsea" | "winter_icing" | "alegro_cyber";
+export type ScenarioId = "drogenbos_attack" | "nemo_subsea" | "winter_icing";
 
 export type SimNewsPin = {
   id: string;
@@ -78,7 +78,7 @@ export type SimulationScenario = {
   id: ScenarioId;
   shortTitle: string;
   title: string;
-  category: "Physical" | "Subsea" | "Weather" | "Cyber-OT";
+  category: "Physical" | "Subsea" | "Weather";
   stepLabels: [string, string, string, string];
   target: ScenarioTarget;
   pins: SimNewsPin[];
@@ -586,143 +586,10 @@ const WINTER_ICING_SCENARIO: SimulationScenario = {
   },
 };
 
-// ============================================================================
-// SCENARIO 4: Cyber-OT Supply-Chain Attack — ALEGrO HVDC & Liège 380 kV (-1,000 MW)
-// ============================================================================
-const ALEGRO_CYBER_SCENARIO: SimulationScenario = {
-  id: "alegro_cyber",
-  shortTitle: "ALEGrO Cyber-OT",
-  title: "Cyber-OT Intrusion · ALEGrO HVDC & Liège 380 kV (-1,000 MW)",
-  category: "Cyber-OT",
-  stepLabels: ["THREAT INTEL", "OT ANOMALY", "LOCKOUT", "SAFE"],
-  target: {
-    plantName: "ALEGrO HVDC (LIXHE / ANGLEUR)",
-    shortName: "ALEGrO HVDC",
-    assetKind: "1,000 MW HVDC",
-    capacityMw: 1000,
-    regionLabel: "Liège · BE–DE Border",
-    lat: 50.6177,
-    lon: 5.5837,
-    substationId: 4781,
-    substationName: "Angleur / Lixhe 380 kV",
-    zoomCenter: [5.58, 50.62],
-    zoomLevel: 10.3,
-    trippedLineIds: [14801],
-    trippedLabel: "ALEGrO 14801",
-    stressedLineIds: [14801, 5385, 11201],
-    overloadedLineIds: [5385, 12993, 11201],
-    overloadBadgePct: 114,
-    trippedMarkerCoord: [5.89, 50.71],
-    overloadMarkerCoord: [5.58, 50.75],
-    vollEurMwh: 16033,
-  },
-  pins: generatePins({
-    scenarioId: "alegro_cyber",
-    seed: 20260911,
-    centerLat: 50.63,
-    centerLon: 5.59,
-    neighborhoods: ["Angleur", "Lixhe", "Liège", "Herstal", "Visé", "Verviers", "Seraing", "Hasselt S"],
-    stage1Count: 30,
-    stage2Count: 22,
-    maxSpreadKm: 8.0,
-    stage1: [
-      { sourceType: "social", sourceLabel: "Cyber X.com", shortTag: "TSO vendor breach", context: "Threat intel researchers flag leaked VPN credentials belonging to a European substation telecontrol contractor." },
-      { sourceType: "social", sourceLabel: "Telegram Hacktivist", shortTag: "BE-DE grid threat", context: "Pro-state hacktivist channel posts screenshot of IEC-61850 HMI manuals referencing Belgian-German HVDC link." },
-      { sourceType: "social", sourceLabel: "X.com", shortTag: "CERT advisory rumor", context: "InfoSec analysts report active scanning of European energy contractor remote maintenance gateways." },
-      { sourceType: "social", sourceLabel: "Telegram", shortTag: "Countdown leak post", context: "Channel claims 'Wallonia energy bridge goes dark at top of the hour' alongside blurred substation schematic." },
-      { sourceType: "social", sourceLabel: "Reddit r/netsec", shortTag: "OT wiper IOCs", context: "New industrial wiper hash uploaded from Belgian IP range targeting Windows engineering workstations." },
-    ],
-    stage2: [
-      { sourceType: "police_alert", sourceLabel: "CERT.be / CCB", shortTag: "CCB Flash TLP:AMBER", context: "Centre for Cybersecurity Belgium issues urgent OT isolation advisory for Belgian TSO/DSO telecontrol links." },
-      { sourceType: "local_news", sourceLabel: "RTBF / Le Soir", shortTag: "Cyber probe Liège", context: "Belgian media report emergency cybersecurity mobilization at eastern Belgian energy facilities." },
-      { sourceType: "police_alert", sourceLabel: "Federal Cyber", shortTag: "Vendor VPN severed", context: "Joint SOC & Elia CSIRT sever remote contractor maintenance tunnels and switch Liège stations to local guard." },
-      { sourceType: "social", sourceLabel: "Cyber X.com", shortTag: "BGP / RTU jitter", context: "Telemetry watchers report intermittent public transparency feed dropouts from eastern Belgian border meters." },
-    ],
-    stage3: [
-      { sourceType: "grid_telemetry", sourceLabel: "SCADA", shortTag: "ALEGrO TRIP -1GW", context: "CONFIRMED: Protective isolation trips ALEGrO HVDC (14801, Lixhe–Weisweiler) (-1,000 MW) after unauthorized RTU commands." },
-      { sourceType: "grid_telemetry", sourceLabel: "SCADA", shortTag: "EAST RING 114%", context: "MANDATORY ACTION: Angleur–Hasselt (5385) & Tihange–Hasselt (12993) overloaded to 114% thermal rating." },
-      { sourceType: "grid_telemetry", sourceLabel: "SCADA", shortTag: "LOCAL MANUAL MODE", context: "Eastern converter switched to air-gapped local operator control; human grid rerouting mandatory." },
-      { sourceType: "police_alert", sourceLabel: "CERT.be / CCB", shortTag: "TLP:RED Containment", context: "CCB confirms cyber-OT intrusion isolated to contractor gateway; national grid core SCADA remains clean." },
-      { sourceType: "local_news", sourceLabel: "Breaking RTBF", shortTag: "BE–DE link isolated", context: "Breaking: Elia & Amprion disconnect 1,000 MW ALEGrO interconnector as precautionary cyber defense." },
-      { sourceType: "local_news", sourceLabel: "De Tijd / Echo", shortTag: "Amprion coordination", context: "German TSO Amprion confirms Weisweiler side safely isolated; joint BE–DE redispatch active." },
-      { sourceType: "social", sourceLabel: "Telegram Hacktivist", shortTag: "Claim amplified", context: "Hacktivist group claims 'total Belgium blackout' — false; grid remains energized via Elia containment." },
-      { sourceType: "social", sourceLabel: "X.com", shortTag: "Liège lights steady", context: "Residents across Liège & Seraing report normal power supply despite viral blackout claims." },
-      { sourceType: "police_alert", sourceLabel: "Crisis Centre", shortTag: "Disinfo warning", context: "National Crisis Centre warns public against viral disinformation while Elia rebalances eastern corridors." },
-      { sourceType: "local_news", sourceLabel: "Energy Wire", shortTag: "Manual field crews", context: "Elia field engineers arrive at Lixhe & Angleur 380 kV substations to verify breaker states locally." },
-      { sourceType: "social", sourceLabel: "Cyber X.com", shortTag: "IOCs shared EU-CERT", context: "EU-CERT distributes confirmed contractor gateway IOCs to all ENTSO-E member TSOs." },
-      { sourceType: "local_news", sourceLabel: "VRT NWS", shortTag: "Tihange & Coo stable", context: "Tihange 3 nuclear unit and Coo pumped-storage hydro operating normally to support Wallonia grid." },
-      { sourceType: "social", sourceLabel: "Reddit r/belgium", shortTag: "Industrial alerts", context: "Liège steel & industrial consumers report standby notice for optional demand response." },
-      { sourceType: "local_news", sourceLabel: "Press Flash", shortTag: "Grid balance active", context: "Elia operators selecting air-gapped reroute through Namur–Tihange–Brussels 380 kV ring." },
-    ],
-  }),
-  rebalanceOptions: [
-    {
-      id: "alegro_tihange_coo",
-      code: "A",
-      label: "Isolate ALEGrO + Tihange–Namur Ring + Coo Hydro",
-      shortLabel: "Tihange–Namur + Coo",
-      badge: "BEST",
-      recommended: true,
-      rerouteLineIds: [4629, 4628, 4627, 13922, 11200],
-      isolatedLineIds: [14801],
-      rerouteMarkerCoord: [4.95, 50.52],
-      mwRestored: 1000,
-      maxLoadingBeforePct: 114,
-      maxLoadingAfterPct: 78,
-      unservedMwAfter: 0,
-      estimatedCostMeurPerHr: 0.34,
-      avoidedVollMeurPerHr: 16.03,
-      dispatchTimeMinutes: 5,
-    },
-    {
-      id: "alegro_fr_nemo",
-      code: "B",
-      label: "Shift Imports to France (Chooz) + Nemo Link GB",
-      shortLabel: "Chooz FR + Nemo Link",
-      badge: "BORDER",
-      rerouteLineIds: [4001, 4554, 3713, 12727],
-      isolatedLineIds: [14801],
-      rerouteMarkerCoord: [4.95, 50.15],
-      mwRestored: 1000,
-      maxLoadingBeforePct: 114,
-      maxLoadingAfterPct: 85,
-      unservedMwAfter: 0,
-      estimatedCostMeurPerHr: 0.52,
-      avoidedVollMeurPerHr: 16.03,
-      dispatchTimeMinutes: 8,
-    },
-    {
-      id: "alegro_wallonia_dr",
-      code: "C",
-      label: "Wallonia Industrial DR + Bastogne BESS + Bus Split",
-      shortLabel: "Wallonia DR + BESS",
-      badge: "FASTEST",
-      rerouteLineIds: [11554, 11553, 5381, 4631],
-      isolatedLineIds: [14801],
-      rerouteMarkerCoord: [5.68, 50.12],
-      mwRestored: 1000,
-      maxLoadingBeforePct: 114,
-      maxLoadingAfterPct: 73,
-      unservedMwAfter: 0,
-      estimatedCostMeurPerHr: 0.29,
-      avoidedVollMeurPerHr: 16.03,
-      dispatchTimeMinutes: 4,
-    },
-  ],
-  telemetry: {
-    0: { code: "NORMAL", freqHz: 50.0, peakLoadPct: 64, mwDelta: 0, vollRiskMeurHr: 0, overloadedLines: 0 },
-    1: { code: "MONITOR", freqHz: 49.99, peakLoadPct: 70, mwDelta: 0, vollRiskMeurHr: 0, overloadedLines: 0 },
-    2: { code: "ALERT", freqHz: 49.94, peakLoadPct: 92, mwDelta: -140, vollRiskMeurHr: 2.24, overloadedLines: 0 },
-    3: { code: "INTERVENE", freqHz: 49.62, peakLoadPct: 114, mwDelta: -1000, vollRiskMeurHr: 16.03, overloadedLines: 3 },
-    4: { code: "BALANCED", freqHz: 49.99, peakLoadPct: 78, mwDelta: 0, vollRiskMeurHr: 0, overloadedLines: 0 },
-  },
-};
-
 export const SIMULATION_SCENARIOS: SimulationScenario[] = [
   DROGENBOS_SCENARIO,
   NEMO_SUBSEA_SCENARIO,
   WINTER_ICING_SCENARIO,
-  ALEGRO_CYBER_SCENARIO,
 ];
 
 const SCENARIO_BY_ID = new Map<ScenarioId, SimulationScenario>(

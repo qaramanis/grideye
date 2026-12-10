@@ -1,7 +1,7 @@
 // Media enrichment connectors & Elia infrastructure threat instances for Admin / CEO / Senior Management.
 // Clearly labelled SIMULATION / PROTOTYPE in the UI; API tokens are masked display values only.
 
-export type EnrichmentMethod = "REST API" | "Streaming API" | "Webhook" | "RSS / Atom" | "STIX / Taxii";
+export type EnrichmentMethod = "REST API" | "Streaming API" | "Webhook" | "RSS / Atom" | "AIS / Weather API";
 export type ConnectorHealth = "connected" | "degraded" | "paused";
 export type EvidenceTier = "unverified" | "corroborated" | "confirmed";
 export type ThreatSeverity = "critical" | "high" | "medium" | "watch";
@@ -29,7 +29,7 @@ export type EliaThreatInstance = {
   title: string;
   eliaAsset: string;
   region: string;
-  category: "Physical / Sabotage" | "Protest / Permit" | "Subsea / Maritime" | "Cyber / OT" | "Weather / Grid";
+  category: "Physical / Sabotage" | "Protest / Permit" | "Subsea / Maritime" | "Weather / Grid" | "Supply Chain";
   severity: ThreatSeverity;
   evidence: EvidenceTier;
   signalCount: number;
@@ -53,7 +53,7 @@ export const INITIAL_MEDIA_CONNECTORS: MediaConnector[] = [
     threatInstancesFound: 6,
     evidenceTier: "unverified",
     keywords: ["#Elia", "Drogenbos", "hoogspanning", "Ventilus", "blackoutBXL"],
-    lastUpdatedBy: "Admin · CISO",
+    lastUpdatedBy: "Admin · Grid Risk",
   },
   {
     id: "telegram-osint",
@@ -141,12 +141,12 @@ export const INITIAL_MEDIA_CONNECTORS: MediaConnector[] = [
     lastUpdatedBy: "COO · Grid Ops",
   },
   {
-    id: "cert-be-stix",
-    name: "CERT.be / National Crisis Centre Feed",
-    provider: "ccb.belgium.be",
-    method: "STIX / Taxii",
-    endpoint: "https://taxii.ccb.belgium.be/collections/critical-infra",
-    apiKeyMasked: "ccb_mtls_••••••••2b77",
+    id: "nccn-rmi-ais",
+    name: "National Crisis Centre / RMI Weather & Maritime Feed",
+    provider: "crisiscenter.be / meteo.be",
+    method: "AIS / Weather API",
+    endpoint: "https://api.meteo.be/v1/warnings/belgium",
+    apiKeyMasked: "nccn_key_••••••••2b77",
     pollInterval: "1m",
     enabled: false,
     health: "paused",
@@ -154,7 +154,7 @@ export const INITIAL_MEDIA_CONNECTORS: MediaConnector[] = [
     posts24h: 0,
     threatInstancesFound: 3,
     evidenceTier: "confirmed",
-    keywords: ["SCADA", "OT", "energy-tso", "drone-incursion", "substation"],
+    keywords: ["icing", "storm-surge", "anchor-drag", "drone-incursion", "substation"],
     lastUpdatedBy: "Pending CEO Sign-off",
   },
 ];
@@ -181,7 +181,7 @@ export const ELIA_THREAT_INSTANCES: EliaThreatInstance[] = [
     severity: "high",
     evidence: "corroborated",
     signalCount: 29,
-    connectorIds: ["x-api-v2", "be-press-rss", "cert-be-stix"],
+    connectorIds: ["x-api-v2", "be-press-rss", "nccn-rmi-ais"],
     lastSeen: "1h ago",
   },
   {
@@ -193,7 +193,7 @@ export const ELIA_THREAT_INSTANCES: EliaThreatInstance[] = [
     severity: "high",
     evidence: "corroborated",
     signalCount: 18,
-    connectorIds: ["gdelt-doc-api", "be-press-rss", "entsoe-remit"],
+    connectorIds: ["gdelt-doc-api", "be-press-rss", "entsoe-remit", "nccn-rmi-ais"],
     lastSeen: "2h ago",
   },
   {
@@ -210,14 +210,14 @@ export const ELIA_THREAT_INSTANCES: EliaThreatInstance[] = [
   },
   {
     id: "thr-05",
-    title: "OT/SCADA phishing campaign citing Belgian TSO contractors",
-    eliaAsset: "ALEGrO HVDC Converter Station (Lixhe)",
-    region: "Liège · BE–DE Border",
-    category: "Cyber / OT",
+    title: "Severe freezing-rain icing & Dunkelflaute adequacy warning",
+    eliaAsset: "Doel — Antwerp 380 kV Corridor",
+    region: "Antwerp / Scheldt",
+    category: "Weather / Grid",
     severity: "high",
-    evidence: "unverified",
-    signalCount: 14,
-    connectorIds: ["x-api-v2", "telegram-osint", "cert-be-stix"],
+    evidence: "confirmed",
+    signalCount: 64,
+    connectorIds: ["x-api-v2", "be-press-rss", "entsoe-remit", "nccn-rmi-ais"],
     lastSeen: "4h ago",
   },
   {
@@ -253,31 +253,19 @@ export const ELIA_THREAT_INSTANCES: EliaThreatInstance[] = [
     severity: "medium",
     evidence: "confirmed",
     signalCount: 16,
-    connectorIds: ["gdelt-doc-api", "entsoe-remit"],
+    connectorIds: ["gdelt-doc-api", "entsoe-remit", "nccn-rmi-ais"],
     lastSeen: "9h ago",
   },
   {
     id: "thr-09",
-    title: "Disinformation wave amplifying Brussels winter blackout rumors",
-    eliaAsset: "Elia National Control Centre (Brussels)",
-    region: "Brussels-Capital",
-    category: "Cyber / OT",
-    severity: "watch",
-    evidence: "unverified",
-    signalCount: 53,
-    connectorIds: ["x-api-v2", "telegram-osint"],
-    lastSeen: "11h ago",
-  },
-  {
-    id: "thr-10",
     title: "Supply-chain strike alert at HV transformer subcontractor",
     eliaAsset: "Princess Elisabeth Island HVDC Modules",
     region: "EU / North Sea",
-    category: "Protest / Permit",
+    category: "Supply Chain",
     severity: "watch",
     evidence: "corroborated",
     signalCount: 9,
-    connectorIds: ["gdelt-doc-api", "cert-be-stix"],
+    connectorIds: ["gdelt-doc-api", "be-press-rss"],
     lastSeen: "14h ago",
   },
 ];

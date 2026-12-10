@@ -30,10 +30,10 @@ const METHODS: EnrichmentMethod[] = [
   "REST API",
   "Webhook",
   "RSS / Atom",
-  "STIX / Taxii",
+  "AIS / Weather API",
 ];
 
-type RoleOption = "CEO" | "Admin · CISO" | "VP Grid Ops";
+type RoleOption = "CEO" | "Admin · Ops" | "VP Grid Risk";
 
 export function MediaEnrichmentWorkbench() {
   const [role, setRole] = useState<RoleOption>("CEO");
@@ -208,7 +208,7 @@ export function MediaEnrichmentWorkbench() {
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-1 rounded-lg border border-border bg-background p-0.5">
-            {(["CEO", "Admin · CISO", "VP Grid Ops"] as const).map((r) => (
+            {(["CEO", "Admin · Ops", "VP Grid Risk"] as const).map((r) => (
               <button
                 key={r}
                 type="button"

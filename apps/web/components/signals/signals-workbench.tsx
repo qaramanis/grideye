@@ -182,7 +182,7 @@ export function SignalsWorkbench() {
             ["all", "All Signals", activePins.length, "bg-foreground"],
             ["social", "Social / OSINT", counts.social, "bg-primary"],
             ["local_news", "Press Wire", counts.local_news, "bg-warning"],
-            ["police_alert", "Authority / CCB", counts.police_alert, "bg-warning"],
+            ["police_alert", "Authority / Police", counts.police_alert, "bg-warning"],
             ["grid_telemetry", "SCADA Trips", counts.grid_telemetry, "bg-critical"],
           ] as const
         ).map(([key, label, count, dot]) => {
