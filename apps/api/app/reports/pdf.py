@@ -51,6 +51,19 @@ def _outlines() -> dict:
     return json.loads((HERE / "data" / "outlines.json").read_text())
 
 
+@lru_cache(maxsize=1)
+def _client_logo() -> tuple[Path, float] | None:
+    """(file, width/height) of the client logo in assets/, or None when the team has not added one."""
+    for name in ("client-logo.png", "client-logo.jpg"):
+        f = HERE / "assets" / name
+        if f.exists():
+            from PIL import Image
+
+            with Image.open(f) as im:
+                return f, im.width / im.height
+    return None
+
+
 def _md(s: str) -> str:
     """Our text -> fpdf2 markdown: <b>..</b> to **..**, and neutralise markdown markers that come from data."""
     s = str(s).replace("**", "*").replace("--", "–").replace("__", "_")
@@ -78,9 +91,19 @@ class _Doc(FPDF):
         self.set_font("InterSB", "", 8.5)
         self.set_text_color(*INK)
         self.cell(W / 2, 5, "GridEye | Incident report")
+        right = W / 2
+        logo = _client_logo()
+        if logo:
+            # client logo top right (assets/client-logo.png or .svg, supplied by the team); the page tag moves to its left
+            path, ratio = logo
+            h = 7.0
+            w = min(h * ratio, 40.0)
+            self.image(str(path), x=LEFT + W - w, y=7, w=w, h=w / ratio)
+            right -= w + 4
+        self.set_xy(LEFT + W / 2, 9)
         self.set_text_color(*ORANGE)
         tag = "SYNTHETIC" if self.m["data_origin"] == "synthetic" else "WHAT-IF" if self.m["kind"] == "scenario" else self.m["id"]
-        self.cell(W / 2, 5, f"{tag}  •  {self.page_no()} / {{nb}}", align="R")
+        self.cell(right, 5, f"{tag}  •  {self.page_no()} / {{nb}}", align="R")
         self.set_xy(LEFT, TOP)
 
     def footer(self):
@@ -331,7 +354,7 @@ def _page1(d: _Doc):
     bh = 21
     d.set_fill_color(*DARK)
     d.rect(LEFT, y, W, bh, style="F")
-    widths = [1.25, 1.1, 1.75, 0.8, 0.95, 1.05]
+    widths = [1.2, 1.05, 1.95, 0.75, 0.95, 1.1]
     tot = sum(widths)
     xs = [LEFT]
     for wv in widths:
@@ -371,10 +394,17 @@ def _page1(d: _Doc):
             d.set_xy(x + 2.5, y + 6.2)
             d.set_text_color(*WHITE)
             d.cell(lw, 6, m["level"].upper(), align="C")
+            # level scale: the chips always fit inside this cell (gap 0.7 mm, 1.2 mm padding each side of the text)
+            avail = cw - 5
+            size = 6.5
+            d.set_font("Inter", "", size)
+            gaps = 0.7 * (len(m["levels"]) - 1)
+            while sum(d.get_string_width(lv) + 2.4 for lv in m["levels"]) + gaps > avail and size > 4.5:
+                size -= 0.25
+                d.set_font("Inter", "", size)
             sx = x + 2.5
-            d.set_font("Inter", "", 6.5)
             for lv in m["levels"]:
-                sw = d.get_string_width(lv) + 3
+                sw = d.get_string_width(lv) + 2.4
                 d.set_fill_color(*(_hex(m["level_colour"]) if lv == m["level"] else BAND_DIV))
                 d.rect(sx, y + 14.5, sw, 3.6, style="F")
                 d.set_xy(sx, y + 14.5)
