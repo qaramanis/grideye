@@ -268,7 +268,7 @@ function WeatherDetail({ item, onClose }: { item?: WxItem; onClose: () => void }
         <thead><tr className="text-left text-faint"><th className="font-normal">Ensemble</th><th className="font-normal">Members over</th><th className="font-normal">Median / p90 ({item.unit})</th></tr></thead>
         <tbody>{Object.entries(item.models).map(([k, m]) => <tr key={k}><td>{k}</td><td>{m.over} of {m.members} ({m.pct} %)</td><td>{m.median} / {m.p90}{m.q2 ? ` (2-yr ${m.q2}, 5-yr ${m.q5})` : ""}</td></tr>)}</tbody>
       </table>
-      <p className="mt-1 text-[11px] text-muted">{item.agree ? "Both ensembles agree." : item.persistent ? "The previous daily run had it too." : "Only one source or a new signal: unconfirmed."}</p>
+      <p className="mt-1 text-[11px] text-muted">{item.validation === "disputed" ? "The ensembles disagree (one below 5 %): set aside as noise." : item.agree ? "Both ensembles agree." : item.persistent ? "The previous daily run had it too." : "Only one source or a new signal: unconfirmed."}</p>
       <div className="mt-2 border-t border-line pt-2">
         <div className="text-[11px] font-semibold uppercase tracking-wide text-faint">SOP rulebook</div>
         <p className="text-[11.5px]">{item.sop.level}{item.sop.rule_id ? ` · ${item.sop.rule_id}: ${item.sop.rule}` : ""}</p>

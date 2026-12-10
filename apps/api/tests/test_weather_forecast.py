@@ -95,3 +95,41 @@ def test_icing_uses_grid_hazards_table():
     p = wf.day_probs(wf.member_days(b))[("icing", "2026-12-11")]
     assert p["pct"] == 100  # 30 x 1.5 x 1.3 + 15 = 73 % every hour -> event and severe
     assert p["severe_pct"] == 100
+
+
+def test_forecast_item_becomes_event_alert_and_report(db, client, as_user, monkeypatch):
+    """A pop-up item of the daily forecast is an event alert, has a grid report and an incident report PDF; noise is not."""
+    from app.core.clock import utcnow
+    from app.reports import incident, pdf
+    from app.risk import event_alerts as ea
+    from app.risk import hazards as hz
+
+    now = utcnow()
+    day = (now + timedelta(days=1)).strftime("%Y-%m-%dT00:00")
+    pts = len(wf.POINTS)
+    calm, weak = _block([5] * 10, base=day), _block([26] * 3 + [10] * 7, base=day)
+    stormy = _block([26] * 8 + [10] * 2, base=day)
+    res = wf.build({"ecmwf_ifs025": [stormy, weak] + [calm] * (pts - 2)}, None, None, now)
+    monkeypatch.setattr(wf, "latest", lambda db=None: res)
+    monkeypatch.setattr(hz, "fetch_forecast", lambda timeout=8.0: [{} for _ in hz.REGIONS])
+    monkeypatch.setattr(ea, "fetch_weather", lambda lat, lon, timeout=6.0: {"hourly": {"time": []}})
+    pop = next(i for i in res["items"] if i["show"] == "popup")
+    noise = next(i for i in res["items"] if i["show"] == "noise")
+    board = ea.board(db, 1, 7, include_demo=False, now=now)
+    ids = {a["id"] for a in board["alerts"]}
+    assert pop["id"] in ids and noise["id"] not in ids
+    a = next(a for a in board["alerts"] if a["id"] == pop["id"])
+    assert a["hazard"]["sop"]["level"] in ("Act", "Emergency") and a["data_origin"] == "model" and a["severity"]["value"] == pop["ics"]
+    alert = ea.find(db, 1, pop["id"], include_demo=False)
+    m = incident.from_alert(ea.report(alert, "all", db, weather_fetcher=lambda lat, lon: {"hourly": {"time": []}}), alert)
+    assert m["sop"]["id"] == "SOP-024" and pdf.render(m)[:5] == b"%PDF-"
+    r = client.get("/v1/risk/weather-forecast", headers=as_user("pieter.claes"))
+    assert r.status_code == 200 and r.json()["counts"]["popup"] >= 1
+
+
+def test_ensembles_that_disagree_are_noise():
+    pts = len(wf.POINTS)
+    calm, stormy = _block([5] * 10), _block([26] * 10)
+    res = wf.build({"ecmwf_ifs025": [calm] * pts, "icon_seamless": [stormy] + [calm] * (pts - 1)}, None, None, NOW)
+    s = next(i for i in res["items"] if i["kind"] == "storm")
+    assert s["pct"] == 50 and s["validation"] == "disputed" and s["show"] == "noise" and s["noise_reason"].startswith("Inconsistent")

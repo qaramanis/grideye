@@ -29,6 +29,7 @@ Consistency ("show only what is consistent enough"):
     below 20 %                                      -> dropped (not a signal)
     both ensembles >= 20 %, or the previous daily run had the same hazard, place and day >= 20 %  -> validation "reported"
     otherwise                                       -> validation "unconfirmed"
+    one ensemble below 5 % while the mean passes 20 %  -> "disputed": noise, whatever the SOP level
     official warnings (MeteoAlarm) would give "confirmed"; the feed is off until its terms are checked.
 
 What pops up and what is noise follows the SOP rulebook (``reports/sop.py``, sheet "SOP rules", escalation logic):
@@ -72,9 +73,11 @@ DAYS = 7
 FLOOD_DAYS = 10
 MIN_PCT = 20  # below this the hazard is not a signal
 AGREE_PCT = 20  # each ensemble at or above this = the models agree
+DISPUTE_PCT = 5  # one ensemble below this while the mean passes MIN_PCT = the ensembles disagree -> noise
 STALE_HOURS = 36
 
-#: Weather points: cities, grid hubs, coast and hills of the five countries (one ensemble column each).
+#: Weather points: cities, grid hubs and coast of the five countries (one ensemble column each). No summits: a summit
+#: ices or storms on most winter days and no transmission line runs there.
 POINTS: list[dict] = [
     # Belgium (Elia)
     {"key": "BE-OST", "name": "Ostend and the coast", "country": "BE", "lat": 51.21, "lon": 2.92},
@@ -104,9 +107,9 @@ POINTS: list[dict] = [
     {"key": "DE-MAG", "name": "Magdeburg", "country": "DE", "lat": 52.13, "lon": 11.63},
     {"key": "DE-LEI", "name": "Leipzig", "country": "DE", "lat": 51.34, "lon": 12.37},
     {"key": "DE-DRE", "name": "Dresden", "country": "DE", "lat": 51.05, "lon": 13.74},
-    {"key": "DE-ERZ", "name": "Erzgebirge (Fichtelberg)", "country": "DE", "lat": 50.43, "lon": 12.95},
+    {"key": "DE-CHE", "name": "Chemnitz (Erzgebirge foothills)", "country": "DE", "lat": 50.83, "lon": 12.92},
     {"key": "DE-ERF", "name": "Erfurt (Thuringian Forest)", "country": "DE", "lat": 50.98, "lon": 11.03},
-    {"key": "DE-HAR", "name": "Harz (Brocken)", "country": "DE", "lat": 51.80, "lon": 10.62},
+    {"key": "DE-HAR", "name": "Nordhausen (south Harz)", "country": "DE", "lat": 51.50, "lon": 10.79},
     {"key": "DE-HAN", "name": "Hanover", "country": "DE", "lat": 52.37, "lon": 9.73},
     {"key": "DE-CGN", "name": "Cologne", "country": "DE", "lat": 50.94, "lon": 6.96},
     {"key": "DE-FRA", "name": "Frankfurt", "country": "DE", "lat": 50.11, "lon": 8.68},
@@ -415,18 +418,21 @@ def classify(item: dict, now: datetime) -> dict:
     day = datetime.fromisoformat(item["day"]).replace(tzinfo=UTC)
     hours = max(0.0, (day - now).total_seconds() / 3600)
     text = f"{item['label']} {item['kind'].replace('_', ' ')}"
-    esc = sop.escalation(item["pct"], item["ics"], item["validation"], hours, text)
+    disputed = item["validation"] == "disputed"
+    esc = sop.escalation(item["pct"], item["ics"], "unconfirmed" if disputed else item["validation"], hours, text)
     threat, _ = sop.threat_type(text, "flood" if item["kind"] in ("river_flood", "rain") else item["kind"])
     threat = threat or "Extreme weather"
     m = sop.match(threat, hours=hours, likelihood=item["pct"], ics=item["ics"], validation=item["validation"], level=esc["level"], text=text)
     rule = (m or {}).get("rule") or {}
     show = "popup" if esc["level"] in ("Act", "Emergency") else "map" if esc["level"] == "Prepare" else "noise"
     why = "; ".join(f"{s['rule']}: {s['effect']}" for s in esc["steps"])
+    if disputed:  # consistency gate before the SOP: one ensemble sees it, the other does not
+        show, why = "noise", "the ensembles disagree (one is below 5 %)"
     return {**item, "hours_to_event": round(hours, 1), "sop": {"version": sop.VERSION, "level": esc["level"], "steps": esc["steps"], "threat_type": threat,
                                                               "rule_id": rule.get("id"), "rule": rule.get("situation"), "fit": (m or {}).get("fit"),
                                                               "who": sop.matrix_row(esc["level"]).get("who"), "channel": sop.matrix_row(esc["level"]).get("channel"),
                                                               "first_actions": [sop.clean(a) for a in rule.get("immediate_actions", [])[:3]]},
-            "show": show, "noise_reason": None if show != "noise" else f"SOP level Watch ({why})"}
+            "show": show, "noise_reason": None if show != "noise" else (f"Inconsistent: {why}" if disputed else f"SOP level Watch ({why})")}
 
 
 def build(ens: dict[str, list[dict]], floods: list[dict] | None, previous: dict | None, now: datetime) -> dict:
@@ -452,10 +458,12 @@ def build(ens: dict[str, list[dict]], floods: list[dict] | None, previous: dict 
             agree = (len(by_model) >= 2 and all(v["pct"] >= AGREE_PCT for v in by_model.values())) or \
                 ("multimodel" in by_model and by_model["multimodel"]["over"] >= 3)  # 3 independent models agree
             persistent = prev.get((pt["key"], kind, day), 0) >= MIN_PCT
+            disputed = len(by_model) >= 2 and min(v["pct"] for v in by_model.values()) < DISPUTE_PCT
             it = {"id": f"wx-{kind}-{pt['key']}-{day.replace('-', '')}", "kind": kind, "label": LABEL[kind], "point": pt["key"], "place": pt["name"],
                   "country": pt["country"], "lat": pt["lat"], "lon": pt["lon"], "day": day, "pct": pct, "severe_pct": sev, "ics": ics_for(kind, sev),
                   "models": {MODEL_LABEL[m]: v for m, v in by_model.items()}, "agree": agree, "persistent": persistent,
-                  "validation": "reported" if agree or persistent else "unconfirmed", "rule": RULES[kind]["text"], "unit": RULES[kind]["unit"]}
+                  "validation": "disputed" if disputed else "reported" if agree or persistent else "unconfirmed", "rule": RULES[kind]["text"],
+                  "unit": RULES[kind]["unit"]}
             if kind not in best or (pct, sev, best[kind]["day"]) > (best[kind]["pct"], best[kind]["severe_pct"], day):  # ties: the earliest day
                 best[kind] = {**it, "days_over": []}
             best[kind]["days_over"] = sorted({*best[kind].get("days_over", []), day})

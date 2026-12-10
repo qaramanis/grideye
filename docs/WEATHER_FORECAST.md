@@ -15,7 +15,7 @@ A daily forecast of extreme weather for Belgium, the Netherlands, Germany, Franc
 | Extreme rain (flash flood) | >= 40 mm in a day (ICS 1) | >= 60 mm | ECMWF ENS, ICON-EPS |
 | River flood | discharge >= the 2-year flood (median annual max 1991-2020 at the same GloFAS cell) (ICS 1) | >= the 5-year flood; ICS 3 when >= 50 % of members | GloFAS v4 ensemble |
 
-The ICS tiers follow `GridEye_Rules_Heatmap.xlsx`, part A. There are 53 weather points (cities, grid hubs, coast, hills) and 16 river points (Meuse, Sambre, Scheldt, Rhine, Moselle, Elbe, Saale, Oder, Seine, Loire, Rhône, Gudenå).
+The ICS tiers follow `GridEye_Rules_Heatmap.xlsx`, part A. There are 53 weather points (cities, grid hubs, coast; no summits, where icing and storms are normal and no line runs) and 16 river points (Meuse, Sambre, Scheldt, Rhine, Moselle, Elbe, Saale, Oder, Seine, Loire, Rhône, Gudenå).
 
 ## How the probability is made
 
@@ -29,8 +29,9 @@ It is a forecast probability that the weather reaches the threshold, not a proba
 ## What is consistent enough, and what pops up
 
 1. Below 20 %: dropped, not a signal.
-2. Validation: **reported** when both ensembles are at 20 % or more, or when the previous run had the same hazard, place and day. Otherwise **unconfirmed**. **Confirmed** needs an official warning. MeteoAlarm would give it, but stays off until its terms are checked (CLAUDE.md §8).
-3. The SOP rulebook (`sop-v1`, sheet "SOP rules" of `GridEye_SOP_Rulebook.xlsx`, and the escalation heatmap) turns probability, ICS, validation and time left into a level:
+2. Consistency: when one ensemble is below 5 % and the other carries the mean over 20 %, the item is **disputed** and goes to noise, whatever its SOP level.
+3. Validation: **reported** when both ensembles are at 20 % or more, or when the previous run had the same hazard, place and day. Otherwise **unconfirmed**. **Confirmed** needs an official warning. MeteoAlarm would give it, but stays off until its terms are checked (CLAUDE.md §8).
+4. The SOP rulebook (`sop-v1`, sheet "SOP rules" of `GridEye_SOP_Rulebook.xlsx`, and the escalation heatmap) turns probability, ICS, validation and time left into a level:
    - **Act / Emergency**: pop-up, plus an event alert with grid impact, actions, routing and the incident report;
    - **Prepare**: on the map and in the event alerts;
    - **Watch**: noise. It is listed with the reason, and is off the map unless "Show noise" is ticked.
