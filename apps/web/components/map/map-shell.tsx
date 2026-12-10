@@ -22,6 +22,7 @@ import { EventPanel } from "./event-panel";
 import { InterventionDrawer } from "./intervention-drawer";
 import { MapLegend } from "./map-legend";
 import { useSimulation } from "./simulation-context";
+import { SimulationTimeline } from "./simulation-timeline";
 
 function MapLoading() {
   return (
@@ -47,6 +48,10 @@ export function MapShell() {
     scenario,
     selectScenario,
     simStage,
+    elapsedMin,
+    playbackSpeed,
+    setPlaybackSpeed,
+    scrubToMinute,
     jumpToStage,
     autoPlay,
     setAutoPlay,
@@ -55,6 +60,7 @@ export function MapShell() {
     setPreviewOption,
     approvedOption,
     approvedAt,
+    approvedAtMinute,
     cameraTarget,
     fly,
     toggles,
@@ -104,6 +110,7 @@ export function MapShell() {
           toggles={toggles}
           scenario={scenario}
           simStage={simStage}
+          simPins={visiblePins}
           previewOption={simStage >= 3 ? (approvedOption ?? previewOption) : null}
           selectedPinId={selectedPinId}
           onSelectPin={selectPinAndFocus}
@@ -148,15 +155,14 @@ export function MapShell() {
           ) : (
             <>
               <span
-                className={`inline-flex items-center rounded-md px-2 py-1 font-mono text-[10.5px] font-bold tabular-nums ${
-                  simStage === 3
-                    ? "bg-critical text-critical-foreground"
-                    : simStage === 2
-                      ? "bg-warning text-warning-foreground"
-                      : simStage === 4
-                        ? "bg-balanced text-balanced-foreground"
-                        : "bg-primary text-primary-foreground"
-                }`}
+                className={`inline-flex items-center rounded-md px-2 py-1 font-mono text-[10.5px] font-bold tabular-nums ${simStage === 3
+                  ? "bg-critical text-critical-foreground"
+                  : simStage === 2
+                    ? "bg-warning text-warning-foreground"
+                    : simStage === 4
+                      ? "bg-balanced text-balanced-foreground"
+                      : "bg-primary text-primary-foreground"
+                  }`}
               >
                 {visiblePins.length} posts
               </span>
@@ -248,6 +254,7 @@ export function MapShell() {
           <InterventionDrawer
             scenario={scenario}
             stage={simStage}
+            pins={visiblePins}
             selectedPinId={selectedPinId}
             previewOption={previewOption}
             approvedOption={approvedOption}
@@ -263,9 +270,24 @@ export function MapShell() {
           />
         )}
 
+        <SimulationTimeline
+          cover={cover}
+          scenario={scenario}
+          stage={simStage}
+          elapsedMin={elapsedMin}
+          visibleCount={visiblePins.length}
+          autoPlay={autoPlay}
+          playbackSpeed={playbackSpeed}
+          approvedAtMinute={approvedAtMinute}
+          onTogglePlay={() => setAutoPlay((p) => !p)}
+          onToggleSpeed={() => setPlaybackSpeed(playbackSpeed === 1 ? 2 : 1)}
+          onScrub={scrubToMinute}
+        />
+
         <AssetInspectorCard
           asset={inspectedAsset}
           cover={cover}
+          hasTimeline={simStage > 0}
           onClose={() => setInspectedAsset(null)}
         />
         <EventPanel
