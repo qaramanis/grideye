@@ -60,12 +60,30 @@ def _parse_time(entry) -> datetime | None:
     return None
 
 
+_ITEM_BLOCK = re.compile(rb"<(item|entry)[\s>].*?</\1>", re.S | re.I)
+
+
+def _salvage_entries(payload: bytes | str) -> list:
+    """A feed with one malformed item (e.g. The Brussels Times, 'mismatched tag', Dec 2026) makes the strict XML parser give up on
+    the whole document. Parse each <item>/<entry> on its own inside a minimal RSS shell and keep the ones that parse."""
+    raw = payload.encode() if isinstance(payload, str) else payload
+    entries = []
+    for m in _ITEM_BLOCK.finditer(raw):
+        one = feedparser.parse(b'<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel>' + m.group(0) + b"</channel></rss>")
+        if not one.bozo or one.entries:
+            entries.extend(one.entries)
+    return entries
+
+
 def parse_feed(payload: bytes | str) -> list[RawItem]:
     feed = feedparser.parse(payload)
-    if feed.bozo and not feed.entries:
-        raise FetchError(f"Unparseable feed: {feed.bozo_exception}")
+    entries = feed.entries
+    if feed.bozo and not entries:
+        entries = _salvage_entries(payload)
+        if not entries:
+            raise FetchError(f"Unparseable feed: {feed.bozo_exception}")
     items = []
-    for e in feed.entries:
+    for e in entries:
         link = e.get("link")
         title = strip_html(e.get("title", ""))
         if not link or not title:

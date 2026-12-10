@@ -184,6 +184,42 @@ def _html_rows(text: str) -> list[dict]:
     return rows
 
 
+_BLOCK_SPLIT = re.compile(r"</?(?:div|li|p|tr|dt|dd|article|section|h[1-6]|br)\b[^>]*>", re.I)
+_DAY = re.compile(r"\b\d{1,2}\.\d{1,2}\.\d{4}\b")
+_TIMES = re.compile(r"\b(\d{1,2}[:.]\d{2})\s*(?:Uhr)?\s*(?:-|bis|–)\s*(\d{1,2}[:.]\d{2})")
+
+
+def _block_rows(text: str) -> list[dict]:
+    """Fallback for pages that list assemblies in blocks (div, li, dl) instead of a table, as Dresden's overview does (its only
+    <table> is the page layout). Each assembly starts at a date (dd.mm.yyyy); the text up to the next date is its entry: the
+    time range when there is one, then the rest as topic and place."""
+    body = re.sub(r"<(script|style|nav|header|footer)\b.*?</\1>", " ", text, flags=re.S | re.I)
+    lines = [_clean(x) for x in _BLOCK_SPLIT.split(body)]
+    lines = [x for x in lines if x]
+    rows: list[dict] = []
+    cur: dict | None = None
+    for line in lines:
+        m = _DAY.search(line)
+        if m:
+            if cur:
+                rows.append(cur)
+            cur = {"datum": m.group(0), "rest": [line[m.end():].strip(" ,:|-")]}
+        elif cur is not None and len(cur["rest"]) < 8:
+            cur["rest"].append(line)
+    if cur:
+        rows.append(cur)
+    out = []
+    for r in rows:
+        rest = " | ".join(x for x in r["rest"] if x)
+        t = _TIMES.search(rest)
+        topic = _TIMES.sub("", rest).strip(" |,") if t else rest
+        if len(topic) < 6:  # a bare date (a 'last updated' line, a calendar cell) is not an assembly
+            continue
+        out.append({"datum": r["datum"], "von": t.group(1).replace(".", ":") if t else "", "bis": t.group(2).replace(".", ":") if t else "",
+                    "thema": topic[:400], "ort": ""})
+    return out
+
+
 def fetch_berlin(timeout: float = 20) -> list[dict]:
     s = get_settings()
     with httpx.Client(timeout=timeout, headers={"User-Agent": s.ingestion_user_agent}, follow_redirects=True) as c:
@@ -208,7 +244,7 @@ def fetch_dresden(timeout: float = 20) -> list[dict]:
     with httpx.Client(timeout=timeout, headers={"User-Agent": s.ingestion_user_agent}, follow_redirects=True) as c:
         r = c.get(DRESDEN_PAGE)
         r.raise_for_status()
-    raw = _html_rows(r.text)
+    raw = _html_rows(r.text) or _block_rows(r.text)
     rows = berlin_rows(raw)
     if not rows:
         heads = [_clean(h)[:40] for h in re.findall(r"<th[^>]*>(.*?)</th>", r.text, re.S | re.I)][:15]
