@@ -43,8 +43,9 @@ class Settings(BaseSettings):
     # right away. Without it, queued risk scenarios run with the next scheduled simulation.
     github_dispatch_token: str | None = None
     github_repo: str = "qaramanis/grideye"
-    #: Branch whose workflow file GitHub runs. Dispatch works only for workflows on the default branch.
-    github_dispatch_ref: str = "main"
+    #: Branch whose workflow file GitHub runs (develop: the team merges into develop; main has no workflows).
+    #: GitHub dispatches only a registered workflow; risk-requests.yml registers itself with a push run on develop.
+    github_dispatch_ref: str = "develop"
     # Protects /internal/* cron endpoints (Vercel Cron or an external scheduler).
     cron_secret: str | None = None
 

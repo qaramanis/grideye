@@ -32,7 +32,7 @@ There are three simulation paths. Each result is model output, never a measureme
 ## 2. GridEye app (`apps/api` + `apps/grideye-web`): redispatch live, PyPSA week in GitHub Actions
 
 - `POST /v1/risk/scenario/redispatch` runs live in the API: the OSM network with a HiGHS least-cost redispatch (`redispatch-v2`) on observed hours.
-- `POST /v1/risk/scenario/pypsa` queues a week-long PyPSA run (`sim_requests`). With `GITHUB_DISPATCH_TOKEN` set, the API starts `risk-requests.yml` at once (repository `GITHUB_REPO`, branch `GITHUB_DISPATCH_REF`, default `main`). Without the token, the 15-minute schedule picks the request up (10 and 11 Dec 2026). A run takes 3 to 8 minutes, and the app reads the result at `/v1/risk/scenario/pypsa/<id>`.
+- `POST /v1/risk/scenario/pypsa` queues a week-long PyPSA run (`sim_requests`). With `GITHUB_DISPATCH_TOKEN` set, the API starts `risk-requests.yml` at once (repository `GITHUB_REPO`, branch `GITHUB_DISPATCH_REF`, default `develop`; the workflow registers itself with a push run on develop, because main has no workflow files). Without the token, the 15-minute schedule picks the request up (10 and 11 Dec 2026). A run takes 3 to 8 minutes, and the app reads the result at `/v1/risk/scenario/pypsa/<id>`.
 - Nightly: `simulate.yml` (05:30 UTC) and `scenario-library.yml` (01:30 UTC, plus 12:00 UTC on 10 Dec) solve the library that the surrogate model learns from.
 
 ## 3. What GitHub needs
