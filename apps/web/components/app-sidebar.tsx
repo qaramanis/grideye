@@ -49,9 +49,9 @@ const NAV_SECTIONS: NavSection[] = [
     icon: SlidersHorizontal,
     items: [
       { href: "/operations/grid-balancer", label: "Grid Balancer" },
-      // TASKS.md T7.13.
+      // The Scenario Builder (TASKS.md T7.14). It took the path of the page of T7.13, which is removed
+      // (user request, 2026-12-10).
       { href: "/operations/scenarios", label: "Scenarios" },
-      { href: "/operations/scenario-builder", label: "Scenario Builder" },
     ],
   },
   {

@@ -18,7 +18,7 @@ export function ChatRow({ item, onOpen }: { item: ScenarioChatListItem; onOpen?:
     formatUtcDay(item.updatedAt);
   return (
     <Link
-      href={`/operations/scenario-builder/${item.id}`}
+      href={`/operations/scenarios/${item.id}`}
       onClick={onOpen}
       className="group flex items-baseline gap-4 rounded-md px-2 py-1.5 outline-none transition-colors duration-150 hover:bg-secondary focus-visible:ring-3 focus-visible:ring-ring-soft"
     >

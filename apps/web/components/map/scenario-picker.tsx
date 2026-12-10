@@ -1,8 +1,8 @@
 "use client";
 
 // The scenario picker of the live map (TASKS.md T7.15): a searchable list in two groups, the demo
-// stories and the calculated scenarios (the engine runs of /operations/scenarios and of the scenario
-// builder). The search reads the name and the line under it.
+// stories and the calculated scenarios (the engine runs of the Scenario Builder, /operations/scenarios).
+// The search reads the name and the line under it.
 import type { MapScenarioItem } from "@grideye/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import {

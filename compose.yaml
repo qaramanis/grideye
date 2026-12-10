@@ -191,6 +191,8 @@ services:
       LLM_EFFORT_SCENARIO: ${LLM_EFFORT_SCENARIO:-medium}
       LLM_EFFORT_SCENARIO_DRAFT: ${LLM_EFFORT_SCENARIO_DRAFT:-low}
       LLM_DAILY_TOKEN_BUDGET_SCENARIO_DRAFT: ${LLM_DAILY_TOKEN_BUDGET_SCENARIO_DRAFT:-200000}
+      # The top bar says that the data is old after this many minutes with no successful ingest run.
+      DATA_STALE_AFTER_MINUTES: ${DATA_STALE_AFTER_MINUTES:-60}
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on:

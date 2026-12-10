@@ -9,7 +9,7 @@ import { Suspense } from "react";
 import { z } from "zod";
 import { StudioSkeleton } from "@/components/scenario-builder/studio-skeleton";
 
-export const metadata: Metadata = { title: "Scenario Builder" };
+export const metadata: Metadata = { title: "Scenarios" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -25,7 +25,5 @@ async function NewChat({ searchParams }: { searchParams: SearchParams }): Promis
   // A new id for each request, not one for the build.
   await connection();
   const event = z.uuid().safeParse((await searchParams).event);
-  redirect(
-    `/operations/scenario-builder/${randomUUID()}${event.success ? `?event=${event.data}` : ""}`,
-  );
+  redirect(`/operations/scenarios/${randomUUID()}${event.success ? `?event=${event.data}` : ""}`);
 }

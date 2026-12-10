@@ -2,13 +2,14 @@
 
 // The column at the right of the scenario chat (TASKS.md T7.14, user request 2026-12-10; the right column
 // of a Claude project page is the reference). At the top, the generated scenario: its title, its main
-// result and the button "Run in map", which plays the stored run on the live grid map (the pipeline of
-// TASKS.md T7.15). Below it, the details of the scenario in sections that open: inputs, grid impact,
-// cost for Elia, actions, assumptions and limits. The chat does not show the details. Each number is
-// model output of the engine, and the column says so one time.
+// result, the button "Run in map", which plays the stored run on the live grid map (the pipeline of
+// TASKS.md T7.15), and the PDF report of the run (report-button.tsx). Below it, the
+// details of the scenario in sections that open: inputs, grid impact, cost for Elia, actions,
+// assumptions and limits. The chat does not show the details. Each number is model output of the
+// engine, and the column says so one time.
 import type { LoadFlowResult, ScenarioRunResponse } from "@grideye/engine-client";
 import type { ScenarioInputRow } from "@grideye/shared";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
   ChartLine,
@@ -38,10 +39,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { countWord, plural } from "@/lib/format";
 import {
   type ScenarioRunAnswer,
+  scenarioApi,
   scenarioQueries,
   type ZonalRunAnswer,
 } from "@/lib/queries/scenarios";
 import { cn } from "@/lib/utils";
+import { ReportButton } from "./report-button";
 import { Thinking } from "./thinking";
 
 /** The generated scenario of the conversation: the newest version that the engine calculated. */
@@ -159,6 +162,8 @@ function ScenarioCard({
             Run in map
           </Button>
         )}
+        {/* The PDF report of this version: made once, then stored for the run. */}
+        <ReportButton key={answer.runId} runId={answer.runId} disabled={calculating !== null} />
         {calculating ? (
           <Thinking
             label={
@@ -398,9 +403,38 @@ function Cost({ result }: { result: ScenarioRunResponse }) {
 }
 
 /** The meta text of the market section: the state of the PyPSA run, or its system cost change. */
-function zonalMeta(answer: ZonalRunAnswer | undefined, isError: boolean): string {
-  if (isError || answer?.status === "failed") return "Not available";
-  if (!answer || answer.status === "running" || answer.status === "none") return "Solving";
+/** The market model of the run in the panel: the stored answer, and a solve that this page started. */
+interface ZonalView {
+  answer: ZonalRunAnswer | undefined;
+  /** The stored answer could not be read. */
+  isError: boolean;
+  /** A solve that this page started (POST) runs now. */
+  solving: boolean;
+  /** The text of the API when the solve that this page started failed. */
+  solveError: string | null;
+}
+
+/**
+ * Why the section has no model to show, in words, or null. "none": no solve started for the run (a run
+ * made before engine-0.4.0, or one whose solve could not be stored).
+ */
+function zonalProblem({ answer, isError, solveError }: ZonalView): string | null {
+  if (solveError) return `The market model did not finish. ${solveError}`;
+  if (answer?.status === "failed") {
+    return `The market model did not finish${answer.error ? `: ${answer.error}` : "."}`;
+  }
+  if (answer?.status === "none") return "The market model has not run for this scenario.";
+  // A failed refetch keeps the answer that the browser has.
+  if (isError && !answer) return "The market model is not available now.";
+  return null;
+}
+
+function zonalMeta(view: ZonalView): string {
+  const { answer, solving } = view;
+  if (solving || answer?.status === "running") return "Solving";
+  if (answer?.status === "none" && !view.solveError) return "Not run";
+  if (zonalProblem(view)) return "Not available";
+  if (!answer) return "Loading";
   const result = answer.result?.result;
   if (!result) return "No market effect";
   return `${formatSigned(result.system_cost_change_eur / 1e6)} M EUR`;
@@ -481,17 +515,25 @@ function Timeline({ response }: { response: NonNullable<ZonalRunAnswer["result"]
 }
 
 /** The PyPSA zonal market model of the run (zonal-pypsa-v1), solved by the engine after the run. */
-function Market({ answer, isError }: { answer: ZonalRunAnswer | undefined; isError: boolean }) {
-  if (isError || answer?.status === "failed") {
-    return (
-      <p className="text-sm leading-6 text-foreground-soft">
-        The market model did not finish{answer?.error ? `: ${answer.error}` : "."}
-      </p>
-    );
-  }
-  if (!answer || answer.status === "running" || answer.status === "none") {
+function Market({ view, onSolve }: { view: ZonalView; onSolve: () => void }) {
+  const { answer } = view;
+  if (view.solving || answer?.status === "running") {
     return <Thinking label="PyPSA solves the baseline and the risk case" />;
   }
+  const problem = zonalProblem(view);
+  if (problem) {
+    // A run made before the model, or a failed or stopped solve: the person can start a solve.
+    return (
+      <div className="space-y-3">
+        <p className="text-sm leading-6 text-pretty text-foreground-soft">{problem}</p>
+        <Button type="button" variant="outline" size="sm" onClick={onSolve}>
+          <Play data-icon="inline-start" aria-hidden="true" />
+          {answer?.status === "none" && !view.solveError ? "Run the market model" : "Run it again"}
+        </Button>
+      </div>
+    );
+  }
+  if (!answer) return <Skeleton className="h-5 w-3/5" />;
   const response = answer.result;
   const result = response?.result;
   if (!result) {
@@ -613,6 +655,22 @@ export function ScenarioPanel({
     : 0;
   const runId = scenario?.answer.runId ?? "";
   const zonal = useQuery({ ...scenarioQueries.zonal(runId), enabled: Boolean(runId) });
+  // A solve that the person starts (POST): for a run made before the model, or after a failed one.
+  // The answer comes when the solve is done, and it replaces the stored answer of that run.
+  const queryClient = useQueryClient();
+  const solveZonal = useMutation({
+    mutationFn: (id: string) => scenarioApi.solveZonal(id),
+    onSuccess: (answer, id) => {
+      queryClient.setQueryData(scenarioQueries.zonal(id).queryKey, answer);
+    },
+  });
+  const ownSolve = runId !== "" && solveZonal.variables === runId;
+  const zonalView: ZonalView = {
+    answer: zonal.data,
+    isError: zonal.isError,
+    solving: ownSolve && solveZonal.isPending,
+    solveError: ownSolve && solveZonal.isError ? solveZonal.error.message : null,
+  };
 
   return (
     <div className="space-y-5">
@@ -662,9 +720,9 @@ export function ScenarioPanel({
             title="Market model (PyPSA)"
             index={3}
             version={scenario.answer.runId}
-            meta={zonalMeta(zonal.data, zonal.isError)}
+            meta={zonalMeta(zonalView)}
           >
-            <Market answer={zonal.data} isError={zonal.isError} />
+            <Market view={zonalView} onSolve={() => solveZonal.mutate(runId)} />
           </Section>
           <Section
             icon={ListChecks}

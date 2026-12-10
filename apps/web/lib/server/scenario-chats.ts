@@ -1,5 +1,5 @@
 // The stored chats of the Scenario Builder (TASKS.md T7.14): one row of `scenario_chat` for each page
-// `/operations/scenario-builder/<id>`. The chat route copies the lines of each answer as they stream and
+// `/operations/scenarios/<id>`. The chat route copies the lines of each answer as they stream and
 // adds the turn at its end (`recordScenarioChatTurn`); the page reads the chat when it opens
 // (`getScenarioChat`).
 import "server-only";

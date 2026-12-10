@@ -11,6 +11,7 @@ from engine.finance import FinanceCompareRequest, FinanceCompareResponse, compar
 from engine.financial_analysis.router import router as financial_analysis_router
 from engine.grid import zonal
 from engine.models import HealthResponse
+from engine.report import api as report_api
 from engine.scenario import api as scenario_api
 from engine.scenario import run as scenario_run
 from engine.scenario import zonal as scenario_zonal
@@ -23,7 +24,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="GRIDEYE engine",
         version=ENGINE_VERSION,
         description=(
-            "Stateless simulations over HTTP: delay, finance, grid screening and scenarios. "
+            "Stateless simulations over HTTP: delay, finance, grid screening, scenarios and "
+            "scenario reports. "
             "Results are model output (data_origin: model)."
         ),
     )
@@ -135,5 +137,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             return scenario_zonal.run(body)
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
+
+    # The report of one stored scenario run: the content, and the PDF (fpdf2, well under a second).
+    @app.post(
+        "/v1/report/scenario",
+        tags=["report"],
+        operation_id="scenarioReport",
+        response_model=report_api.ScenarioReportResponse,
+    )
+    def scenario_report(
+        body: report_api.ScenarioReportRequest,
+    ) -> report_api.ScenarioReportResponse:
+        try:
+            return report_api.respond(body)
+        except (KeyError, TypeError, ValueError) as error:
+            raise HTTPException(
+                status_code=422, detail=f"The run cannot make a report: {error}"
+            ) from error
 
     return app

@@ -825,7 +825,7 @@ export const scenarioStory = pgTable("scenario_story", {
 });
 
 /**
- * One chat of the Scenario Builder (TASKS.md T7.14): the page `/operations/scenario-builder/<id>`. The
+ * One chat of the Scenario Builder (TASKS.md T7.14): the page `/operations/scenarios/<id>`. The
  * chat route adds one item to `turns` at the end of each answer: the message of the person and the
  * event lines of the answer stream (`storedChatTurnSchema` in `@grideye/shared`). The page builds the
  * log, the scenarios and the history for Claude again from these lines. The engine runs of the chat are
@@ -845,6 +845,43 @@ export const scenarioChat = pgTable(
     ...timestamps,
   },
   (t) => [index("scenario_chat_event_idx").on(t.eventId)],
+);
+
+/**
+ * The PDF report of one scenario run (`scenario-report-v1`, engine `POST /v1/report/scenario`). The
+ * engine builds the content and draws the PDF; Claude writes only the two texts of "State and
+ * situation" (`report-text-v1`), or the rule texts are used. One report for each run and report
+ * version: every chat that shows the run shows the same report. The PDF is about 50 KB, so it stays
+ * in Postgres (CLAUDE.md §3: only Postgres and Redis keep state).
+ */
+export const scenarioReport = pgTable(
+  "scenario_report",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    simRunId: uuid("sim_run_id")
+      .notNull()
+      .references(() => simRun.id, { onDelete: "cascade" }),
+    /** `scenario-report-v1`. */
+    reportVersion: text("report_version").notNull(),
+    /** The ID printed on the report: GE-<year>-S<4 digits>. */
+    reportId: text("report_id").notNull(),
+    filename: text("filename").notNull(),
+    /** The report content that the engine drew the PDF from. */
+    content: jsonb("content").notNull(),
+    /** Who wrote the texts of "State and situation": `claude` or `rules`. */
+    textsBy: text("texts_by").notNull(),
+    /** The prompt version and the model of Claude's texts; null for the rule texts. */
+    textPromptVersion: text("text_prompt_version"),
+    textModel: text("text_model"),
+    /** Why the rule texts were used (no API key, budget, a number not in the facts, ...). */
+    textFallbackReason: text("text_fallback_reason"),
+    pdf: bytea("pdf").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    pages: integer("pages").notNull(),
+    engineVersion: text("engine_version").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("scenario_report_run_version_uq").on(t.simRunId, t.reportVersion)],
 );
 
 // ─── Operations ─────────────────────────────────────────────────────────────────────────────────

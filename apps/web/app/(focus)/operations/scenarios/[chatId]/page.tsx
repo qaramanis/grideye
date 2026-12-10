@@ -1,4 +1,4 @@
-// One chat of the Scenario Builder (TASKS.md T7.14): `/operations/scenario-builder/<id>`. A stored chat
+// One chat of the Scenario Builder (TASKS.md T7.14): `/operations/scenarios/<id>`. A stored chat
 // (`scenario_chat`) opens as it was: the log, the scenarios, and the questions that still wait for an
 // answer. A new id is a new chat: with `?event=<id>` ("Make scenarios" on an event, through `new/`), the
 // first message about the event goes to Claude at once. The page is in the route group `(focus)`: no
@@ -14,7 +14,7 @@ import { StudioSkeleton } from "@/components/scenario-builder/studio-skeleton";
 import { scenarioChatEnabled } from "@/lib/server/scenario-chat";
 import { getEventHeading, getScenarioChat } from "@/lib/server/scenario-chats";
 
-export const metadata: Metadata = { title: "Scenario Builder" };
+export const metadata: Metadata = { title: "Scenarios" };
 
 type Params = Promise<{ chatId: string }>;
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;

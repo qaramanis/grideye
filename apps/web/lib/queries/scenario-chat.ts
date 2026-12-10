@@ -14,7 +14,7 @@ const errorBodySchema = z.object({ error: z.string() });
 
 /**
  * The input of the browser: the body of POST /api/scenario-chat. `chat` names the stored chat of the
- * page (`/operations/scenario-builder/<id>`): the server adds the turn to it at the end of the answer.
+ * page (`/operations/scenarios/<id>`): the server adds the turn to it at the end of the answer.
  */
 export type ScenarioChatRequest = ScenarioChatBody & { chat?: ScenarioChatTurnMeta };
 

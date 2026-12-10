@@ -1,4 +1,5 @@
-// The Scenario Builder (TASKS.md T7.14), designed again from zero on 2026-12-10 (user request). It starts
+// The Scenario Builder (TASKS.md T7.14) at `/operations/scenarios`: it took the path of the page of T7.13,
+// which is removed (user request, 2026-12-10). Designed again from zero on 2026-12-10 (user request). It starts
 // with the title "Create your own scenarios" and one text box in the centre of the page; the first message
 // moves the box to the bottom left and the page becomes a chat with Claude, with the generated scenarios in
 // a column at the right. Each visit is a new chat with a new id: after the first message, the address is
@@ -14,7 +15,7 @@ import { StudioSkeleton } from "@/components/scenario-builder/studio-skeleton";
 import { scenarioChatEnabled } from "@/lib/server/scenario-chat";
 import { listScenarioChats } from "@/lib/server/scenario-chats";
 
-export const metadata: Metadata = { title: "Scenario Builder" };
+export const metadata: Metadata = { title: "Scenarios" };
 
 /** The newest chats that the history below the box shows; "See full history" shows all. */
 const RECENT_CHATS = 5;
@@ -23,7 +24,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-export default function ScenarioBuilderPage({ searchParams }: { searchParams: SearchParams }) {
+export default function ScenariosPage({ searchParams }: { searchParams: SearchParams }) {
   // The chat reads the address (`?event=<id>`) and the server settings.
   return (
     <Suspense fallback={<StudioSkeleton />}>

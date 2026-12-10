@@ -234,7 +234,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.4.0",
+            "default": "engine-0.5.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -479,7 +479,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.4.0",
+            "default": "engine-0.5.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -745,7 +745,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.4.0",
+            "default": "engine-0.5.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -936,7 +936,7 @@
             "type": "array"
           },
           "engine_version": {
-            "default": "engine-0.4.0",
+            "default": "engine-0.5.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -1865,7 +1865,7 @@
             "$ref": "#/components/schemas/RiskDelta"
           },
           "engine_version": {
-            "default": "engine-0.4.0",
+            "default": "engine-0.5.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -1985,7 +1985,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.4.0",
+            "default": "engine-0.5.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -2370,7 +2370,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.4.0",
+            "default": "engine-0.5.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -3170,7 +3170,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.4.0",
+            "default": "engine-0.5.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -5179,6 +5179,198 @@
         "title": "RefusedDraft",
         "type": "object"
       },
+      "ReportEvent": {
+        "additionalProperties": false,
+        "description": "The event that the scenario was made from.",
+        "properties": {
+          "evidence_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "confirmed",
+                  "corroborated",
+                  "unverified",
+                  "disputed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Status"
+          },
+          "first_seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Seen At"
+          },
+          "headline": {
+            "maxLength": 500,
+            "title": "Headline",
+            "type": "string"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": -90.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "maximum": 180.0,
+                "minimum": -180.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ReportSource"
+            },
+            "maxItems": 20,
+            "title": "Sources",
+            "type": "array"
+          },
+          "summary": {
+            "default": "",
+            "maxLength": 4000,
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "headline"
+        ],
+        "title": "ReportEvent",
+        "type": "object"
+      },
+      "ReportSource": {
+        "additionalProperties": false,
+        "description": "One article of the event: only the outlet and the title are shown (CLAUDE.md §8).",
+        "properties": {
+          "id": {
+            "description": "ID of the source in the prompt.",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "outlet": {
+            "maxLength": 200,
+            "title": "Outlet",
+            "type": "string"
+          },
+          "syndicated_copy": {
+            "default": false,
+            "description": "A syndicated copy never corroborates (CLAUDE.md §11).",
+            "title": "Syndicated Copy",
+            "type": "boolean"
+          },
+          "tier": {
+            "anyOf": [
+              {
+                "maximum": 3.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reliability tier of the source: 1 official, 2 media, 3 other.",
+            "title": "Tier"
+          },
+          "title": {
+            "maxLength": 500,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "outlet",
+          "title"
+        ],
+        "title": "ReportSource",
+        "type": "object"
+      },
+      "ReportTexts": {
+        "additionalProperties": false,
+        "description": "The two texts of \"State and situation\" and who wrote them.",
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "One line under the texts: who wrote them, how.",
+            "title": "Note"
+          },
+          "what_happened": {
+            "maxLength": 1200,
+            "minLength": 1,
+            "title": "What Happened",
+            "type": "string"
+          },
+          "what_it_means": {
+            "maxLength": 1500,
+            "minLength": 1,
+            "title": "What It Means",
+            "type": "string"
+          },
+          "written_by": {
+            "enum": [
+              "claude",
+              "rules"
+            ],
+            "title": "Written By",
+            "type": "string"
+          }
+        },
+        "required": [
+          "what_happened",
+          "what_it_means",
+          "written_by"
+        ],
+        "title": "ReportTexts",
+        "type": "object"
+      },
       "RiskDelta": {
         "additionalProperties": false,
         "description": "Unmitigated risk case minus on-schedule baseline.",
@@ -5278,7 +5470,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.4.0",
+            "default": "engine-0.5.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -5390,6 +5582,25 @@
           "loss_m_eur"
         ],
         "title": "RiskScenarioInput",
+        "type": "object"
+      },
+      "RuleTexts": {
+        "additionalProperties": false,
+        "properties": {
+          "what_happened": {
+            "title": "What Happened",
+            "type": "string"
+          },
+          "what_it_means": {
+            "title": "What It Means",
+            "type": "string"
+          }
+        },
+        "required": [
+          "what_happened",
+          "what_it_means"
+        ],
+        "title": "RuleTexts",
         "type": "object"
       },
       "ScenarioActions": {
@@ -5504,7 +5715,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.4.0",
+            "default": "engine-0.5.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -5623,7 +5834,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.4.0",
+            "default": "engine-0.5.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -5750,7 +5961,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.4.0",
+            "default": "engine-0.5.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -5881,6 +6092,169 @@
         "title": "ScenarioOutputs",
         "type": "object"
       },
+      "ScenarioReportRequest": {
+        "additionalProperties": false,
+        "description": "Input of POST /v1/report/scenario.",
+        "properties": {
+          "calculated_at": {
+            "description": "When the engine calculated the run.",
+            "format": "date-time",
+            "title": "Calculated At",
+            "type": "string"
+          },
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issued_at": {
+            "description": "When the report is issued.",
+            "format": "date-time",
+            "title": "Issued At",
+            "type": "string"
+          },
+          "render_pdf": {
+            "default": true,
+            "description": "False: only the content and the facts.",
+            "title": "Render Pdf",
+            "type": "boolean"
+          },
+          "run": {
+            "additionalProperties": true,
+            "description": "The stored response of POST /v1/scenario/run, as the engine returned it.",
+            "title": "Run",
+            "type": "object"
+          },
+          "run_id": {
+            "description": "ID of the stored run.",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Run Id",
+            "type": "string"
+          },
+          "texts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportTexts"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The texts of \"State and situation\". Null: the rule texts."
+          }
+        },
+        "required": [
+          "run_id",
+          "run",
+          "calculated_at",
+          "issued_at"
+        ],
+        "title": "ScenarioReportRequest",
+        "type": "object"
+      },
+      "ScenarioReportResponse": {
+        "additionalProperties": false,
+        "description": "Response of POST /v1/report/scenario.",
+        "properties": {
+          "assumptions": {
+            "description": "Every input value that the result depends on, each with its source.",
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "engine_version": {
+            "default": "engine-0.5.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "facts": {
+            "description": "The facts that a text writer may use, each number as the report writes it.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "model_version": {
+            "default": "scenario-report-v1",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "pages": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pages"
+          },
+          "pdf_base64": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The PDF (A4), base64. Null without render_pdf.",
+            "title": "Pdf Base64"
+          },
+          "report": {
+            "additionalProperties": true,
+            "description": "The content of the report that the PDF shows.",
+            "title": "Report",
+            "type": "object"
+          },
+          "report_id": {
+            "description": "GE-<year>-S<4 digits>, stable for one run.",
+            "title": "Report Id",
+            "type": "string"
+          },
+          "rule_texts": {
+            "$ref": "#/components/schemas/RuleTexts"
+          },
+          "sop_version": {
+            "default": "sop-v1",
+            "title": "Sop Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assumptions",
+          "report_id",
+          "filename",
+          "report",
+          "facts",
+          "rule_texts",
+          "pdf_base64"
+        ],
+        "title": "ScenarioReportResponse",
+        "type": "object"
+      },
       "ScenarioRunRequest": {
         "additionalProperties": false,
         "description": "Input of POST /v1/scenario/run.",
@@ -5981,7 +6355,7 @@
             ]
           },
           "engine_version": {
-            "default": "engine-0.4.0",
+            "default": "engine-0.5.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -6814,7 +7188,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.4.0",
+            "default": "engine-0.5.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -7608,7 +7982,7 @@
             "type": "object"
           },
           "engine_version": {
-            "default": "engine-0.4.0",
+            "default": "engine-0.5.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -8252,7 +8626,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.4.0",
+            "default": "engine-0.5.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -8603,9 +8977,9 @@
     }
   },
   "info": {
-    "description": "Stateless simulations over HTTP: delay, finance, grid screening and scenarios. Results are model output (data_origin: model).",
+    "description": "Stateless simulations over HTTP: delay, finance, grid screening, scenarios and scenario reports. Results are model output (data_origin: model).",
     "title": "GRIDEYE engine",
-    "version": "engine-0.4.0"
+    "version": "engine-0.5.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -9119,6 +9493,47 @@
         "summary": "Grid Zonal",
         "tags": [
           "grid"
+        ]
+      }
+    },
+    "/v1/report/scenario": {
+      "post": {
+        "operationId": "scenarioReport",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScenarioReportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioReportResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scenario Report",
+        "tags": [
+          "report"
         ]
       }
     },

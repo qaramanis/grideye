@@ -45,7 +45,7 @@ export function HistoryDialog({ className }: { className?: string }) {
   function openChat(id: string) {
     // Close first: Next.js keeps this page when it navigates, and Back must not show the dialog again.
     change(false);
-    router.push(`/operations/scenario-builder/${id}`);
+    router.push(`/operations/scenarios/${id}`);
   }
 
   return (

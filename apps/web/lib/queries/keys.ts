@@ -42,5 +42,12 @@ export const queryKeys = {
     mapList: () => [...queryKeys.scenarios.runs(), "map"] as const,
     /** One run for the live map, with its story. */
     map: (runId: string) => [...queryKeys.scenarios.all, "map", runId] as const,
+    /** The stored PDF report of one run (scenario-report-v1), or null. */
+    report: (runId: string) => [...queryKeys.scenarios.all, "report", runId] as const,
+  },
+  status: {
+    all: ["status"] as const,
+    /** The state of the top bar: events to act on now, the age of the data, the pipeline switch. */
+    current: () => [...queryKeys.status.all, "current"] as const,
   },
 } as const;

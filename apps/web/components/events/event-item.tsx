@@ -104,7 +104,7 @@ function Scenarios({ event }: { event: EventListItem }) {
     <>
       {/* A new chat for each click (`new/` gives a new id): no prefetch. */}
       <Link
-        href={`/operations/scenario-builder/new?event=${event.id}`}
+        href={`/operations/scenarios/new?event=${event.id}`}
         prefetch={false}
         className={cn(TEXT_LINK, "font-medium text-primary")}
       >

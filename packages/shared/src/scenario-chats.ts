@@ -1,4 +1,4 @@
-// Stored chats of the Scenario Builder (TASKS.md T7.14): the page `/operations/scenario-builder/<id>`.
+// Stored chats of the Scenario Builder (TASKS.md T7.14): the page `/operations/scenarios/<id>`.
 // The chat route stores each turn at its end: the message of the person and the event lines of the
 // answer stream. The page builds its state again from these lines with the same pure functions that
 // read the live stream, so a stored chat looks the same as the live one.

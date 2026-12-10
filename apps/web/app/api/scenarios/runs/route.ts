@@ -1,5 +1,5 @@
-// GET /api/scenarios/runs (TASKS.md T6.6, T7.13): the newest stored scenario runs, for the list of the
-// chat and the saved scenarios of the page /operations/scenarios. `?q=` searches them, `?limit=` (1-100,
+// GET /api/scenarios/runs (TASKS.md T6.6): the newest stored scenario runs. No page lists them since the
+// page of T7.13 is removed (2026-12-10). `?q=` searches them, `?limit=` (1-100,
 // default 12) sets the number. It reads the database for each request.
 import { scenarioRunListQuerySchema } from "@grideye/shared";
 import { connection } from "next/server";

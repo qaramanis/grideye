@@ -20,7 +20,10 @@ const PAGE_REDIRECTS: [source: string, destination: string][] = [
   ["/events", "/monitoring/events"],
   ["/balancer", "/operations/grid-balancer"],
   ["/scenarios", "/operations/scenarios"],
-  ["/scenario-builder", "/operations/scenario-builder"],
+  ["/scenario-builder", "/operations/scenarios"],
+  // The Scenario Builder had this path until it took the path of the old Scenarios page (2026-12-10).
+  // `:path*` also matches the path with no part after it, so a chat link (`/<id>`) keeps its chat.
+  ["/operations/scenario-builder/:path*", "/operations/scenarios/:path*"],
   ["/sources", "/administration/media-sources"],
 ];
 

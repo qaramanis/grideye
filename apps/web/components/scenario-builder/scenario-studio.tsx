@@ -14,7 +14,7 @@
 // the current one. From the second scenario on, a list above the panel chooses the current one. Every
 // number is model output of the engine.
 //
-// Each chat has its own page, `/operations/scenario-builder/<chatId>` (user request of 2026-12-10). The
+// Each chat has its own page, `/operations/scenarios/<chatId>` (user request of 2026-12-10). The
 // start page has a new id for each visit; the first message puts the address of the chat in the
 // address bar (`history.replaceState`: the chat stays on the screen). The server stores each turn in
 // `scenario_chat` at its end, and the chat page opens a stored chat as it was (`chat-replay.ts`). "Make
@@ -32,7 +32,6 @@ import type {
 } from "@grideye/shared";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronUp } from "lucide-react";
-import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { eventQueries } from "@/lib/queries/events";
@@ -76,7 +75,7 @@ const EVENT_START_TEXT = "Make scenarios from this event.";
  * change: Next.js reads the new address (`usePathname`), and a reload opens the stored chat.
  */
 function showChatAddress(chatId: string) {
-  const path = `/operations/scenario-builder/${chatId}`;
+  const path = `/operations/scenarios/${chatId}`;
   if (window.location.pathname + window.location.search !== path) {
     window.history.replaceState(null, "", path);
   }
@@ -133,7 +132,7 @@ export function ScenarioStudio({
 }: {
   /** False: the server has no ANTHROPIC_API_KEY. */
   enabled: boolean;
-  /** The id of this chat: its page is `/operations/scenario-builder/<chatId>`. */
+  /** The id of this chat: its page is `/operations/scenarios/<chatId>`. */
   chatId: string;
   /** A stored chat, built again from its turns. Null: a new chat. */
   initial?: RestoredChat | null;
@@ -170,7 +169,7 @@ export function ScenarioStudio({
   }, []);
 
   /**
-   * A run is stored (`sim_run`): the map, the list of /operations/scenarios and the line "Scenarios" of
+   * A run is stored (`sim_run`): the map, the list `GET /api/scenarios/runs` and the line "Scenarios" of
    * its event read it.
    */
   const rememberRun = useCallback(
@@ -512,11 +511,7 @@ export function ScenarioStudio({
               ) : !enabled ? (
                 // Below the box, out of the flow: a note does not move the box from the centre.
                 <p className="absolute inset-x-0 top-full mt-3 text-center text-[0.8125rem] leading-5 text-pretty text-muted-foreground">
-                  The chat is off: the server has no ANTHROPIC_API_KEY. The page{" "}
-                  <Link href="/operations/scenarios" className={TEXT_LINK}>
-                    Scenarios
-                  </Link>{" "}
-                  calculates without Claude.
+                  The chat is off: the server has no ANTHROPIC_API_KEY.
                 </p>
               ) : eventId ? (
                 <p className="absolute inset-x-0 top-full mt-3 text-center text-[0.8125rem] leading-5 text-pretty text-foreground-soft">

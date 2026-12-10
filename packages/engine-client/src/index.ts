@@ -17,6 +17,7 @@ export const ENGINE_PATHS = {
   scenarioRun: "/v1/scenario/run",
   scenarioZonal: "/v1/scenario/zonal",
   gridZonal: "/v1/grid/zonal",
+  scenarioReport: "/v1/report/scenario",
 } as const satisfies Record<string, keyof paths>;
 
 export type Assumption = Schemas["Assumption"];
@@ -65,3 +66,10 @@ export type LinkResult = Schemas["LinkResult"];
 export type WeatherForecast = Schemas["WeatherForecast"];
 export type ZoneWeather = Schemas["ZoneWeather"];
 export type ScenarioZonalRequest = Schemas["ScenarioZonalRequest"];
+
+// The PDF report of a stored scenario run (scenario-report-v1).
+export type ScenarioReportRequest = Schemas["ScenarioReportRequest"];
+export type ScenarioReportResponse = Schemas["ScenarioReportResponse"];
+export type ReportEvent = Schemas["ReportEvent"];
+export type ReportSource = Schemas["ReportSource"];
+export type ReportTexts = Schemas["ReportTexts"];

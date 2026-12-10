@@ -56,6 +56,14 @@ export function formatAge(iso: string, nowMs: number): string | null {
   return days < 7 ? `${days} d ago` : null;
 }
 
+/** A span of time in whole units, rounded down: `45 min`, `2 h`, `3 d`. */
+export function formatDuration(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} h`;
+  return `${Math.floor(hours / 24)} d`;
+}
+
 /** `17:15 UTC` */
 export function formatUtcTime(iso: string): string {
   return `${TIME.format(new Date(iso))} UTC`;

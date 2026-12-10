@@ -129,7 +129,7 @@ export type WorkerEnv = z.infer<typeof workerEnvSchema>;
 
 /**
  * The scenario chat of apps/web (TASKS.md T7.14): Claude with the scenario builder as its tools. With no
- * key, the page /scenario-builder says that the chat is off, and the page /scenarios still works.
+ * key, the page /operations/scenarios says that the chat is off.
  */
 export const scenarioChatEnvSchema = z.object({
   ANTHROPIC_API_KEY: optionalSecret,
@@ -137,13 +137,21 @@ export const scenarioChatEnvSchema = z.object({
   LLM_EFFORT_SCENARIO: z.enum(["low", "medium", "high"]).default("medium"),
   // The chat has no daily token budget (user decision, 2026-12-10). `llm_usage` still counts its tokens.
   /**
-   * The Claude draft of the page /scenarios (`scenario-draft-v1`, TASKS.md T6.6): one structured call
-   * for each new event or request, with the model LLM_MODEL_SCENARIO. With no key, or with the budget
-   * used, the page shows the rule drafts of the engine.
+   * The Claude draft of `POST /api/scenarios/draft` (`scenario-draft-v1`, TASKS.md T6.6): one structured
+   * call for each new event or request, with the model LLM_MODEL_SCENARIO. With no key, or with the
+   * budget used, the API gives the rule drafts of the engine.
    */
   LLM_EFFORT_SCENARIO_DRAFT: z.enum(["low", "medium", "high"]).default("low"),
   /** All tokens of the scenario draft for one UTC day. 0 stops the Claude draft. */
   LLM_DAILY_TOKEN_BUDGET_SCENARIO_DRAFT: z.coerce.number().int().min(0).default(200_000),
+  /**
+   * The two texts of the scenario report (`report-text-v1`, `POST /api/scenarios/runs/<id>/report`):
+   * one structured call for each new report, with the model LLM_MODEL_SCENARIO. With no key, with the
+   * budget used, or with a number that is not in the facts of the engine, the report has the rule texts.
+   */
+  LLM_EFFORT_REPORT: z.enum(["low", "medium", "high"]).default("medium"),
+  /** All tokens of the report texts for one UTC day. 0 stops the Claude texts. */
+  LLM_DAILY_TOKEN_BUDGET_REPORT: z.coerce.number().int().min(0).default(200_000),
 });
 
 /** apps/web (server side) */
@@ -153,6 +161,11 @@ export const webEnvSchema = baseEnvSchema
   .extend({
     /** Base URL of the engine (apps/engine). The scenario builder calls it (TASKS.md T6.6). */
     ENGINE_URL: z.url().default("http://127.0.0.1:8000"),
+    /**
+     * Minutes with no ingest run that succeeded, after which the top bar says that the data is old
+     * (in place of "Updated … ago"). An empty event list then does not mean "calm".
+     */
+    DATA_STALE_AFTER_MINUTES: z.coerce.number().int().min(1).default(60),
   });
 export type WebEnv = z.infer<typeof webEnvSchema>;
 

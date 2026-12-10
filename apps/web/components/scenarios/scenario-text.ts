@@ -1,6 +1,6 @@
-// Text formats of the scenario page (TASKS.md T7.13). Each one gives the same result on the server and in
-// the browser. Code only formats the numbers of the engine: it calculates nothing (CLAUDE.md §6).
-import type { ParamRow } from "@grideye/engine-client";
+// Text formats of the Scenario Builder (TASKS.md T7.14): its scenario panel and the tool results of its
+// chat. Each one gives the same result on the server and in the browser. Code only formats the numbers of
+// the engine: it calculates nothing (CLAUDE.md §6).
 import type { ScenarioInputs } from "@grideye/shared";
 import { countWord, plural } from "@/lib/format";
 
@@ -39,13 +39,6 @@ export function formatDuration(hours: number): string {
   if (hours === 8760) return "one year";
   if (hours >= 48 && hours % 24 === 0) return `${WHOLE.format(hours / 24)} days`;
   return `${ONE_DIGIT.format(hours)} h`;
-}
-
-/** The value of one draft input with its unit: `72 h`, `Zeebrugge (380 kV)`. */
-export function formatParam(row: ParamRow): string {
-  if (row.value === null || row.value === "") return "not set";
-  const value = typeof row.value === "number" ? ONE_DIGIT.format(row.value) : row.value;
-  return row.unit ? `${value} ${row.unit}` : value;
 }
 
 /** One sentence that says which GRIDEYE data went into the engine request. */

@@ -225,6 +225,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/report/scenario": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scenario Report */
+        post: operations["scenarioReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/scenario/check": {
         parameters: {
             query?: never;
@@ -413,7 +430,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.4.0
+             * @default engine-0.5.0
              */
             engine_version: string;
             /** Existing Budget Variance M Eur */
@@ -506,7 +523,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.4.0
+             * @default engine-0.5.0
              */
             engine_version: string;
             enhanced_sensitivity?: components["schemas"]["EnhancedSensitivity"] | null;
@@ -616,7 +633,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.4.0
+             * @default engine-0.5.0
              */
             engine_version: string;
             /** Model Version */
@@ -707,7 +724,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.4.0
+             * @default engine-0.5.0
              */
             engine_version: string;
             equipment_price_shock_pct: components["schemas"]["EquipmentShockRange"];
@@ -1049,7 +1066,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.4.0
+             * @default engine-0.5.0
              */
             engine_version: string;
             /** Exclusions */
@@ -1100,7 +1117,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.4.0
+             * @default engine-0.5.0
              */
             engine_version: string;
             /** Model Version */
@@ -1264,7 +1281,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.4.0
+             * @default engine-0.5.0
              */
             engine_version: string;
             /** Exposure Months */
@@ -1578,7 +1595,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.4.0
+             * @default engine-0.5.0
              */
             engine_version: string;
             /** Expected Cost With Mitigation M Eur */
@@ -2185,6 +2202,77 @@ export interface components {
             reason: string;
         };
         /**
+         * ReportEvent
+         * @description The event that the scenario was made from.
+         */
+        ReportEvent: {
+            /** Evidence Status */
+            evidence_status?: ("confirmed" | "corroborated" | "unverified" | "disputed") | null;
+            /** First Seen At */
+            first_seen_at?: string | null;
+            /** Headline */
+            headline: string;
+            /** Id */
+            id?: string | null;
+            /** Lat */
+            lat?: number | null;
+            /** Lon */
+            lon?: number | null;
+            /** Sources */
+            sources?: components["schemas"]["ReportSource"][];
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+        };
+        /**
+         * ReportSource
+         * @description One article of the event: only the outlet and the title are shown (CLAUDE.md §8).
+         */
+        ReportSource: {
+            /**
+             * Id
+             * @description ID of the source in the prompt.
+             */
+            id: string;
+            /** Outlet */
+            outlet: string;
+            /**
+             * Syndicated Copy
+             * @description A syndicated copy never corroborates (CLAUDE.md §11).
+             * @default false
+             */
+            syndicated_copy: boolean;
+            /**
+             * Tier
+             * @description Reliability tier of the source: 1 official, 2 media, 3 other.
+             */
+            tier?: number | null;
+            /** Title */
+            title: string;
+        };
+        /**
+         * ReportTexts
+         * @description The two texts of "State and situation" and who wrote them.
+         */
+        ReportTexts: {
+            /**
+             * Note
+             * @description One line under the texts: who wrote them, how.
+             */
+            note?: string | null;
+            /** What Happened */
+            what_happened: string;
+            /** What It Means */
+            what_it_means: string;
+            /**
+             * Written By
+             * @enum {string}
+             */
+            written_by: "claude" | "rules";
+        };
+        /**
          * RiskDelta
          * @description Unmitigated risk case minus on-schedule baseline.
          */
@@ -2230,7 +2318,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.4.0
+             * @default engine-0.5.0
              */
             engine_version: string;
             /** Expected Loss M Eur */
@@ -2264,6 +2352,13 @@ export interface components {
             name: string;
             /** Probability Pct */
             probability_pct?: number | null;
+        };
+        /** RuleTexts */
+        RuleTexts: {
+            /** What Happened */
+            what_happened: string;
+            /** What It Means */
+            what_it_means: string;
         };
         /** ScenarioActions */
         ScenarioActions: {
@@ -2321,7 +2416,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.4.0
+             * @default engine-0.5.0
              */
             engine_version: string;
             /** Proposals */
@@ -2382,7 +2477,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.4.0
+             * @default engine-0.5.0
              */
             engine_version: string;
             /** @description What the grid model has near the event. Null: the event has no precise point. */
@@ -2437,7 +2532,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.4.0
+             * @default engine-0.5.0
              */
             engine_version: string;
             /**
@@ -2486,6 +2581,106 @@ export interface components {
             unserved_mwh: components["schemas"]["NumberOutput"];
         };
         /**
+         * ScenarioReportRequest
+         * @description Input of POST /v1/report/scenario.
+         */
+        ScenarioReportRequest: {
+            /**
+             * Calculated At
+             * Format: date-time
+             * @description When the engine calculated the run.
+             */
+            calculated_at: string;
+            event?: components["schemas"]["ReportEvent"] | null;
+            /**
+             * Issued At
+             * Format: date-time
+             * @description When the report is issued.
+             */
+            issued_at: string;
+            /**
+             * Render Pdf
+             * @description False: only the content and the facts.
+             * @default true
+             */
+            render_pdf: boolean;
+            /**
+             * Run
+             * @description The stored response of POST /v1/scenario/run, as the engine returned it.
+             */
+            run: {
+                [key: string]: unknown;
+            };
+            /**
+             * Run Id
+             * @description ID of the stored run.
+             */
+            run_id: string;
+            /** @description The texts of "State and situation". Null: the rule texts. */
+            texts?: components["schemas"]["ReportTexts"] | null;
+        };
+        /**
+         * ScenarioReportResponse
+         * @description Response of POST /v1/report/scenario.
+         */
+        ScenarioReportResponse: {
+            /**
+             * Assumptions
+             * @description Every input value that the result depends on, each with its source.
+             */
+            assumptions: components["schemas"]["Assumption"][];
+            /**
+             * Data Origin
+             * @description Engine results are model output, never live or reference data.
+             * @default model
+             * @constant
+             */
+            data_origin: "model";
+            /**
+             * Engine Version
+             * @description Version of the engine that made this result.
+             * @default engine-0.5.0
+             */
+            engine_version: string;
+            /**
+             * Facts
+             * @description The facts that a text writer may use, each number as the report writes it.
+             */
+            facts: string[];
+            /** Filename */
+            filename: string;
+            /**
+             * Model Version
+             * @default scenario-report-v1
+             */
+            model_version: string;
+            /** Pages */
+            pages?: number | null;
+            /**
+             * Pdf Base64
+             * @description The PDF (A4), base64. Null without render_pdf.
+             */
+            pdf_base64: string | null;
+            /**
+             * Report
+             * @description The content of the report that the PDF shows.
+             */
+            report: {
+                [key: string]: unknown;
+            };
+            /**
+             * Report Id
+             * @description GE-<year>-S<4 digits>, stable for one run.
+             */
+            report_id: string;
+            rule_texts: components["schemas"]["RuleTexts"];
+            /**
+             * Sop Version
+             * @default sop-v1
+             */
+            sop_version: string;
+        };
+        /**
          * ScenarioRunRequest
          * @description Input of POST /v1/scenario/run.
          */
@@ -2520,7 +2715,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.4.0
+             * @default engine-0.5.0
              */
             engine_version: string;
             /** Engines */
@@ -2775,7 +2970,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.4.0
+             * @default engine-0.5.0
              */
             engine_version: string;
             /** Incremental Model Cost M Eur */
@@ -3074,7 +3269,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.4.0
+             * @default engine-0.5.0
              */
             engine_version: string;
             /** Exclusions */
@@ -3355,7 +3550,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.4.0
+             * @default engine-0.5.0
              */
             engine_version: string;
             /** Note */
@@ -3894,6 +4089,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ZonalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    scenarioReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScenarioReportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScenarioReportResponse"];
                 };
             };
             /** @description Validation Error */

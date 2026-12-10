@@ -1,5 +1,5 @@
 // A stored chat of the Scenario Builder (TASKS.md T7.14), built again in the browser: the page
-// `/operations/scenario-builder/<id>` reads the stored turns (`scenario_chat`) and gives them to the
+// `/operations/scenarios/<id>` reads the stored turns (`scenario_chat`) and gives them to the
 // same pure functions that read the live answer stream. So a stored chat shows the same log, the same
 // scenarios with the same numbers, the same history for Claude and the same open questions.
 import type {

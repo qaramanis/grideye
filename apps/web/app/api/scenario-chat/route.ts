@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
-  // The chat of the page (`/operations/scenario-builder/<id>`): the turn goes into it at its end.
+  // The chat of the page (`/operations/scenarios/<id>`): the turn goes into it at its end.
   const chat = scenarioChatTurnMetaSchema.safeParse((json as { chat?: unknown } | null)?.chat);
   const stream = scenarioChatStream(body.data, request.signal);
   return new Response(

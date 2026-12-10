@@ -92,6 +92,13 @@ export const scenarioApi = {
     scenarioRunAnswerSchema.parse(json);
     return json as ScenarioRunAnswer;
   },
+  /**
+   * Solves the PyPSA zonal market model of a stored run (again): for a run made before the model
+   * (engine-0.4.0), and after a failed or stopped solve. The answer comes when the solve is done.
+   */
+  async solveZonal(runId: string): Promise<ZonalRunAnswer> {
+    return (await post(`/api/scenarios/runs/${runId}/zonal`, {})) as ZonalRunAnswer;
+  },
 };
 
 export const scenarioQueries = {
@@ -114,16 +121,16 @@ export const scenarioQueries = {
       },
       staleTime: Number.POSITIVE_INFINITY,
     }),
-  /** The PyPSA zonal market model of one run: polled every 3 s while it runs. */
+  /**
+   * The PyPSA zonal market model of one run: polled every 3 s while it runs. "none" is final: no
+   * solve was started for the run, and only `scenarioApi.solveZonal` starts one.
+   */
   zonal: (runId: string) =>
     queryOptions({
       queryKey: queryKeys.scenarios.zonal(runId),
       queryFn: async ({ signal }): Promise<ZonalRunAnswer> =>
         (await get(`/api/scenarios/runs/${runId}/zonal`, signal)) as ZonalRunAnswer,
-      refetchInterval: (query) =>
-        query.state.data?.status === "running" || query.state.data?.status === "none"
-          ? 3_000
-          : false,
+      refetchInterval: (query) => (query.state.data?.status === "running" ? 3_000 : false),
     }),
 };
 

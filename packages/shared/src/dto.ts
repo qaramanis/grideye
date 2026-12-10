@@ -165,6 +165,22 @@ export const mapEventsResponseSchema = z.object({
 });
 export type MapEventsResponse = z.infer<typeof mapEventsResponseSchema>;
 
+/**
+ * Answer of GET /api/status: the state that the top bar shows on each page. The browser calculates the
+ * age of the data from `lastIngestAt`, because the age grows after the answer arrives.
+ */
+export const systemStatusSchema = z.object({
+  /** Active events at action level 3 ("Act now"): the first section of the event list. */
+  actNowEvents: z.number().int().min(0),
+  /** The end of the newest ingest run that succeeded. Null: no run succeeded yet. */
+  lastIngestAt: z.iso.datetime({ offset: true }).nullable(),
+  /** An admin paused the pipeline (`system_settings.pipeline_paused`): no source runs. */
+  pipelinePaused: z.boolean(),
+  /** Minutes with no ingest run that succeeded, after which the top bar says that the data is old. */
+  staleAfterMinutes: z.number().int().min(1),
+});
+export type SystemStatus = z.infer<typeof systemStatusSchema>;
+
 // ─── Scenario builder (TASKS.md T6.6, T7.13) ────────────────────────────────────────────────────
 // The engine owns the scenario contract (`scenario-spec-v3`, OpenAPI; types in @grideye/engine-client).
 // These schemas are the web API around it: the request bodies, and the part of each answer that GRIDEYE
@@ -279,7 +295,7 @@ export const scenarioRunListResponseSchema = z.object({
 export type ScenarioRunListResponse = z.infer<typeof scenarioRunListResponseSchema>;
 
 // ─── Scenario chat (TASKS.md T7.14) ─────────────────────────────────────────────────────────────
-// The page /scenario-builder: a conversation with Claude, which uses the scenario builder as its tools.
+// The page /operations/scenarios: a conversation with Claude, which uses the scenario builder as its tools.
 // The browser keeps the conversation (the Claude messages, with their tool calls and thinking blocks)
 // and sends it back unchanged with each new message. The answer is a stream of JSON lines.
 

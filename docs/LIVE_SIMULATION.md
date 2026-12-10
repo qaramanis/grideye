@@ -10,7 +10,7 @@ There are three simulation paths. Each result is model output, never a measureme
 | PyPSA zonal market model `zonal-pypsa-v1` for the same scenario | `POST /v1/scenario/zonal` (engine) | about 10 s; 15 s on the first call (PyPSA import) |
 
 - The web calls `/v1/scenario/run` and answers at once. Then it starts `/v1/scenario/zonal` with the same body in the background (`runZonalForRun` in `apps/web/lib/server/scenarios.ts`). It stores the result in `sim_run` with the kind `grid_zonal` and `inputs.scenarioRunId`.
-- The scenario panel of `/operations/scenario-builder` has the section "Market model (PyPSA)". It asks `GET /api/scenarios/runs/<id>/zonal` every 3 s until the model is solved. `POST` on the same path solves it again, for example for runs made before this change.
+- The scenario panel of `/operations/scenarios` (the Scenario Builder) has the section "Market model (PyPSA)". It asks `GET /api/scenarios/runs/<id>/zonal` every 3 s until the model is solved. `POST` on the same path solves it again, for example for runs made before this change.
 - The zonal model: BE, DE, NL and FR, with GB as an external market at 85 EUR/MWh. It uses the engine's 2026 plant fleet, clustered unit commitment (linear relaxation, as `apps/sim`), the interconnectors (Nemo, ALEGrO, BritNed, IFA and the AC borders), and a typical load shape scaled to the live load. HiGHS solves a baseline and a risk case. The outputs are the price of each zone for each hour, the flow of each link for each hour, unserved energy, CO2 and the change in system cost.
 - How each scenario type maps to the zonal model:
   - plant outage, and the plants at a lost substation: the plants are out;

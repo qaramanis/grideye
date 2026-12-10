@@ -4,7 +4,7 @@
 // A scenario is interactive (a run takes less than a second), so the web server calls the engine
 // directly, not through the `engine` queue (user decision, 2026-12-09).
 // Drafts: `draftScenarios` gives the rule drafts of the engine (the scenario chat of T7.14 uses it).
-// `draftScenariosWithClaude` (the page /scenarios) asks Claude first (`scenario-draft-v1`), checks
+// `draftScenariosWithClaude` (`POST /api/scenarios/draft`) asks Claude first (`scenario-draft-v1`), checks
 // Claude's drafts in the engine, and keeps the rule drafts when Claude gives no valid draft.
 // Each result is model output, never live data. The texts of an event are data for the engine's rules
 // and for Claude.
@@ -548,8 +548,10 @@ export async function runScenario(body: ScenarioRunBody): Promise<ScenarioRunAns
     .returning({ id: simRun.id });
   if (!row) throw new Error("the run was not stored");
   // The PyPSA market model of the same scenario runs after the answer (a few seconds), so the chat
-  // does not wait for it. The scenario panel asks for it with GET /api/scenarios/runs/<id>/zonal.
-  void runZonalForRun(row.id, request).catch((error: unknown) => {
+  // does not wait for it. The scenario panel asks for it with GET /api/scenarios/runs/<id>/zonal. Its
+  // row is stored (`running`) before the answer, so that the first question of the panel finds it:
+  // "none" then means that no solve started, and the panel offers to start one.
+  const logZonalFailure = (error: unknown) => {
     console.error(
       JSON.stringify({
         msg: "zonal model failed",
@@ -557,7 +559,14 @@ export async function runScenario(body: ScenarioRunBody): Promise<ScenarioRunAns
         error: error instanceof Error ? error.message : String(error),
       }),
     );
-  });
+  };
+  try {
+    const zonalRunId = await startZonalRow(row.id, request);
+    void solveZonalRow(zonalRunId, request).catch(logZonalFailure);
+  } catch (error) {
+    // The scenario run is stored: answer with it, without its market model.
+    logZonalFailure(error);
+  }
   return { runId: row.id, finishedAt: finishedAt.toISOString(), inputs, result };
 }
 
@@ -567,6 +576,11 @@ export async function runScenario(body: ScenarioRunBody): Promise<ScenarioRunAns
 export const ZONAL_RUN_KIND = "grid_zonal";
 /** Two linear programs and the first PyPSA import of the engine process: allow a minute. */
 const ZONAL_TIMEOUT_MS = 60_000;
+/**
+ * A zonal run that is still `running` after this time stopped with its web process (a restart or a new
+ * build of the container): the weather fetch (8 s) and the engine call (ZONAL_TIMEOUT_MS) are over.
+ */
+const ZONAL_STALE_MS = ZONAL_TIMEOUT_MS + 60_000;
 
 export interface ZonalRunAnswer {
   status: "succeeded" | "running" | "failed" | "none";
@@ -576,24 +590,22 @@ export interface ZonalRunAnswer {
 }
 
 /** Runs the zonal PyPSA model for a stored scenario run and stores it (`sim_run`, kind grid_zonal). */
-export async function runZonalForRun(
-  runId: string,
-  known?: ScenarioRunRequest,
-): Promise<ZonalRunAnswer> {
-  let request = known;
-  if (!request) {
-    const [row] = await getDb()
-      .select({ inputs: simRun.inputs })
-      .from(simRun)
-      .where(and(eq(simRun.id, runId), eq(simRun.kind, SCENARIO_RUN_KIND)))
-      .limit(1);
-    const stored = z.object({ request: z.record(z.string(), z.unknown()) }).safeParse(row?.inputs);
-    if (!stored.success) return { status: "none", zonalRunId: null, error: null, result: null };
-    request = stored.data.request as unknown as ScenarioRunRequest;
-  }
+export async function runZonalForRun(runId: string): Promise<ZonalRunAnswer> {
+  const [row] = await getDb()
+    .select({ inputs: simRun.inputs })
+    .from(simRun)
+    .where(and(eq(simRun.id, runId), eq(simRun.kind, SCENARIO_RUN_KIND)))
+    .limit(1);
+  const stored = z.object({ request: z.record(z.string(), z.unknown()) }).safeParse(row?.inputs);
+  if (!stored.success) return { status: "none", zonalRunId: null, error: null, result: null };
+  const request = stored.data.request as unknown as ScenarioRunRequest;
+  return solveZonalRow(await startZonalRow(runId, request), request);
+}
+
+/** Stores the zonal run of a scenario run as `running`, before its solve starts. Gives its id. */
+async function startZonalRow(runId: string, request: ScenarioRunRequest): Promise<string> {
   const inputHash = createHash("sha256").update(`zonal:${runId}`).digest("hex");
-  const db = getDb();
-  const [row] = await db
+  const [row] = await getDb()
     .insert(simRun)
     .values({
       kind: ZONAL_RUN_KIND,
@@ -604,10 +616,21 @@ export async function runZonalForRun(
     })
     .onConflictDoUpdate({
       target: [simRun.kind, simRun.inputHash, simRun.engineVersion],
-      set: { status: "running", error: null },
+      // A new attempt after a failed one: `created_at` is the start of the newest attempt, so that
+      // getZonalForRun does not report it as stopped (ZONAL_STALE_MS).
+      set: { status: "running", error: null, createdAt: new Date() },
     })
     .returning({ id: simRun.id });
   if (!row) throw new Error("the zonal run was not stored");
+  return row.id;
+}
+
+/** Solves the zonal model of a started zonal run (startZonalRow) and stores its outputs or its error. */
+async function solveZonalRow(
+  zonalRunId: string,
+  request: ScenarioRunRequest,
+): Promise<ZonalRunAnswer> {
+  const db = getDb();
   try {
     // The weather forecast for the hours of the scenario drives load, wind and solar hour by hour.
     const spec = request.spec as { duration_hours?: number };
@@ -626,15 +649,15 @@ export async function runZonalForRun(
         engineVersion: result.engine_version ?? "unknown",
         finishedAt: new Date(),
       })
-      .where(eq(simRun.id, row.id));
-    return { status: "succeeded", zonalRunId: row.id, error: null, result };
+      .where(eq(simRun.id, zonalRunId));
+    return { status: "succeeded", zonalRunId, error: null, result };
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);
     await db
       .update(simRun)
       .set({ status: "failed", error: text, finishedAt: new Date() })
-      .where(eq(simRun.id, row.id));
-    return { status: "failed", zonalRunId: row.id, error: text, result: null };
+      .where(eq(simRun.id, zonalRunId));
+    return { status: "failed", zonalRunId, error: text, result: null };
   }
 }
 
@@ -646,12 +669,21 @@ export async function getZonalForRun(runId: string): Promise<ZonalRunAnswer> {
       status: simRun.status,
       error: simRun.error,
       outputs: simRun.outputs,
+      createdAt: simRun.createdAt,
     })
     .from(simRun)
     .where(and(eq(simRun.kind, ZONAL_RUN_KIND), sql`${simRun.inputs}->>'scenarioRunId' = ${runId}`))
     .orderBy(desc(simRun.createdAt))
     .limit(1);
   if (!row) return { status: "none", zonalRunId: null, error: null, result: null };
+  if (row.status === "running" && Date.now() - row.createdAt.getTime() > ZONAL_STALE_MS) {
+    return {
+      status: "failed",
+      zonalRunId: row.id,
+      error: "the run stopped before it finished (the web server restarted)",
+      result: null,
+    };
+  }
   const status =
     row.status === "succeeded" ? "succeeded" : row.status === "failed" ? "failed" : "running";
   return {
@@ -699,8 +731,8 @@ function containsPattern(word: string): string {
 }
 
 /**
- * The newest stored runs: the list "Earlier scenarios" of the chat and the saved scenarios of the page
- * /operations/scenarios. With a search text, each word must occur (any case) in the title, the kind, the
+ * The newest stored runs (`GET /api/scenarios/runs`). No page lists them since the page of T7.13 is
+ * removed (2026-12-10). With a search text, each word must occur (any case) in the title, the kind, the
  * result headline or the headline of the event. The newest runs come first.
  */
 export async function listScenarioRuns(
