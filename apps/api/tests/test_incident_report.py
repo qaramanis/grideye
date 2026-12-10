@@ -50,9 +50,10 @@ def test_alert_report_and_pdf(db, client, as_user, monkeypatch):
     monkeypatch.setattr(hz, "fetch_forecast", lambda timeout=8.0: [{} for _ in hz.REGIONS])
     alert = ea.find(db, 1, "demo-antwerp-blockade")
     m = incident.from_alert(ea.report(alert, "all", db, weather_fetcher=lambda lat, lon: WX), alert)
-    assert m["level"] in sop.LEVELS and m["sop"]["id"].startswith("SOP-") and m["banner"].startswith("SCENARIO DEMONSTRATION")
+    assert m["level"] in sop.LEVELS and m["sop"]["id"].startswith("SOP-") and m["synthetic"] and m["banner"] is None
     assert m["map"]["points"][0]["key"] == "T" and any(p["key"] == "P" for p in m["map"]["points"])
     assert len(m["kpis"]) == 4 and m["teams"] and m["actions"]["now"]
+    assert m["affected"]["mode"] == "human" and m["affected"]["items"] and all(i["name"] for i in m["affected"]["items"])
     body = pdf.render(m)
     assert body[:5] == b"%PDF-" and len(body) > 20_000
     h = as_user("pieter.claes")
