@@ -11,6 +11,7 @@ import { ChatWidget } from "@/components/chat/chat-widget";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
 import { eventQueries } from "@/lib/queries/events";
+import { type WeatherItem, type WeatherKind, weatherQueries } from "@/lib/queries/weather";
 import {
   AssetInspectorCard,
   type BelgiumGridData,
@@ -28,6 +29,11 @@ function MapLoading() {
       Loading Belgium transmission grid map…
     </div>
   );
+}
+
+/** The hazards that the map draws now, for the legend (weather-layers.tsx). */
+function weatherKinds(items: WeatherItem[]): WeatherKind[] {
+  return [...new Set(items.filter((item) => item.show !== "noise").map((item) => item.kind))];
 }
 
 const MapView = dynamic(() => import("./map-view"), { ssr: false, loading: MapLoading });
@@ -89,6 +95,11 @@ export function MapShell() {
   const eventsQuery = useQuery(eventQueries.map());
   const mapEvents = eventsQuery.data?.items ?? [];
 
+  // The extreme-weather forecast (weather-layers.tsx): the items at Prepare or higher are drawn.
+  const weatherQuery = useQuery(weatherQueries.map());
+  const weatherItems = weatherQuery.data?.items ?? [];
+  const weatherShown = weatherItems.filter((item) => item.show !== "noise").length;
+
   const [inspectedAsset, setInspectedAsset] = useState<InspectedAsset | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
 
@@ -134,6 +145,7 @@ export function MapShell() {
             cameraTarget={cameraTarget}
             onInspectAsset={setInspectedAsset}
             events={mapEvents}
+            weather={weatherItems}
           />
         ) : (
           <MapLoading />
@@ -230,6 +242,13 @@ export function MapShell() {
                     : `Events${eventsQuery.data ? ` ${mapEvents.length}` : ""}`,
                   "bg-critical",
                 ],
+                [
+                  "weather",
+                  weatherQuery.isError
+                    ? "Weather (offline)"
+                    : `Weather${weatherQuery.data ? ` ${weatherShown}` : ""}`,
+                  "bg-warning",
+                ],
                 ["dsoNetwork", "DSO+150kV", "bg-[#0d9488]"],
                 ["windSolar", "Wind/PV", "bg-[#06b6d4]"],
                 ["inactiveLines", "Inactive", "bg-muted-foreground"],
@@ -255,7 +274,7 @@ export function MapShell() {
 
         {/* Idle: the Map Legend (bottom left). Simulation: the Compact SCADA Indicator HUD (right). */}
         {simStage === 0 ? (
-          <MapLegend gridSummary={summary} />
+          <MapLegend gridSummary={summary} weatherKinds={weatherKinds(weatherItems)} />
         ) : (
           <InterventionDrawer
             scenario={scenario}

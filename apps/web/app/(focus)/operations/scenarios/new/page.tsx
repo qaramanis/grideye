@@ -1,6 +1,7 @@
 // A new chat of the Scenario Builder (TASKS.md T7.14): a new id, then the page of that chat. "Make
 // scenarios" on an event links here with the event (`?event=<id>`); the chat page then sends the first
-// message at once. Each visit gives a new id, so the link has no prefetch.
+// message at once. A forecast on the map links here with a first message (`?prompt=<text>`): the box of
+// the chat has it, not sent. Each visit gives a new id, so the link has no prefetch.
 import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
@@ -24,6 +25,13 @@ export default function NewScenarioChatPage({ searchParams }: { searchParams: Se
 async function NewChat({ searchParams }: { searchParams: SearchParams }): Promise<never> {
   // A new id for each request, not one for the build.
   await connection();
-  const event = z.uuid().safeParse((await searchParams).event);
-  redirect(`/operations/scenarios/${randomUUID()}${event.success ? `?event=${event.data}` : ""}`);
+  const params = await searchParams;
+  const event = z.uuid().safeParse(params.event);
+  const prompt = z.string().trim().min(1).max(600).safeParse(params.prompt);
+  const query = event.success
+    ? `?event=${event.data}`
+    : prompt.success
+      ? `?prompt=${encodeURIComponent(prompt.data)}`
+      : "";
+  redirect(`/operations/scenarios/${randomUUID()}${query}`);
 }

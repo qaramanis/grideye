@@ -44,6 +44,7 @@ To swap in a new rulebook, export it with `apps/api/scripts/export_sop_rules.py`
 - `GET /v1/risk/weather-forecast` reads the newest run (database first, else `apps/api/app/risk/data/wx_forecast_latest.json`), drops past days, and computes the time left and the SOP level again at request time. A run older than 36 h is marked stale.
 - Items at Prepare or higher join `GET /v1/risk/event-alerts` as hazard events. A hazard that the 72 h `grid-hazards-v1` rule already raised for the same kind, country and day is not added twice.
 - Run it by hand: `cd apps/api && python -m app.risk.weather_forecast --out wx.json [--store]`.
+- The team map of `apps/web` reads `apps/web/public/weather/forecast.json` (the items of the newest run, classified at export time, past days dropped in the browser). Refresh it after a run: `cd apps/api && .venv/bin/python -m scripts.export_web_weather`. It draws Prepare and Act items as icons; noise stays off the map.
 
 ## Sources and licences
 

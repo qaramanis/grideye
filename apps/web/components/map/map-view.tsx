@@ -36,8 +36,10 @@ import {
   EuropeGridLayers,
   EventRadiusLayers,
 } from "./europe-grid-layers";
+import type { WeatherItem } from "@/lib/queries/weather";
 import { lengthPx } from "./css-length";
 import { mapMemory, rememberView } from "./map-memory";
+import { WeatherLayers } from "./weather-layers";
 
 maplibregl.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href);
 
@@ -102,6 +104,7 @@ export default function MapView({
   cameraTarget,
   onInspectAsset,
   events,
+  weather,
 }: {
   cover: string;
   grid: BelgiumGridData | undefined;
@@ -114,6 +117,7 @@ export default function MapView({
   cameraTarget: CameraTarget | null;
   onInspectAsset: (asset: InspectedAsset | null) => void;
   events: MapEvent[];
+  weather: WeatherItem[];
 }) {
   const interactiveLayerIds = useMemo(() => {
     const ids: string[] = [];
@@ -320,6 +324,11 @@ export default function MapView({
         onInspectAsset={(a) => onInspectAsset(a)}
       />
       <EventRadiusLayers events={events} visible={toggles.events && simStage === 0} />
+      <WeatherLayers
+        items={weather}
+        visible={toggles.weather && simStage === 0}
+        onInspect={onInspectAsset}
+      />
       <AttributionControl
         compact
         position="bottom-right"
