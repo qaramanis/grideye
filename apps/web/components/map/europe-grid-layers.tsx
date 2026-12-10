@@ -71,7 +71,7 @@ export function EuropeGridLayers({ toggles, dimmed }: { toggles: LayerToggles; d
             "line-color": "#7b8491",
             "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1, 9, 2.2],
             "line-dasharray": [2.2, 2.2],
-            "line-opacity": 0.7,
+            "line-opacity": 0.35,
           }}
         />
       </Source>
@@ -85,7 +85,7 @@ export function EuropeGridLayers({ toggles, dimmed }: { toggles: LayerToggles; d
           paint={{
             "line-color": "#3d7bd9",
             "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.6, 8, 1.4, 11, 2.2],
-            "line-opacity": dimmed ? 0.3 : 0.7,
+            "line-opacity": dimmed ? 0.15 : 0.32,
           }}
         />
         <Layer
@@ -96,7 +96,7 @@ export function EuropeGridLayers({ toggles, dimmed }: { toggles: LayerToggles; d
           paint={{
             "line-color": "#1660ca",
             "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.9, 8, 2, 11, 3.2],
-            "line-opacity": dimmed ? 0.35 : 0.82,
+            "line-opacity": dimmed ? 0.2 : 0.42,
           }}
         />
       </Source>
@@ -110,7 +110,7 @@ export function EuropeGridLayers({ toggles, dimmed }: { toggles: LayerToggles; d
             "line-color": "#694daf",
             "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.4, 8, 2.5, 11, 3.6],
             "line-dasharray": [4, 2, 1, 2],
-            "line-opacity": 0.95,
+            "line-opacity": 0.55,
           }}
         />
       </Source>
@@ -125,6 +125,8 @@ export function EuropeGridLayers({ toggles, dimmed }: { toggles: LayerToggles; d
             "circle-radius": ["interpolate", ["linear"], ["zoom"], 6.5, 1.6, 9, 2.8, 11, 4.4],
             "circle-color": "#ffffff",
             "circle-stroke-color": "#131b27",
+            "circle-opacity": 0.6,
+            "circle-stroke-opacity": 0.4,
             "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6.5, 0.8, 9, 1.4],
           }}
         />
@@ -148,7 +150,8 @@ export function EuropeGridLayers({ toggles, dimmed }: { toggles: LayerToggles; d
               8,
             ],
             "circle-color": FUEL_EXPR,
-            "circle-opacity": dimmed ? 0.45 : 0.9,
+            "circle-opacity": dimmed ? 0.25 : 0.5,
+            "circle-stroke-opacity": 0.5,
             "circle-stroke-color": "#ffffff",
             "circle-stroke-width": 1,
           }}
@@ -257,7 +260,7 @@ export function EventRadiusLayers({ events, visible }: { events: MapEvent[]; vis
           layout={{ visibility }}
           paint={{
             "fill-color": ["get", "color"],
-            "fill-opacity": ["match", ["get", "precision"], "country", 0.05, "region", 0.08, 0.14],
+            "fill-opacity": ["match", ["get", "precision"], "country", 0.03, "region", 0.05, 0.08],
           }}
         />
         <Layer
@@ -267,7 +270,7 @@ export function EventRadiusLayers({ events, visible }: { events: MapEvent[]; vis
           paint={{
             "line-color": ["get", "color"],
             "line-width": 1.2,
-            "line-opacity": 0.85,
+            "line-opacity": 0.5,
             "line-dasharray": [3, 2],
           }}
         />
