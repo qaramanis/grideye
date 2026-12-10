@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # `migrate` container (CLAUDE.md §3, TASKS.md T0.6, T1.1): applies the Drizzle migrations and the
-# reference seeds (the `source` rows) once, then stops. Both steps are idempotent.
+# reference seeds (the `source` rows, the map stories of T7.15) once, then stops. Both steps are idempotent.
 # Build context: the repo root (compose.yaml).
 # Node 24 LTS: its image has corepack, which installs the pnpm version of package.json (no npm).
 FROM node:24.23.0-trixie-slim

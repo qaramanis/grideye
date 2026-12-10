@@ -60,6 +60,10 @@ export const scoreJobSchema = z.discriminatedUnion("kind", [
   pingJob,
   z.object({ kind: z.literal("event"), eventId: id }),
   z.object({ kind: z.literal("brief"), date: z.iso.date(), language: languageSchema }),
+  /** `alert-v0`: make an alert for each new "act now" event (interim rule until `alert-v1`, T4.3). */
+  z.object({ kind: z.literal("alerts") }),
+  /** `digest-v1`: the daily digest of the active events (interim report until `brief-v1`, T6.1). */
+  z.object({ kind: z.literal("digest") }),
 ]);
 export type ScoreJob = z.infer<typeof scoreJobSchema>;
 
@@ -86,6 +90,8 @@ export const notifyJobSchema = z.discriminatedUnion("kind", [
   pingJob,
   z.object({ kind: z.literal("alert"), alertId: id }),
   z.object({ kind: z.literal("brief"), briefId: id }),
+  /** A test message from the admin action, to check the channel. */
+  z.object({ kind: z.literal("test"), note: z.string().max(200).optional() }),
 ]);
 export type NotifyJob = z.infer<typeof notifyJobSchema>;
 

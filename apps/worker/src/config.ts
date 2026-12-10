@@ -118,3 +118,46 @@ export const GDELT = {
   /** After an HTTP 429, no GDELT request starts for this time. */
   coolDownMs: 60_000,
 } as const;
+
+/**
+ * Interim alert rule (TASKS.md T6.2), until the rules `alert-v1` of T4.3 are built: those need the links
+ * of events to projects and sites (T4.1). An active event with the action level 3 ("act now") becomes
+ * one alert. The alert table has one row for each event and rules version, so an event alerts once.
+ */
+export const ALERT = {
+  version: "alert-v0",
+  /** The action level of an event that alerts. */
+  minRelevance: 3,
+  /** Only events seen inside this window alert: a new rules version must not alert on old news. */
+  windowHours: 48,
+  /**
+   * An event alerts after the merge step checked it, so that two events of one story do not alert two
+   * times. After this time it alerts also with no merge check (no merge budget left, or a merge failure).
+   */
+  mergeWaitMinutes: 30,
+  /** The scan also runs on this interval, for the events of the wait above. */
+  scanEveryMs: 10 * 60_000,
+} as const;
+
+/**
+ * The daily digest (TASKS.md T6.2), an interim report until the brief `brief-v1` of T6.1 is built.
+ * Code builds it from the active events: no LLM call. It is stored in `brief` with this version.
+ */
+export const DIGEST = {
+  version: "digest-v1",
+  /** Events last seen inside this window go into the digest. */
+  windowHours: 24,
+  maxItems: 15,
+  /** Decision D3: 07:00 Europe/Brussels. */
+  cron: "0 7 * * *",
+  timeZone: "Europe/Brussels",
+} as const;
+
+/**
+ * The alert bot (CLAUDE.md §4 `notify`). One job sends to every channel. Slack accepts about one message
+ * each second for a webhook, and Teams throttles more than four requests in a second.
+ */
+export const NOTIFY = {
+  minGapMs: 1_100,
+  timeoutMs: 10_000,
+} as const;

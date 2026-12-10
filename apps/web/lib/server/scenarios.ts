@@ -1,0 +1,561 @@
+// Scenario builder, server side (TASKS.md T6.6). The engine is stateless (CLAUDE.md §7): this module
+// reads the GRIDEYE data that a scenario needs (the event, the tracked projects, the stored load), sends
+// it with the request to the engine, and stores each run in `sim_run`.
+// A scenario is interactive (a run takes less than a second), so the web server calls the engine
+// directly, not through the `engine` queue (user decision, 2026-12-09).
+// Drafts: `draftScenarios` gives the rule drafts of the engine (the scenario chat of T7.14 uses it).
+// `draftScenariosWithClaude` (the page /scenarios) asks Claude first (`scenario-draft-v1`), checks
+// Claude's drafts in the engine, and keeps the rule drafts when Claude gives no valid draft.
+// Each result is model output, never live data. The texts of an event are data for the engine's rules
+// and for Claude.
+import "server-only";
+import { createHash } from "node:crypto";
+import {
+  createClaudeClient,
+  createScenarioDrafter,
+  LlmError,
+  promptContext,
+  SCENARIO_DRAFT_PROMPT_VERSION,
+  type ScenarioDrafter,
+  toScenarioSpecs,
+} from "@grideye/ai";
+import { event, project, simRun } from "@grideye/db";
+import {
+  ENGINE_PATHS,
+  type EventContext,
+  type GridContext,
+  type ProjectKind,
+  type Proposal,
+  type ScenarioCheckResponse,
+  type ScenarioDraftRequest,
+  type ScenarioDraftResponse,
+  type ScenarioFollowupRequest,
+  type ScenarioFollowupResponse,
+  type ScenarioRunRequest,
+  type ScenarioRunResponse,
+  type ScenarioSpec,
+  type TrackedProject,
+} from "@grideye/engine-client";
+import {
+  eventKindSchema,
+  SCENARIO_RUN_KIND,
+  type ScenarioDraftBody,
+  type ScenarioFollowupBody,
+  type ScenarioInputs,
+  type ScenarioRunBody,
+  type ScenarioRunListQuery,
+  type ScenarioRunListResponse,
+  scenarioInputsSchema,
+  scenarioRunAnswerSchema,
+  scenarioRunListResponseSchema,
+  TRACKED_PROJECTS,
+} from "@grideye/shared";
+import { and, desc, eq, ilike, ne, type SQL, sql } from "drizzle-orm";
+import { z } from "zod";
+import type { ScenarioDraftAnswer, ScenarioRunAnswer } from "@/lib/queries/scenarios";
+import { getDb } from "./db";
+import { getEnv } from "./env";
+import { webLlmStore } from "./llm-store";
+
+const ENGINE_TIMEOUT_MS = 20_000;
+const DRAFT_LIMIT = 3;
+/** At most this many words of a search text count. */
+const SEARCH_MAX_WORDS = 8;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The engine did not accept the scenario (HTTP 422). The message says why, for the person. */
+export class ScenarioRejectedError extends Error {
+  override readonly name = "ScenarioRejectedError";
+}
+
+/** The engine gave no usable answer: it does not run, it was too slow, or it failed. */
+export class EngineUnavailableError extends Error {
+  override readonly name = "EngineUnavailableError";
+}
+
+/** The request names an event that the database does not have. */
+export class EventNotFoundError extends Error {
+  override readonly name = "EventNotFoundError";
+}
+
+// ─── Engine call ────────────────────────────────────────────────────────────────────────────────
+
+const engineAnswerSchema = z.looseObject({
+  engine_version: z.string(),
+  data_origin: z.literal("model"),
+});
+
+// FastAPI: `detail` is a text (our own checks) or a list of field errors (the Pydantic contract).
+const engineErrorSchema = z.object({
+  detail: z.union([
+    z.string(),
+    z.array(z.looseObject({ loc: z.array(z.union([z.string(), z.number()])), msg: z.string() })),
+  ]),
+});
+
+function rejectionText(body: unknown): string {
+  const parsed = engineErrorSchema.safeParse(body);
+  if (!parsed.success) return "The engine did not accept the scenario.";
+  const { detail } = parsed.data;
+  if (typeof detail === "string") return detail;
+  return detail
+    .slice(0, 3)
+    .map((item) => {
+      const field = item.loc.filter((part) => part !== "body").join(".");
+      return field ? `${field}: ${item.msg}` : item.msg;
+    })
+    .join("; ");
+}
+
+/**
+ * One POST to the engine. The answer is the engine's Pydantic model (the contract of
+ * @grideye/engine-client); this function checks only that it is an engine answer with model origin.
+ */
+async function callEngine<T>(path: string, body: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(new URL(path, getEnv().ENGINE_URL), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(ENGINE_TIMEOUT_MS),
+    });
+  } catch (error) {
+    throw new EngineUnavailableError(
+      `no answer from the engine: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  if (response.status === 422) {
+    throw new ScenarioRejectedError(rejectionText(await response.json().catch(() => null)));
+  }
+  if (!response.ok) throw new EngineUnavailableError(`the engine answered HTTP ${response.status}`);
+  const answer: unknown = await response.json().catch(() => null);
+  if (!engineAnswerSchema.safeParse(answer).success) {
+    throw new EngineUnavailableError("the answer is not an engine answer with model origin");
+  }
+  return answer as T;
+}
+
+// ─── GRIDEYE data for the request ───────────────────────────────────────────────────────────────
+
+const PRECISE = new Set(["exact", "street", "city"]);
+
+const cut = (text: string, max: number) => (text.length > max ? text.slice(0, max) : text);
+
+interface LoadedEvent {
+  context: EventContext;
+  note: NonNullable<ScenarioInputs["event"]>;
+}
+
+/** The event as the engine needs it. Null: no such event (a merged event has no story of its own). */
+async function loadEvent(eventId: string): Promise<LoadedEvent | null> {
+  const [row] = await getDb()
+    .select({
+      id: event.id,
+      title: event.title,
+      headline: event.headline,
+      summary: event.summary,
+      kind: event.kind,
+      categories: event.categories,
+      evidenceStatus: event.evidenceStatus,
+      legalStage: event.legalStage,
+      precision: event.locationPrecision,
+      latitude: sql<number | null>`ST_Y(ST_Centroid(${event.location}))`,
+      longitude: sql<number | null>`ST_X(ST_Centroid(${event.location}))`,
+      basis: sql<string | null>`${event.classification}->'location'->>'basis'`,
+    })
+    .from(event)
+    .where(and(eq(event.id, eventId), ne(event.status, "merged")))
+    .limit(1);
+  if (!row) return null;
+
+  const hasPoint = row.latitude !== null && row.longitude !== null;
+  // The engine looks for the grid assets near the point. That is correct only when the point is the
+  // place of the event: not the centre of a region or a country, and not the seat of the authority or
+  // the company that acted (classify-v4, `basis`).
+  const usePoint = hasPoint && PRECISE.has(row.precision) && row.basis === "event_place";
+  const heading = row.headline ?? row.title;
+  const kind = eventKindSchema.safeParse(row.kind);
+  return {
+    context: {
+      id: row.id,
+      title: cut(heading, 300),
+      summary: cut(row.summary ?? "", 2000),
+      kind: kind.success ? kind.data : null,
+      categories: row.categories.slice(0, 20),
+      evidence_status: row.evidenceStatus,
+      legal_stage: row.legalStage,
+      lat: usePoint ? row.latitude : null,
+      lon: usePoint ? row.longitude : null,
+      location_precision: row.precision,
+    },
+    note: { id: row.id, heading, point: usePoint ? "sent" : hasPoint ? "not_precise" : "none" },
+  };
+}
+
+/**
+ * The engine kind of each tracked project, for the time when the registry has no rows (TASKS.md T3.2 is
+ * open). The kind selects the illustrative budget of the delay cost (`delay-cost-v1`), so a wrong kind
+ * gives a wrong order of magnitude. Remove this map when the registry seed exists.
+ */
+const WATCHLIST_KIND: Record<string, ProjectKind> = {
+  "princess-elisabeth-island": "offshore_hub",
+  nautilus: "interconnector",
+  tritonlink: "interconnector",
+  suedostlink: "onshore_hvdc",
+};
+
+/** `project.type` of the registry (free text) to the four kinds that the engine knows. */
+function kindOfType(type: string): ProjectKind {
+  const low = type.toLowerCase();
+  if (low.includes("offshore")) return "offshore_hub";
+  if (low.includes("interconnector")) return "interconnector";
+  if (low.includes("hvdc")) return "onshore_hvdc";
+  return "onshore_line";
+}
+
+async function trackedProjects(): Promise<{
+  items: TrackedProject[];
+  origin: ScenarioInputs["projects"]["origin"];
+}> {
+  const rows = await getDb()
+    .select({
+      key: project.key,
+      name: project.name,
+      aliases: project.aliases,
+      type: project.type,
+      latitude: sql<number | null>`ST_Y(ST_Centroid(${project.geometry}))`,
+      longitude: sql<number | null>`ST_X(ST_Centroid(${project.geometry}))`,
+    })
+    .from(project)
+    .orderBy(project.key)
+    .limit(100);
+  if (rows.length > 0) {
+    return {
+      origin: "registry",
+      items: rows.map((row) => ({
+        key: cut(row.key, 100),
+        name: cut(row.name, 200),
+        kind: kindOfType(row.type),
+        terms: row.aliases.slice(0, 30),
+        lat: row.latitude,
+        lon: row.longitude,
+      })),
+    };
+  }
+  // No registry seed yet: only the names of the tracked projects. A project then has no place, so the
+  // engine cannot say that it is near an event.
+  return {
+    origin: "watchlist",
+    items: TRACKED_PROJECTS.map((item) => ({
+      key: item.key,
+      name: item.name,
+      kind: WATCHLIST_KIND[item.key] ?? "onshore_line",
+      terms: [],
+    })),
+  };
+}
+
+/**
+ * The stored load of each country. No source stores a load series yet (TASKS.md T1.11, Elia Open Data):
+ * the engine then balances the load of each country to the generation of its own model, and it gives no
+ * tariff effect. Read the newest `observation` of the load series here when that source exists.
+ */
+function gridContext(): { grid: GridContext; loadCountries: string[] } {
+  return { grid: {}, loadCountries: [] };
+}
+
+// ─── Draft, follow-up, run ──────────────────────────────────────────────────────────────────────
+
+async function draftWithRules(body: ScenarioDraftBody) {
+  const [loaded, projects] = await Promise.all([
+    body.eventId ? loadEvent(body.eventId) : null,
+    trackedProjects(),
+  ]);
+  if (body.eventId && !loaded) throw new EventNotFoundError("the event does not exist");
+  const request: ScenarioDraftRequest = {
+    text: body.text || null,
+    event: loaded?.context ?? null,
+    projects: projects.items,
+    limit: DRAFT_LIMIT,
+  };
+  const draft = await callEngine<ScenarioDraftResponse>(ENGINE_PATHS.scenarioDraft, request);
+  const answer: ScenarioDraftAnswer = {
+    inputs: {
+      event: loaded?.note ?? null,
+      projects: { count: projects.items.length, origin: projects.origin },
+      loadCountries: [],
+    },
+    draft,
+    drafter: { by: "rules", note: null },
+  };
+  return { answer, loaded, projects };
+}
+
+/** The rule drafts of the engine (`scenario-drafter-v1`). No Claude call. */
+export async function draftScenarios(body: ScenarioDraftBody): Promise<ScenarioDraftAnswer> {
+  return (await draftWithRules(body)).answer;
+}
+
+let scenarioDrafter: ScenarioDrafter | null | undefined;
+
+/** Null: no ANTHROPIC_API_KEY, so the page uses the rule drafts only. */
+function getScenarioDrafter(): ScenarioDrafter | null {
+  if (scenarioDrafter !== undefined) return scenarioDrafter;
+  const env = getEnv();
+  scenarioDrafter = env.ANTHROPIC_API_KEY
+    ? createScenarioDrafter({
+        claude: createClaudeClient({ apiKey: env.ANTHROPIC_API_KEY }),
+        store: webLlmStore,
+        model: env.LLM_MODEL_SCENARIO,
+        effort: env.LLM_EFFORT_SCENARIO_DRAFT,
+        dailyTokenBudget: env.LLM_DAILY_TOKEN_BUDGET_SCENARIO_DRAFT,
+      })
+    : null;
+  return scenarioDrafter;
+}
+
+/** The engine's default MW of one new site, from the assumptions of the draft response. */
+function defaultSiteMw(draft: ScenarioDraftResponse): number {
+  const value = draft.assumptions.find((item) => item.name === "default_site_load")?.value;
+  return typeof value === "number" && value > 0 ? value : 100;
+}
+
+/**
+ * Claude's drafts (`scenario-draft-v1`), checked by the engine. When Claude is off, has no token budget
+ * left, declines, or gives no draft that the engine accepts, the answer has the rule drafts and says
+ * why. Claude never calculates a result: the drafts are inputs, and the engine checks each one.
+ */
+export async function draftScenariosWithClaude(
+  body: ScenarioDraftBody,
+): Promise<ScenarioDraftAnswer> {
+  const { answer, loaded, projects } = await draftWithRules(body);
+  const rules = (note: string): ScenarioDraftAnswer => ({
+    ...answer,
+    drafter: { by: "rules", note },
+  });
+  const drafter = getScenarioDrafter();
+  if (!drafter) return rules("The Claude draft is off: no API key is set.");
+
+  const context = answer.draft.context;
+  const event = loaded?.context ?? null;
+  const eventPoint =
+    event && event.lat != null && event.lon != null ? { lat: event.lat, lon: event.lon } : null;
+  let result: Awaited<ReturnType<ScenarioDrafter["draft"]>>;
+  try {
+    result = await drafter.draft({
+      event: event
+        ? {
+            headline: event.title,
+            summary: event.summary ?? "",
+            kind: event.kind ?? null,
+            categories: event.categories ?? [],
+            evidence_status: event.evidence_status ?? null,
+            legal_stage: event.legal_stage ?? null,
+            precise_point: eventPoint !== null,
+          }
+        : null,
+      request: body.text?.trim() || null,
+      context: promptContext(context, answer.draft.classified_as, answer.draft.proposals),
+    });
+  } catch (error) {
+    if (!(error instanceof LlmError)) throw error;
+    console.error(
+      JSON.stringify({ level: "error", msg: "scenario draft: Claude failed", kind: error.kind }),
+    );
+    return rules("Claude did not answer, so these are the rule drafts.");
+  }
+  if (result.status === "budget") {
+    return rules(
+      "The daily token budget of the Claude draft is used, so these are the rule drafts.",
+    );
+  }
+  if (result.status === "failed") {
+    return rules(`Claude gave no usable draft (${result.reason}), so these are the rule drafts.`);
+  }
+
+  const specs = toScenarioSpecs(result.output, {
+    eventId: event?.id ?? null,
+    eventPoint,
+    context,
+    defaultSiteMw: defaultSiteMw(answer.draft),
+  });
+  if (specs.length === 0) return rules(`Claude found no scenario: ${result.output.reasoning}`);
+  const check = await callEngine<ScenarioCheckResponse>(ENGINE_PATHS.scenarioCheck, {
+    specs,
+    projects: projects.items,
+  });
+  if (check.proposals.length === 0) {
+    const reason = check.refused[0]?.reason ?? "no valid draft";
+    return rules(`The engine refused Claude's drafts (${reason}), so these are the rule drafts.`);
+  }
+  const refused = check.refused.length;
+  return {
+    ...answer,
+    draft: {
+      ...answer.draft,
+      model_version: SCENARIO_DRAFT_PROMPT_VERSION,
+      drafted_by: "claude",
+      proposals: check.proposals,
+      note: result.output.reasoning,
+    },
+    drafter: {
+      by: "claude",
+      note:
+        refused > 0
+          ? `The engine refused ${refused} of Claude's drafts because an input was not valid.`
+          : null,
+    },
+  };
+}
+
+export async function followUpScenario(
+  body: ScenarioFollowupBody,
+): Promise<{ proposal: Proposal }> {
+  const request: ScenarioFollowupRequest = {
+    // The engine checks the spec against `scenario-spec-v3`.
+    spec: body.spec as ScenarioSpec,
+    message: body.message,
+  };
+  const answer = await callEngine<ScenarioFollowupResponse>(ENGINE_PATHS.scenarioFollowup, request);
+  return { proposal: answer.proposal };
+}
+
+/** JSON with the keys of each object in order, so that the same inputs give the same hash. */
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, item]) => item !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([key, item]) => `${JSON.stringify(key)}:${stableJson(item)}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
+export async function runScenario(body: ScenarioRunBody): Promise<ScenarioRunAnswer> {
+  const eventId = typeof body.spec.event_id === "string" ? body.spec.event_id : null;
+  const [loaded, projects] = await Promise.all([
+    // An event that is gone does not stop the run: the result then has no evidence gate.
+    eventId && UUID.test(eventId) ? loadEvent(eventId) : null,
+    trackedProjects(),
+  ]);
+  const { grid, loadCountries } = gridContext();
+  const request: ScenarioRunRequest = {
+    spec: body.spec as ScenarioSpec,
+    event: loaded?.context ?? null,
+    grid,
+    projects: projects.items,
+  };
+  const result = await callEngine<ScenarioRunResponse>(ENGINE_PATHS.scenarioRun, request);
+  const inputs: ScenarioInputs = {
+    event: loaded?.note ?? null,
+    projects: { count: projects.items.length, origin: projects.origin },
+    loadCountries,
+  };
+
+  // The same inputs on the same engine version are one row (CLAUDE.md §9, idempotency).
+  const finishedAt = new Date();
+  const values = {
+    outputs: result,
+    status: "succeeded" as const,
+    error: null,
+    finishedAt,
+  };
+  const [row] = await getDb()
+    .insert(simRun)
+    .values({
+      kind: SCENARIO_RUN_KIND,
+      inputHash: createHash("sha256").update(stableJson(request)).digest("hex"),
+      inputs: { request, grideye: inputs },
+      engineVersion: result.engine_version ?? "unknown",
+      ...values,
+    })
+    .onConflictDoUpdate({
+      target: [simRun.kind, simRun.inputHash, simRun.engineVersion],
+      set: { ...values, inputs: { request, grideye: inputs } },
+    })
+    .returning({ id: simRun.id });
+  if (!row) throw new Error("the run was not stored");
+  return { runId: row.id, finishedAt: finishedAt.toISOString(), inputs, result };
+}
+
+// ─── Stored runs ────────────────────────────────────────────────────────────────────────────────
+
+const storedInputsSchema = z.object({ grideye: scenarioInputsSchema });
+
+/** One stored run. Null: no such run, or a row that this version cannot read. */
+export async function getScenarioRun(runId: string): Promise<ScenarioRunAnswer | null> {
+  const [row] = await getDb()
+    .select({
+      id: simRun.id,
+      inputs: simRun.inputs,
+      outputs: simRun.outputs,
+      finishedAt: simRun.finishedAt,
+      createdAt: simRun.createdAt,
+    })
+    .from(simRun)
+    .where(
+      and(eq(simRun.id, runId), eq(simRun.kind, SCENARIO_RUN_KIND), eq(simRun.status, "succeeded")),
+    )
+    .limit(1);
+  if (!row) return null;
+  const inputs = storedInputsSchema.safeParse(row.inputs);
+  const answer = scenarioRunAnswerSchema.safeParse({
+    runId: row.id,
+    finishedAt: (row.finishedAt ?? row.createdAt).toISOString(),
+    inputs: inputs.success ? inputs.data.grideye : null,
+    result: row.outputs,
+  });
+  if (!answer.success) return null;
+  return { ...answer.data, result: row.outputs as ScenarioRunResponse };
+}
+
+/** A word of a search text as an ILIKE pattern: `%`, `_` and `\\` match only themselves. */
+function containsPattern(word: string): string {
+  return `%${word.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+}
+
+/**
+ * The newest stored runs: the list "Earlier scenarios" of the chat and the saved scenarios of the page
+ * /operations/scenarios. With a search text, each word must occur (any case) in the title, the kind, the
+ * result headline or the headline of the event. The newest runs come first.
+ */
+export async function listScenarioRuns(
+  query: ScenarioRunListQuery = { q: "", limit: 12 },
+): Promise<ScenarioRunListResponse> {
+  const finished = sql<Date | string>`coalesce(${simRun.finishedAt}, ${simRun.createdAt})`;
+  const eventHeading = sql<string | null>`${simRun.inputs}->'grideye'->'event'->>'heading'`;
+  const searchable = sql<string>`concat_ws(' ', ${simRun.outputs}->>'title', ${simRun.outputs}->>'type_label', ${simRun.outputs}->>'headline', ${eventHeading})`;
+  const words = query.q.split(/\s+/).filter(Boolean).slice(0, SEARCH_MAX_WORDS);
+  const conditions: SQL[] = [
+    eq(simRun.kind, SCENARIO_RUN_KIND),
+    eq(simRun.status, "succeeded"),
+    ...words.map((word) => ilike(searchable, containsPattern(word))),
+  ];
+  const rows = await getDb()
+    .select({
+      runId: simRun.id,
+      finishedAt: finished,
+      title: sql<string | null>`${simRun.outputs}->>'title'`,
+      typeLabel: sql<string | null>`${simRun.outputs}->>'type_label'`,
+      headline: sql<string | null>`${simRun.outputs}->>'headline'`,
+      eventHeading,
+    })
+    .from(simRun)
+    .where(and(...conditions))
+    .orderBy(desc(finished))
+    // One row more than the limit tells if there are more.
+    .limit(query.limit + 1);
+  return scenarioRunListResponseSchema.parse({
+    items: rows.slice(0, query.limit).map((row) => ({
+      runId: row.runId,
+      finishedAt: new Date(row.finishedAt).toISOString(),
+      title: row.title ?? "Scenario",
+      typeLabel: row.typeLabel ?? "",
+      headline: row.headline ?? "",
+      eventHeading: row.eventHeading,
+    })),
+    hasMore: rows.length > query.limit,
+  });
+}

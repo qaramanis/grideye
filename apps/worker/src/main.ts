@@ -17,7 +17,12 @@ import { createIngestHandler } from "./ingest";
 import { syncSchedules } from "./ingest/schedule";
 import { applyPipelinePaused, isPipelinePaused } from "./ingest/settings";
 import { createLogger } from "./logger";
+import { createNotifyHandler } from "./notify";
+import { createSlackAdapter } from "./notify/slack";
+import { createTeamsAdapter } from "./notify/teams";
 import { createQueues, createWorkers } from "./queues";
+import { createScoreHandler } from "./score";
+import { syncNotifySchedules } from "./score/schedule";
 
 const env = parseEnv(workerEnvSchema);
 const logger = createLogger(env.LOG_LEVEL);
@@ -57,12 +62,22 @@ const context: AppContext = {
         dailyTokenBudget: env.LLM_DAILY_TOKEN_BUDGET_MERGE,
       })
     : null,
+  // The alert bot: one channel for each webhook that is set. It sends only with NOTIFY_MODE=live.
+  notifiers: [
+    ...(env.SLACK_WEBHOOK_URL ? [createSlackAdapter({ webhookUrl: env.SLACK_WEBHOOK_URL })] : []),
+    ...(env.TEAMS_WEBHOOK_URL ? [createTeamsAdapter({ webhookUrl: env.TEAMS_WEBHOOK_URL })] : []),
+  ],
 };
 
 const workers = createWorkers(
   env.REDIS_URL,
   queues,
-  { ingest: createIngestHandler(context), enrich: createEnrichHandler(context) },
+  {
+    ingest: createIngestHandler(context),
+    enrich: createEnrichHandler(context),
+    score: createScoreHandler(context),
+    notify: createNotifyHandler(context),
+  },
   logger,
 );
 
@@ -88,6 +103,7 @@ const server = app.listen(env.WORKER_PORT, () => {
     {
       port: env.WORKER_PORT,
       notifyMode: env.NOTIFY_MODE,
+      notifyChannels: context.notifiers.map((notifier) => notifier.channel),
       schedules: env.INGEST_SCHEDULES_ENABLED,
       classifier: context.classifier ? context.classifier.model : "off (no ANTHROPIC_API_KEY)",
     },
@@ -100,6 +116,7 @@ void (async () => {
   try {
     await applyPipelinePaused(queues, await isPipelinePaused(db));
     await syncSchedules(db, queues, { enabled: env.INGEST_SCHEDULES_ENABLED, logger });
+    await syncNotifySchedules(queues, logger);
   } catch (error) {
     logger.error({ err: error }, "could not sync the pipeline state at start-up");
   }

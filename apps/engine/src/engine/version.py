@@ -4,4 +4,4 @@ Increase it when the engine logic or its contract changes, and keep it in step w
 `version` in pyproject.toml (tests/test_version.py checks it).
 """
 
-ENGINE_VERSION = "engine-0.2.0"
+ENGINE_VERSION = "engine-0.3.0"

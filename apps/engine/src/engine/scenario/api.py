@@ -3,18 +3,30 @@
 * POST /v1/scenario/draft: rule drafts for an event or a request, with the trusted context that
   a Claude draft needs.
 * POST /v1/scenario/followup: one scenario with the change that a follow-up message asks for.
+* POST /v1/scenario/check: the drafts of another drafter (Claude, TASKS.md T6.6) as proposals. A
+  draft that is not a valid spec, or that names an asset that the grid model does not have, is
+  refused with its reason.
 * POST /v1/scenario/run: the result of one spec (`engine.scenario.run`).
 """
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from typing import Any
 
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from engine.grid import dcflow
 from engine.grid.network import FREE_HEADROOM_PCT
 from engine.models import ILLUSTRATIVE_SCREENING_DEFAULT, Assumption, EngineResponse
 from engine.scenario import builder, drafter
 from engine.scenario.context import EventContext, TrackedProject
-from engine.scenario.spec import SPEC_VERSION, ScenarioSpec, ScenarioType
+from engine.scenario.spec import (
+    SPEC_VERSION,
+    ScenarioSpec,
+    ScenarioType,
+    spec_hash,
+    validate_spec,
+)
 
 
 class ScenarioDraftRequest(BaseModel):
@@ -68,6 +80,32 @@ class ScenarioFollowupResponse(EngineResponse):
     proposal: drafter.Proposal
 
 
+class ScenarioCheckRequest(BaseModel):
+    """Input of POST /v1/scenario/check: drafts that the rules of this engine did not write."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    specs: list[dict[str, Any]] = Field(
+        min_length=1, max_length=6, description="Draft specs. Each one is checked on its own."
+    )
+    projects: list[TrackedProject] = Field(default_factory=list, max_length=100)
+
+
+class RefusedDraft(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    index: int = Field(description="Position of the draft in `specs`, from 0.")
+    reason: str
+
+
+class ScenarioCheckResponse(EngineResponse):
+    """Response of POST /v1/scenario/check. A refused draft never becomes a proposal."""
+
+    spec_version: str = SPEC_VERSION
+    proposals: list[drafter.Proposal]
+    refused: list[RefusedDraft]
+
+
 def _draft_assumptions() -> list[Assumption]:
     return [
         Assumption(
@@ -113,3 +151,56 @@ def draft(req: ScenarioDraftRequest) -> ScenarioDraftResponse:
 def follow_up(req: ScenarioFollowupRequest) -> ScenarioFollowupResponse:
     spec = drafter.followup(req.spec, req.message)
     return ScenarioFollowupResponse(assumptions=_draft_assumptions(), proposal=drafter.card(spec))
+
+
+def _refuse_unknown_assets(spec: ScenarioSpec, project_keys: set[str]) -> None:
+    """`ValueError` when the spec names a line, a substation, a plant or a project that the
+    grid model or the request does not have. A drafter must not invent an asset."""
+    if spec.type == "outage":
+        p = spec.params
+        dcflow.check_targets(
+            dcflow.FlowCase(
+                disruption=p.disruption,
+                line_id=p.line_id,
+                bus_id=p.bus_id,
+                plant_name=p.plant_name,
+                capacity_reduction_pct=(
+                    p.capacity_reduction_pct if p.capacity_reduction_pct is not None else 50.0
+                ),
+                country=p.country,
+                mw=p.mw,
+            )
+        )
+    elif spec.type == "winter_stress":
+        dcflow.check_targets(dcflow.FlowCase(lost_plant_names=tuple(spec.params.plants_out)))
+    elif spec.type == "project_delay" and spec.params.project_key not in project_keys:
+        msg = f"Not a tracked project: {spec.params.project_key}"
+        raise ValueError(msg)
+
+
+def check(req: ScenarioCheckRequest) -> ScenarioCheckResponse:
+    project_keys = {project.key for project in req.projects}
+    proposals: list[drafter.Proposal] = []
+    refused: list[RefusedDraft] = []
+    seen: set[str] = set()
+    for index, data in enumerate(req.specs):
+        try:
+            spec = validate_spec(data)
+            _refuse_unknown_assets(spec, project_keys)
+        except ValidationError as error:
+            first = error.errors()[0]
+            field = ".".join(str(part) for part in first["loc"] if part != "spec")
+            refused.append(RefusedDraft(index=index, reason=f"{field}: {first['msg']}"[:300]))
+            continue
+        except ValueError as error:
+            refused.append(RefusedDraft(index=index, reason=str(error)[:300]))
+            continue
+        digest = spec_hash(spec)
+        if digest in seen:
+            refused.append(RefusedDraft(index=index, reason="The same inputs as an earlier draft."))
+            continue
+        seen.add(digest)
+        proposals.append(drafter.card(spec))
+    return ScenarioCheckResponse(
+        assumptions=_draft_assumptions(), proposals=proposals, refused=refused
+    )

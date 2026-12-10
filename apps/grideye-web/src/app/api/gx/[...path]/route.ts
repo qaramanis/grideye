@@ -59,6 +59,11 @@ async function handle(req: NextRequest, ctx: { params: Promise<{ path: string[] 
   const out = new Headers();
   const uct = upstream.headers.get("content-type");
   if (uct) out.set("content-type", uct);
+  // Generated files (incident report PDFs) keep their file name and are never cached.
+  for (const h of ["content-disposition", "cache-control"]) {
+    const v = upstream.headers.get(h);
+    if (v) out.set(h, v);
+  }
   if (uct?.includes("text/event-stream")) {
     out.set("cache-control", "no-cache, no-transform");
     out.set("x-accel-buffering", "no");

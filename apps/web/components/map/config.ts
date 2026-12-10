@@ -4,9 +4,13 @@
 export const MAP_ID = "gridMap";
 
 /**
- * The first view of the map: the Elia Group area. Belgium with its North Sea zone (Princess
- * Elisabeth Island), and the 50Hertz control area in north-east Germany. [west, south, east,
- * north], in degrees (WGS 84).
+ * Belgium (Elia control area) bounds: [west, south, east, north] in WGS 84.
+ * Default dashboard view showing Elia's Belgian 220-380 kV transmission infrastructure.
+ */
+export const BELGIUM_BOUNDS = [2.45, 49.45, 6.45, 51.55] as const;
+
+/**
+ * Full Elia Group area (Belgium + 50Hertz control area in north-east Germany).
  */
 export const ELIA_GROUP_BOUNDS = [2.3, 49.4, 15.1, 55.0] as const;
 

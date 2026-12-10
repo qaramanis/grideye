@@ -8,9 +8,31 @@ import type { NextConfig } from "next";
 const rootEnvFile = path.join(__dirname, "../../.env");
 if (existsSync(rootEnvFile)) process.loadEnvFile(rootEnvFile);
 
+// The pages are under the path of their sidebar section (/monitoring, /operations, /administration),
+// and the top bar makes its breadcrumb from the path. A section path, the root path and the old page
+// paths (before 2026-12-10) go to a page. Temporary (307), so that browsers do not keep them.
+const PAGE_REDIRECTS: [source: string, destination: string][] = [
+  ["/", "/monitoring/live-grid-map"],
+  ["/monitoring", "/monitoring/live-grid-map"],
+  ["/operations", "/operations/grid-balancer"],
+  ["/administration", "/administration/media-sources"],
+  ["/signals", "/monitoring/signals"],
+  ["/events", "/monitoring/events"],
+  ["/balancer", "/operations/grid-balancer"],
+  ["/scenarios", "/operations/scenarios"],
+  ["/scenario-builder", "/operations/scenario-builder"],
+  ["/sources", "/administration/media-sources"],
+];
+
 const nextConfig: NextConfig = {
   // A minimal server in .next/standalone for the Docker image (docs: next-config-js/output.md).
   output: "standalone",
+  // The query (for example `?event=<id>`) goes with the redirect (docs: next-config-js/redirects.md).
+  redirects() {
+    return Promise.resolve(
+      PAGE_REDIRECTS.map(([source, destination]) => ({ source, destination, permanent: false })),
+    );
+  },
   experimental: {
     agentFeedback: true,
   },

@@ -176,6 +176,9 @@ def test_partial_operator_screen_and_bound_matched_economics(
     outage_request: ScenarioRunRequest,
 ) -> None:
     scenario = run(outage_request)
+    assert scenario.load_flow is not None
+    # GridKit v3 backfeed covers the screened Zeebrugge load after this outage.
+    assert scenario.load_flow.unserved_mwh == 0
     cost = scenario.outputs.elia_cost_eur
     cost.breakdown = [
         item.model_copy(update={"item": "Redispatch (Elia area)"})
@@ -219,6 +222,8 @@ def test_partial_operator_screen_and_bound_matched_economics(
     assert result.illustrative
     assert result.missing_inputs
     assert metrics["redispatch"].perspective == "operator_financial"
+    assert metrics["unserved_energy"].value == 0
+    assert "reliability_loss" not in metrics
     assert metrics["redispatch"].label == "Redispatch (Elia area)"
     assert metrics["system_resource_cost"].value == pytest.approx(0.3)
     assert metrics["system_resource_cost"].perspective == "system_economic"

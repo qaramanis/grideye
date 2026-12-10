@@ -308,7 +308,7 @@ def test_operational_reports_follow_scenario_scope(
 def test_outage_separates_reliability_redispatch_and_history(client: TestClient) -> None:
     net = network()
     bus = next(
-        b for b in net.bus_ids if net.buses[b]["name"] == "Zeebrugge" and net.buses[b]["kv"] == 380
+        b for b in net.bus_ids if net.buses[b]["name"] == "Drogenbos" and net.buses[b]["kv"] == 380
     )
     _, analysis, report = run_http_workflow(
         client,

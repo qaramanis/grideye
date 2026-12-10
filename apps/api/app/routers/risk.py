@@ -168,9 +168,16 @@ def risk_scenario_run(body: ScenarioIn, p: Principal = Depends(get_principal), d
         raise HTTPException(400, str(e)) from e
 
 
+class RedispatchIn(ScenarioIn):
+    disruption: str = Field(pattern="^(line_outage|line_derate|substation_outage|plant_outage|generation_trip|interconnector_outage|none)$")
+    interconnector: str | None = Field(default=None, max_length=40, description="Nemo, BritNed, NorNed, NordLink, Baltic Cable, IFA, IFA2, ElecLink or ALEGrO")
+    flow_mw: float | None = Field(default=None, ge=-5000, le=5000, description="Flow on the cable when it trips (+ = import); default: the measured flow, else full import")
+    backfeed: bool | None = Field(default=None, description="false = no 150/70 kV back-feed (upper bound of load lost)")
+
+
 @router.post("/risk/scenario/redispatch")
-def risk_scenario_redispatch(body: ScenarioIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
-    """Market dispatch, then least-cost redispatch within line ratings, on observed hours (redispatch-v1, model output)."""
+def risk_scenario_redispatch(body: RedispatchIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Market dispatch, then least-cost redispatch within line ratings, on observed hours (redispatch-v2, model output)."""
     p.require("events:read")
     if body.conditions not in simulate.CONDITIONS:
         raise HTTPException(400, f"conditions must be one of {', '.join(simulate.CONDITIONS)}")
@@ -180,11 +187,27 @@ def risk_scenario_redispatch(body: ScenarioIn, p: Principal = Depends(get_princi
         raise HTTPException(400, str(e)) from e
 
 
+@router.post("/risk/scenario/export")
+def risk_scenario_export(body: RedispatchIn, hours: int = 1, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Input pack for a time simulation (``grid-timeline-input-v1``): network, generators with inertia and ramp rates, the
+    disruption resolved to network elements, and per observed hour the base and scenario state. About 2 MB per hour."""
+    p.require("events:read")
+    try:
+        return redispatch.export(body.model_dump(exclude_none=True), db, n_hours=max(1, min(hours, 3)))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+
+
 @router.get("/risk/grid-model/validation")
 def risk_grid_validation(hours: int = 6, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     """How the base case compares with measurements: border flows (model vs observed) and the redispatch needed to respect line ratings."""
     p.require("events:read")
-    return redispatch.validate(db, n_hours=max(1, min(hours, 12)))
+    out = redispatch.validate(db, n_hours=max(1, min(hours, 12)))
+    if out["summary"]["base_case"] != "observed":  # no observed hours stored here: show the last check run on measured data, if any
+        live = redispatch.live_validation()
+        if live:
+            return live | {"note": "This API has no measured hours stored; this is the last check on measured hours, run by the Grid validation workflow."}
+    return out
 
 
 class PypsaIn(ScenarioIn):

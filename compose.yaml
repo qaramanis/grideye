@@ -102,6 +102,10 @@ services:
       ENGINE_URL: http://engine:8000
       ADMIN_TOKEN: ${ADMIN_TOKEN:?set ADMIN_TOKEN in .env}
       NOTIFY_MODE: ${NOTIFY_MODE:-sandbox}
+      # Alert bot (TASKS.md T6.2). Live mode needs at least one webhook.
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      TEAMS_WEBHOOK_URL: ${TEAMS_WEBHOOK_URL:-}
+      APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:${WEB_PORT:-3000}}
       # Ingestion (CLAUDE.md §4, §8). Empty values use the defaults of packages/shared/src/env.ts.
       INGEST_USER_AGENT: ${INGEST_USER_AGENT:-grid-risk-research-bot/0.1 (research prototype; respects robots.txt)}
       INGEST_LOOKBACK_HOURS: ${INGEST_LOOKBACK_HOURS:-24}
@@ -179,11 +183,24 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-grideye}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-grideye}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # The scenario builder calls the engine for each draft and each run (TASKS.md T6.6).
+      ENGINE_URL: http://engine:8000
+      # The scenario chat of /scenario-builder (TASKS.md T7.14) and the Claude draft of /scenarios.
+      # With no key the chat is off and /scenarios gives the rule drafts only.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_MODEL_SCENARIO: ${LLM_MODEL_SCENARIO:-claude-sonnet-5-5}
+      LLM_EFFORT_SCENARIO: ${LLM_EFFORT_SCENARIO:-medium}
+      LLM_DAILY_TOKEN_BUDGET_SCENARIO: ${LLM_DAILY_TOKEN_BUDGET_SCENARIO:-500000}
+      LLM_EFFORT_SCENARIO_DRAFT: ${LLM_EFFORT_SCENARIO_DRAFT:-low}
+      LLM_DAILY_TOKEN_BUDGET_SCENARIO_DRAFT: ${LLM_DAILY_TOKEN_BUDGET_SCENARIO_DRAFT:-200000}
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     depends_on:
       migrate:
         condition: service_completed_successfully
+      # The pages work with no engine: only the scenario builder then shows an error.
+      engine:
+        condition: service_started
     healthcheck:
       test:
         [

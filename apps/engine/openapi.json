@@ -234,7 +234,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.2.0",
+            "default": "engine-0.3.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -571,7 +571,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.2.0",
+            "default": "engine-0.3.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -848,7 +848,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.2.0",
+            "default": "engine-0.3.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -1039,7 +1039,7 @@
             "type": "array"
           },
           "engine_version": {
-            "default": "engine-0.2.0",
+            "default": "engine-0.3.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -1471,7 +1471,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.2.0",
+            "default": "engine-0.3.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -2422,7 +2422,7 @@
             "$ref": "#/components/schemas/RiskDelta"
           },
           "engine_version": {
-            "default": "engine-0.2.0",
+            "default": "engine-0.3.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -2542,7 +2542,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.2.0",
+            "default": "engine-0.3.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -2927,7 +2927,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.2.0",
+            "default": "engine-0.3.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -3214,7 +3214,7 @@
       },
       "LoadFlowResult": {
         "additionalProperties": false,
-        "description": "Result of `dcflow-gridkit-v2`: the baseline against the risk case.",
+        "description": "Result of `dcflow-gridkit-v3`: the baseline against the risk case.",
         "properties": {
           "baseline_overloaded_lines": {
             "title": "Baseline Overloaded Lines",
@@ -3304,12 +3304,12 @@
             "type": "array"
           },
           "method": {
-            "default": "Two DC load flows on the GridKit model: the baseline without the disruption and the risk case with it. Loading = |flow| / typical thermal rating. Model output for screening: real ratings, topology changes and remedial actions of the control room are not modelled.",
+            "default": "Two DC load flows on the GridKit model: the baseline without the disruption and the risk case with it. Dispatch in merit order with imports from neighbours, load capped by the branch ratings, backfeed of cut-off load within 30 km, winter ratings in winter cases. Loading = |flow| / typical thermal rating. Model output for screening: real ratings, topology changes and remedial actions of the control room are not modelled.",
             "title": "Method",
             "type": "string"
           },
           "model_version": {
-            "default": "dcflow-gridkit-v2",
+            "default": "dcflow-gridkit-v3",
             "title": "Model Version",
             "type": "string"
           },
@@ -3685,7 +3685,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.2.0",
+            "default": "engine-0.3.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -4167,7 +4167,7 @@
       },
       "OutageParams": {
         "additionalProperties": false,
-        "description": "The inputs of one disruption of the DC load flow (`dcflow-gridkit-v2`).",
+        "description": "The inputs of one disruption of the DC load flow (`dcflow-gridkit-v3`).",
         "properties": {
           "bus_id": {
             "anyOf": [
@@ -5674,6 +5674,26 @@
         "title": "RecommendedAction",
         "type": "object"
       },
+      "RefusedDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "description": "Position of the draft in `specs`, from 0.",
+            "title": "Index",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "reason"
+        ],
+        "title": "RefusedDraft",
+        "type": "object"
+      },
       "ReportAlternative": {
         "additionalProperties": false,
         "properties": {
@@ -6034,7 +6054,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.2.0",
+            "default": "engine-0.3.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -6210,6 +6230,89 @@
         "title": "ScenarioActions",
         "type": "object"
       },
+      "ScenarioCheckRequest": {
+        "additionalProperties": false,
+        "description": "Input of POST /v1/scenario/check: drafts that the rules of this engine did not write.",
+        "properties": {
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/TrackedProject"
+            },
+            "maxItems": 100,
+            "title": "Projects",
+            "type": "array"
+          },
+          "specs": {
+            "description": "Draft specs. Each one is checked on its own.",
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 6,
+            "minItems": 1,
+            "title": "Specs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "specs"
+        ],
+        "title": "ScenarioCheckRequest",
+        "type": "object"
+      },
+      "ScenarioCheckResponse": {
+        "additionalProperties": false,
+        "description": "Response of POST /v1/scenario/check. A refused draft never becomes a proposal.",
+        "properties": {
+          "assumptions": {
+            "description": "Every input value that the result depends on, each with its source.",
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "engine_version": {
+            "default": "engine-0.3.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/Proposal"
+            },
+            "title": "Proposals",
+            "type": "array"
+          },
+          "refused": {
+            "items": {
+              "$ref": "#/components/schemas/RefusedDraft"
+            },
+            "title": "Refused",
+            "type": "array"
+          },
+          "spec_version": {
+            "default": "scenario-spec-v3",
+            "title": "Spec Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assumptions",
+          "proposals",
+          "refused"
+        ],
+        "title": "ScenarioCheckResponse",
+        "type": "object"
+      },
       "ScenarioDraftRequest": {
         "additionalProperties": false,
         "description": "Input of POST /v1/scenario/draft: an event, a request text, or the two together.",
@@ -6296,7 +6399,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.2.0",
+            "default": "engine-0.3.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -6423,7 +6526,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.2.0",
+            "default": "engine-0.3.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -6654,7 +6757,7 @@
             ]
           },
           "engine_version": {
-            "default": "engine-0.2.0",
+            "default": "engine-0.3.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -7409,7 +7512,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.2.0",
+            "default": "engine-0.3.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -8203,7 +8306,7 @@
             "type": "object"
           },
           "engine_version": {
-            "default": "engine-0.2.0",
+            "default": "engine-0.3.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -8575,7 +8678,7 @@
   "info": {
     "description": "Stateless simulations over HTTP: delay, finance, grid screening and scenarios. Results are model output (data_origin: model).",
     "title": "GRIDEYE engine",
-    "version": "engine-0.2.0"
+    "version": "engine-0.3.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -9089,6 +9192,47 @@
         "summary": "Post Valuation",
         "tags": [
           "financial-analysis"
+        ]
+      }
+    },
+    "/v1/scenario/check": {
+      "post": {
+        "operationId": "checkScenarioDrafts",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScenarioCheckRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScenarioCheckResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scenario Check",
+        "tags": [
+          "scenario"
         ]
       }
     },

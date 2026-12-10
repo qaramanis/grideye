@@ -11,6 +11,9 @@
 !.env.example
 data/
 apps/engine/
+# The web route app/api/grid/belgium imports these two grid data files of the engine package.
+!apps/engine/src/engine/grid/data/grid.json
+!apps/engine/src/engine/grid/data/power_plants.json
 docker/
 docs/
 **/.DS_Store

@@ -202,22 +202,28 @@ def test_large_load_runs_the_load_flow_and_costs_the_connection() -> None:
     result = _run(
         {
             "type": "large_load",
-            "title": "2 GW in Belgium",
+            "title": "5 GW in Belgium",
             "params": {
                 "sites": [
-                    {"name": "A", "lat": 51.2, "lon": 4.4, "country": "BE", "mw": 1000},
-                    {"name": "B", "lat": 50.9, "lon": 4.4, "country": "BE", "mw": 1000},
+                    {"name": "A", "lat": 51.05, "lon": 3.7, "country": "BE", "mw": 2500},
+                    {"name": "B", "lat": 50.6, "lon": 5.6, "country": "BE", "mw": 2500},
                 ]
             },
         },
         grid={"be_average_load_mw": 9500},
     )
 
-    assert result.engines[0] == "dcflow-gridkit-v2"
+    assert result.engines[0] == "dcflow-gridkit-v3"
     lines = result.outputs.overloaded_lines.value
     assert lines is not None
-    assert [(line.id, line.loading_pct) for line in lines] == [(537, 119.3), (9958, 109.0)]
-    assert [s.drawn_mw for s in result.sites] == [900.0, 900.0]
+    assert [(line.id, line.loading_pct) for line in lines] == [
+        (14133, 154.2),
+        (3714, 140.3),
+        (9958, 138.8),
+        (14839, 138.2),
+        (4001, 114.0),
+    ]
+    assert [s.drawn_mw for s in result.sites] == [2250.0, 2250.0]
     cost = result.outputs.elia_cost_eur
     assert cost.unit == "EUR"
     assert cost.definition
@@ -301,14 +307,14 @@ def test_winter_drafts_with_other_factors_give_other_results() -> None:
 
 def test_evidence_gate_puts_verify_first_and_makes_the_rest_conditional() -> None:
     net = network()
-    zeebrugge = next(k for k, v in net.buses.items() if v["name"] == "Zeebrugge" and v["kv"] == 380)
+    drogenbos = next(k for k, v in net.buses.items() if v["name"] == "Drogenbos" and v["kv"] == 380)
     spec = {
         "type": "outage",
-        "title": "Zeebrugge out",
-        "params": {"disruption": "substation_outage", "bus_id": zeebrugge},
+        "title": "Drogenbos out",
+        "params": {"disruption": "substation_outage", "bus_id": drogenbos},
     }
     event = {
-        "title": "Unconfirmed report of damage at Zeebrugge",
+        "title": "Unconfirmed report of damage at Drogenbos",
         "categories": ["sabotage_physical"],
         "evidence_status": "unverified",
     }
@@ -327,9 +333,9 @@ def test_evidence_gate_puts_verify_first_and_makes_the_rest_conditional() -> Non
     assert not any(a.conditional for a in confirmed.actions.actions)
     assert any(a.owner == "Corporate Security" for a in confirmed.actions.actions)
     unserved = next(a for a in confirmed.actions.actions if "restoration" in a.action)
-    assert unserved.eur_at_stake == 15316140
+    assert unserved.eur_at_stake == 189484208
     assert unserved.eur_basis.startswith("Unserved energy (BE)")
-    assert confirmed.outputs.unserved_mwh.value == 955.3
+    assert confirmed.outputs.unserved_mwh.value == 11818.4
 
 
 def test_a_calm_case_gives_one_monitor_action() -> None:
@@ -474,3 +480,66 @@ def test_http_rejects_bad_input_with_422(client: TestClient) -> None:
     assert no_input.status_code == 422
     assert no_change.status_code == 422
     assert "found nothing to change" in no_change.json()["detail"]
+
+
+def test_check_accepts_valid_drafts_and_refuses_invented_assets(client: TestClient) -> None:
+    # The drafts of another drafter (Claude, TASKS.md T6.6): a valid draft becomes a proposal; a
+    # draft that is not a valid spec or that names an asset the model does not have is refused.
+    zeebrugge = next(b for b, bus in network().buses.items() if bus["name"] == "Zeebrugge")
+    valid = {
+        "type": "outage",
+        "title": "Zeebrugge substation out, 1 day",
+        "why": {"bus_id": "nearest substation to the event"},
+        "params": {"disruption": "substation_outage", "bus_id": zeebrugge},
+    }
+    projects = [p.model_dump() for p in PROJECTS]
+    answer = client.post(
+        "/v1/scenario/check",
+        json={
+            "specs": [
+                valid,
+                {"type": "outage", "title": "x", "params": {"disruption": "meteor"}},
+                {
+                    "type": "outage",
+                    "title": "x",
+                    "params": {"disruption": "line_outage", "line_id": -1},
+                },
+                {
+                    "type": "winter_stress",
+                    "title": "x",
+                    "params": {"plants_out": ["No such plant"]},
+                },
+                {
+                    "type": "project_delay",
+                    "title": "x",
+                    "params": {"project_key": "atlantis", "delay_years": 2},
+                },
+                {
+                    "type": "project_delay",
+                    "title": "Ventilus 2 years late",
+                    "params": {"project_key": "ventilus", "delay_years": 2},
+                },
+            ],
+            "projects": projects,
+        },
+    )
+    assert answer.status_code == 200, answer.text
+    body = answer.json()
+    assert body["data_origin"] == "model"
+    assert [p["title"] for p in body["proposals"]] == [valid["title"], "Ventilus 2 years late"]
+    assert body["proposals"][0]["params"][-1]["source"] == "nearest substation to the event"
+    refused = {r["index"]: r["reason"] for r in body["refused"]}
+    assert set(refused) == {1, 2, 3, 4}
+    assert "disruption" in refused[1]
+    assert refused[2].startswith("Unknown line")
+    assert "No such plant" in refused[3]
+    assert "atlantis" in refused[4]
+
+    same = client.post(
+        "/v1/scenario/check",
+        json={"specs": [valid, {**valid, "title": "Same inputs, other title"}]},
+    ).json()
+    assert len(same["proposals"]) == 1
+    assert "same inputs" in same["refused"][0]["reason"].lower()
+
+    assert client.post("/v1/scenario/check", json={"specs": []}).status_code == 422
