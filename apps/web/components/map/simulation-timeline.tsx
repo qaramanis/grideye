@@ -4,28 +4,27 @@ import { CheckCircle2, Pause, Play, ShieldAlert } from "lucide-react";
 import { useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import {
-  ESCALATION_MINUTE,
-  INTERVENTION_MINUTE,
-  MAX_TIMELINE_MINUTE,
+  formatScenarioElapsed,
+  formatScenarioStepClock,
   type SimStage,
   type SimulationScenario,
 } from "./attack-simulation";
 
 /**
- * Cloudflare-style bottom timeline scrubber for the Map:
- * - Shows incremental elapsed time (T+00m .. T+21m) as posts arrive gradually rather than all at once.
- * - Displays per-minute post-arrival histogram bars (blue -> orange -> crimson red).
- * - Highlights the exact T+09m Escalation tick and T+17m Mandatory Intervention threshold marker.
+ * Cloudflare-style realistic bottom timeline scrubber for the Map:
+ * - Uses realistic per-scenario horizons (4h physical attack, 12h maritime sabotage, 24h winter icing storm).
+ * - Displays an organic accelerating post-arrival histogram (slow early trickle -> corroboration -> sharp fault spike).
+ * - Highlights exact CET wall-clock times, early-warning lead time, and the Mandatory Intervention threshold.
  */
 export function SimulationTimeline({
   cover,
   scenario,
   stage,
-  elapsedMin,
+  elapsedStep,
   visibleCount,
   autoPlay,
   playbackSpeed,
-  approvedAtMinute,
+  approvedAtStep,
   onTogglePlay,
   onToggleSpeed,
   onScrub,
@@ -33,37 +32,46 @@ export function SimulationTimeline({
   cover: string;
   scenario: SimulationScenario;
   stage: SimStage;
-  elapsedMin: number;
+  elapsedStep: number;
   visibleCount: number;
   autoPlay: boolean;
   playbackSpeed: 1 | 2;
-  approvedAtMinute: number | null;
+  approvedAtStep: number | null;
   onTogglePlay: () => void;
   onToggleSpeed: () => void;
-  onScrub: (minute: number) => void;
+  onScrub: (step: number) => void;
 }) {
-  // Compute exact posts arriving at each minute (0..21) for the sparkline histogram
+  const tl = scenario.timeline;
+
   const buckets = useMemo(() => {
-    const counts = Array.from({ length: MAX_TIMELINE_MINUTE + 1 }, () => 0);
+    const counts = Array.from({ length: tl.maxStep + 1 }, () => 0);
     for (const p of scenario.pins) {
-      const m = Math.max(0, Math.min(MAX_TIMELINE_MINUTE, p.minute));
-      counts[m] = (counts[m] ?? 0) + 1;
+      const s = Math.max(0, Math.min(tl.maxStep, p.step));
+      counts[s] = (counts[s] ?? 0) + 1;
     }
     const maxCount = Math.max(1, ...counts);
-    return counts.map((count, minute) => ({
-      minute,
+    return counts.map((count, step) => ({
+      step,
       count,
-      heightPct: Math.max(18, Math.round((count / maxCount) * 100)),
+      clock: formatScenarioStepClock(tl, step),
+      heightPct: count === 0 ? 8 : Math.max(18, Math.round((count / maxCount) * 100)),
     }));
-  }, [scenario]);
+  }, [scenario, tl]);
 
   if (stage === 0) return null;
 
   const totalPosts = scenario.pins.length;
-  const elapsedLabel = `T+${String(elapsedMin).padStart(2, "0")}m`;
-  const interventionLeftPct = (INTERVENTION_MINUTE / MAX_TIMELINE_MINUTE) * 100;
-  const escalationLeftPct = (ESCALATION_MINUTE / MAX_TIMELINE_MINUTE) * 100;
-  const currentLeftPct = (elapsedMin / MAX_TIMELINE_MINUTE) * 100;
+  const currentClock = formatScenarioStepClock(tl, stage === 4 ? tl.maxStep : elapsedStep);
+  const currentElapsed = formatScenarioElapsed(tl, stage === 4 ? tl.maxStep : elapsedStep);
+  const escClock = formatScenarioStepClock(tl, tl.escalationStep);
+  const intClock = formatScenarioStepClock(tl, tl.interventionStep);
+  const startClock = formatScenarioStepClock(tl, 0);
+  const endClock = formatScenarioStepClock(tl, tl.maxStep);
+  const mid1Clock = formatScenarioStepClock(tl, Math.round(tl.maxStep * 0.25));
+
+  const interventionLeftPct = (tl.interventionStep / tl.maxStep) * 100;
+  const escalationLeftPct = (tl.escalationStep / tl.maxStep) * 100;
+  const currentLeftPct = (elapsedStep / tl.maxStep) * 100;
 
   const clockTone =
     stage === 3
@@ -75,7 +83,7 @@ export function SimulationTimeline({
           : "border-primary-border bg-primary-subtle text-primary";
 
   const handlePlayClick = () => {
-    if (!autoPlay && elapsedMin >= MAX_TIMELINE_MINUTE && stage !== 4) {
+    if (!autoPlay && elapsedStep >= tl.maxStep && stage !== 4) {
       onScrub(0);
     }
     onTogglePlay();
@@ -88,9 +96,9 @@ export function SimulationTimeline({
       style={{ left: `calc(${cover} + 0.75rem)` }}
       className="absolute right-[332px] bottom-3 z-20 rounded-lg border border-border-strong bg-card px-3 py-2 text-xs text-card-foreground shadow-sm max-lg:right-3 max-md:left-3"
     >
-      {/* Top Row: Playback, Incremental Clock, Post Volume & Intervention Jump */}
+      {/* Top Row: Playback, Realistic CET Clock, Lead Time & Intervention Jump */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             size="xs"
             variant={autoPlay ? "secondary" : "default"}
@@ -99,39 +107,43 @@ export function SimulationTimeline({
             className="h-6 gap-1 px-2 text-[11px]"
           >
             {autoPlay ? <Pause className="size-3" /> : <Play className="size-3" />}
-            {autoPlay ? "Pause" : elapsedMin >= MAX_TIMELINE_MINUTE ? "Replay" : "Play"}
+            {autoPlay ? "Pause" : elapsedStep >= tl.maxStep ? "Replay" : "Play"}
           </Button>
 
           <span
             className={`rounded border px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${clockTone}`}
           >
-            {elapsedLabel} / T+{MAX_TIMELINE_MINUTE}m
+            {currentClock} CET <span className="font-normal">({currentElapsed})</span>
           </span>
 
           <span className="font-mono text-[11px] font-semibold tabular-nums text-foreground-soft">
             {visibleCount}
             <span className="text-muted-foreground"> / {totalPosts} posts</span>
           </span>
+
+          <span className="hidden rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted-foreground xl:inline">
+            {tl.leadTimeLabel}
+          </span>
         </div>
 
         <div className="flex items-center gap-1.5">
-          {stage === 4 && approvedAtMinute != null ? (
+          {stage === 4 && approvedAtStep != null ? (
             <span className="inline-flex items-center gap-1 rounded border border-balanced-border bg-balanced-subtle px-2 py-0.5 font-mono text-[10px] font-bold text-balanced">
               <CheckCircle2 className="size-3" />
-              Balanced @ T+{String(approvedAtMinute).padStart(2, "0")}m
+              Balanced @ {formatScenarioStepClock(tl, approvedAtStep)}
             </span>
           ) : (
             <button
               type="button"
-              onClick={() => onScrub(INTERVENTION_MINUTE)}
+              onClick={() => onScrub(tl.interventionStep)}
               className={`inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] font-bold transition-colors ${
-                elapsedMin >= INTERVENTION_MINUTE
+                elapsedStep >= tl.interventionStep
                   ? "border-critical-border bg-critical text-critical-foreground"
                   : "border-critical-border bg-critical-subtle text-critical hover:bg-critical-subtle-hover"
               }`}
             >
               <ShieldAlert className="size-3" />
-              Intervention @ T+{INTERVENTION_MINUTE}m
+              Intervene @ {intClock}
             </button>
           )}
 
@@ -146,31 +158,28 @@ export function SimulationTimeline({
         </div>
       </div>
 
-      {/* Center: Per-Minute Signal Arrival Histogram + Scrubbable Track + Milestone Flags */}
+      {/* Center: Organic Signal Arrival Histogram + Scrubbable Track + Realistic Milestones */}
       <div className="relative mt-2.5 pt-3.5 pb-4">
-        {/* Milestone Callout Labels above track */}
         <span
           className="pointer-events-none absolute top-0 -translate-x-1/2 font-mono text-[9px] font-semibold text-warning whitespace-nowrap"
           style={{ left: `${escalationLeftPct}%` }}
         >
-          T+0{ESCALATION_MINUTE}m Escalate
+          {escClock} Escalate
         </span>
         <span
           className="pointer-events-none absolute top-0 -translate-x-1/2 rounded bg-critical-subtle px-1 font-mono text-[9px] font-bold text-critical whitespace-nowrap"
           style={{ left: `${interventionLeftPct}%` }}
         >
-          ⚡ T+{INTERVENTION_MINUTE}m Intervene
+          ⚡ {intClock} Intervene
         </span>
 
-        {/* Per-Minute Histogram Bars */}
+        {/* Per-Step Post Arrival Bars */}
         <div className="relative flex h-7 items-end gap-[3px]">
-          {/* Vertical dashed marker at Escalation (T+09m) */}
           <span
             aria-hidden="true"
             className="pointer-events-none absolute top-0 bottom-0 z-10 w-px border-l border-dashed border-warning"
             style={{ left: `${escalationLeftPct}%` }}
           />
-          {/* Vertical solid crimson line at Mandatory Intervention (T+17m) */}
           <span
             aria-hidden="true"
             className="pointer-events-none absolute -top-0.5 bottom-0 z-10 w-[2px] bg-critical"
@@ -178,23 +187,23 @@ export function SimulationTimeline({
           />
 
           {buckets.map((b) => {
-            const reached = b.minute <= elapsedMin || stage === 4;
+            const reached = b.step <= elapsedStep || stage === 4;
             const barColor = !reached
               ? "bg-muted hover:bg-border-strong"
               : stage === 4
                 ? "bg-balanced"
-                : b.minute >= INTERVENTION_MINUTE
+                : b.step >= tl.interventionStep
                   ? "bg-critical"
-                  : b.minute >= ESCALATION_MINUTE
+                  : b.step >= tl.escalationStep
                     ? "bg-warning"
                     : "bg-primary";
 
             return (
               <button
-                key={b.minute}
+                key={b.step}
                 type="button"
-                title={`T+${String(b.minute).padStart(2, "0")}m · +${b.count} posts`}
-                onClick={() => onScrub(b.minute)}
+                title={`${b.clock} CET · +${b.count} posts`}
+                onClick={() => onScrub(b.step)}
                 className="group flex h-full flex-1 cursor-pointer items-end"
               >
                 <span
@@ -222,24 +231,23 @@ export function SimulationTimeline({
           />
           <input
             type="range"
-            aria-label="Scrub incident timeline in minutes"
+            aria-label="Scrub incident timeline"
             min={0}
-            max={MAX_TIMELINE_MINUTE}
+            max={tl.maxStep}
             step={1}
-            value={stage === 4 ? MAX_TIMELINE_MINUTE : elapsedMin}
+            value={stage === 4 ? tl.maxStep : elapsedStep}
             onChange={(e) => onScrub(Number(e.target.value))}
             className="absolute -inset-y-2 inset-x-0 h-5 w-full cursor-pointer opacity-0"
           />
         </div>
 
-        {/* Bottom Time Ticks */}
+        {/* Bottom Realistic Wall-Clock Ticks */}
         <div className="pointer-events-none absolute right-0 bottom-0 left-0 flex items-center justify-between font-mono text-[9px] tabular-nums text-muted-foreground">
-          <span>T+00m (1st signal)</span>
-          <span>T+05m</span>
-          <span className="font-semibold text-warning">T+09m</span>
-          <span>T+13m</span>
-          <span className="font-bold text-critical">T+17m</span>
-          <span>T+{MAX_TIMELINE_MINUTE}m</span>
+          <span>{startClock} (1st signal)</span>
+          <span>{mid1Clock}</span>
+          <span className="font-semibold text-warning">{escClock}</span>
+          <span className="font-bold text-critical">{intClock}</span>
+          <span>{endClock} ({tl.windowLabel})</span>
         </div>
       </div>
     </div>

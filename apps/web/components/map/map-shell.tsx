@@ -48,10 +48,10 @@ export function MapShell() {
     scenario,
     selectScenario,
     simStage,
-    elapsedMin,
+    elapsedStep,
     playbackSpeed,
     setPlaybackSpeed,
-    scrubToMinute,
+    scrubToStep,
     jumpToStage,
     autoPlay,
     setAutoPlay,
@@ -60,7 +60,7 @@ export function MapShell() {
     setPreviewOption,
     approvedOption,
     approvedAt,
-    approvedAtMinute,
+    approvedAtStep,
     cameraTarget,
     fly,
     toggles,
@@ -274,14 +274,14 @@ export function MapShell() {
           cover={cover}
           scenario={scenario}
           stage={simStage}
-          elapsedMin={elapsedMin}
+          elapsedStep={elapsedStep}
           visibleCount={visiblePins.length}
           autoPlay={autoPlay}
           playbackSpeed={playbackSpeed}
-          approvedAtMinute={approvedAtMinute}
+          approvedAtStep={approvedAtStep}
           onTogglePlay={() => setAutoPlay((p) => !p)}
           onToggleSpeed={() => setPlaybackSpeed(playbackSpeed === 1 ? 2 : 1)}
-          onScrub={scrubToMinute}
+          onScrub={scrubToStep}
         />
 
         <AssetInspectorCard

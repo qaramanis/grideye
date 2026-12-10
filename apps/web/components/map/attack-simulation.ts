@@ -19,7 +19,7 @@ export type SimNewsPin = {
   context: string;
   neighborhood: string;
   distanceKm: number;
-  minute: number;
+  step: number;
   timestampOffset: string;
   lat: number;
   lon: number;
@@ -75,17 +75,50 @@ export type ScenarioTarget = {
   vollEurMwh: number;
 };
 
+export type ScenarioTimeline = {
+  startMinutesFromMidnight: number; // e.g., 18*60 = 18:00
+  stepMinutes: number; // 10 min (4h), 30 min (12h), 60 min (24h)
+  maxStep: number; // 24 steps (0..24)
+  escalationStep: number;
+  interventionStep: number;
+  windowLabel: string; // e.g., "4h window"
+  leadTimeLabel: string; // e.g., "3h 20m warning"
+  multiDay?: boolean;
+};
+
 export type SimulationScenario = {
   id: ScenarioId;
   shortTitle: string;
   title: string;
   category: "Physical" | "Subsea" | "Weather";
   stepLabels: [string, string, string, string];
+  timeline: ScenarioTimeline;
   target: ScenarioTarget;
   pins: SimNewsPin[];
   rebalanceOptions: RebalanceOption[];
   telemetry: Record<SimStage, StageTelemetry>;
 };
+
+export function formatScenarioStepClock(timeline: ScenarioTimeline, step: number): string {
+  const totalMins = timeline.startMinutesFromMidnight + step * timeline.stepMinutes;
+  const dayOffset = Math.floor(totalMins / 1440);
+  const minsInDay = ((totalMins % 1440) + 1440) % 1440;
+  const hh = String(Math.floor(minsInDay / 60)).padStart(2, "0");
+  const mm = String(minsInDay % 60).padStart(2, "0");
+  if (timeline.multiDay) {
+    return `${dayOffset === 0 ? "D-1" : "D0"} ${hh}:${mm}`;
+  }
+  return `${hh}:${mm}`;
+}
+
+export function formatScenarioElapsed(timeline: ScenarioTimeline, step: number): string {
+  const mins = step * timeline.stepMinutes;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h === 0) return `+${m}m`;
+  if (m === 0) return `+${h}h`;
+  return `+${h}h ${String(m).padStart(2, "0")}m`;
+}
 
 type PostTemplate = {
   sourceType: SimSourceType;
@@ -108,6 +141,7 @@ function mulberry32(seed: number) {
 function generatePins(opts: {
   scenarioId: ScenarioId;
   seed: number;
+  timeline: ScenarioTimeline;
   centerLat: number;
   centerLon: number;
   neighborhoods: string[];
@@ -121,6 +155,7 @@ function generatePins(opts: {
   const rand = mulberry32(opts.seed);
   const spread = opts.maxSpreadKm ?? 4.8;
   const posts: SimNewsPin[] = [];
+  const tl = opts.timeline;
   let idx = 1;
 
   const pushPin = (
@@ -128,7 +163,7 @@ function generatePins(opts: {
     tpl: PostTemplate,
     minKm: number,
     maxKm: number,
-    minute: number,
+    step: number,
   ) => {
     const angle = rand() * Math.PI * 2;
     const distKm =
@@ -162,39 +197,66 @@ function generatePins(opts: {
       context: tpl.context,
       neighborhood,
       distanceKm: distKm,
-      minute,
-      timestampOffset: `T+${String(minute).padStart(2, "0")}m`,
+      step,
+      timestampOffset: formatScenarioStepClock(tl, step),
       lat: Number((opts.centerLat + dLat).toFixed(5)),
       lon: Number((opts.centerLon + dLon).toFixed(5)),
     });
     idx += 1;
   };
 
+  // Organic accelerating curve: slow early trickle (power curve), faster during corroboration, sharp burst at trip!
+  const s1Span = Math.max(1, tl.escalationStep - 1);
   for (let i = 0; i < opts.stage1Count; i += 1) {
     const tpl = opts.stage1[i % opts.stage1.length]!;
-    pushPin(1, tpl, 0.4, spread, Math.floor((i / opts.stage1Count) * 9));
-  }
-  for (let i = 0; i < opts.stage2Count; i += 1) {
-    const tpl = opts.stage2[i % opts.stage2.length]!;
-    pushPin(2, tpl, 0.2, spread * 0.55, 9 + Math.floor((i / opts.stage2Count) * 8));
-  }
-  for (let i = 0; i < opts.stage3.length; i += 1) {
-    const tpl = opts.stage3[i]!;
-    pushPin(3, tpl, 0.08, spread * 0.35, 17 + Math.floor((i / opts.stage3.length) * 5));
+    const frac = Math.pow(i / Math.max(1, opts.stage1Count - 1), 0.62);
+    const step = Math.min(tl.escalationStep - 1, Math.round(frac * s1Span));
+    pushPin(1, tpl, 0.4, spread, step);
   }
 
-  return posts;
+  const s2Span = Math.max(1, tl.interventionStep - tl.escalationStep - 1);
+  for (let i = 0; i < opts.stage2Count; i += 1) {
+    const tpl = opts.stage2[i % opts.stage2.length]!;
+    const frac = Math.pow(i / Math.max(1, opts.stage2Count - 1), 0.78);
+    const step = tl.escalationStep + Math.min(s2Span, Math.round(frac * s2Span));
+    pushPin(2, tpl, 0.2, spread * 0.55, step);
+  }
+
+  const s3Span = Math.max(1, tl.maxStep - tl.interventionStep);
+  for (let i = 0; i < opts.stage3.length; i += 1) {
+    const tpl = opts.stage3[i]!;
+    // SCADA trips fire immediately at interventionStep; eyewitness & breaking press surge immediately after
+    const step =
+      tpl.sourceType === "grid_telemetry"
+        ? tl.interventionStep
+        : tl.interventionStep + Math.min(s3Span, Math.floor((i / opts.stage3.length) * (s3Span + 1)));
+    pushPin(3, tpl, 0.08, spread * 0.35, step);
+  }
+
+  return posts.sort((a, b) => a.step - b.step || a.index - b.index);
 }
 
 // ============================================================================
 // SCENARIO 1: Coordinated Social-Media Physical Attack — Drogenbos TGV (-465 MW)
+// Realistic 4-hour mobilization -> escalation -> plant trip window (18:00 - 22:00 CET)
 // ============================================================================
+const DROGENBOS_TIMELINE: ScenarioTimeline = {
+  startMinutesFromMidnight: 18 * 60, // 18:00 CET
+  stepMinutes: 10, // 24 steps x 10 min = 4 hours (18:00 -> 22:00)
+  maxStep: 24,
+  escalationStep: 13, // 20:10 CET (+2h 10m)
+  interventionStep: 20, // 21:20 CET (+3h 20m early warning lead time)
+  windowLabel: "4h window",
+  leadTimeLabel: "3h 20m lead time",
+};
+
 const DROGENBOS_SCENARIO: SimulationScenario = {
   id: "drogenbos_attack",
   shortTitle: "Drogenbos Attack",
   title: "Social-Media Physical Attack · Drogenbos TGV (-465 MW)",
   category: "Physical",
   stepLabels: ["SOCIAL", "BREACH", "TRIP", "SAFE"],
+  timeline: DROGENBOS_TIMELINE,
   target: {
     plantName: "DROGENBOS TGV",
     shortName: "DROGENBOS",
@@ -219,6 +281,7 @@ const DROGENBOS_SCENARIO: SimulationScenario = {
   pins: generatePins({
     scenarioId: "drogenbos_attack",
     seed: 20260418,
+    timeline: DROGENBOS_TIMELINE,
     centerLat: 50.8023,
     centerLon: 4.299,
     neighborhoods: ["Drogenbos", "Ruisbroek", "Forest", "Beersel", "Anderlecht", "Uccle", "Sint-Pieters-Leeuw", "Lot"],
@@ -324,13 +387,25 @@ const DROGENBOS_SCENARIO: SimulationScenario = {
 
 // ============================================================================
 // SCENARIO 2: North Sea Subsea Cable Sabotage — Nemo Link HVDC (-1,000 MW)
+// Realistic 12-hour maritime loitering -> anchor drag -> HVDC trip (02:00 - 14:00 CET)
 // ============================================================================
+const NEMO_TIMELINE: ScenarioTimeline = {
+  startMinutesFromMidnight: 2 * 60, // 02:00 CET
+  stepMinutes: 30, // 24 steps x 30 min = 12 hours (02:00 -> 14:00)
+  maxStep: 24,
+  escalationStep: 13, // 08:30 CET (+6h 30m)
+  interventionStep: 20, // 12:00 CET (+10h maritime lead time)
+  windowLabel: "12h window",
+  leadTimeLabel: "10h lead time",
+};
+
 const NEMO_SUBSEA_SCENARIO: SimulationScenario = {
   id: "nemo_subsea",
   shortTitle: "Nemo Link Subsea",
   title: "North Sea Subsea Cable Sabotage · Nemo Link HVDC (-1,000 MW)",
   category: "Subsea",
   stepLabels: ["AIS / OSINT", "ANCHOR DRAG", "HVDC TRIP", "SAFE"],
+  timeline: NEMO_TIMELINE,
   target: {
     plantName: "NEMO LINK HVDC (HERDERSBRUG)",
     shortName: "NEMO HVDC",
@@ -355,6 +430,7 @@ const NEMO_SUBSEA_SCENARIO: SimulationScenario = {
   pins: generatePins({
     scenarioId: "nemo_subsea",
     seed: 20260502,
+    timeline: NEMO_TIMELINE,
     centerLat: 51.29,
     centerLon: 3.16,
     neighborhoods: ["Zeebrugge", "Herdersbrug", "Knokke-Heist", "Blankenberge", "Bruges N", "Ostend", "Stevin Corridor"],
@@ -459,12 +535,25 @@ const NEMO_SUBSEA_SCENARIO: SimulationScenario = {
 // ============================================================================
 // SCENARIO 3: Winter Dunkelflaute + Line Icing — Doel / Antwerp 380 kV (-1,040 MW)
 // ============================================================================
+// Realistic 24-hour winter storm & Dunkelflaute icing build-up (D-1 20:00 - D0 20:00 CET)
+const WINTER_TIMELINE: ScenarioTimeline = {
+  startMinutesFromMidnight: 20 * 60, // D-1 20:00 CET
+  stepMinutes: 60, // 24 steps x 1h = 24 hours (D-1 20:00 -> D0 20:00)
+  maxStep: 24,
+  escalationStep: 13, // D0 09:00 CET (+13h)
+  interventionStep: 20, // D0 16:00 CET (+20h evening-peak storm lead time)
+  windowLabel: "24h window",
+  leadTimeLabel: "20h lead time",
+  multiDay: true,
+};
+
 const WINTER_ICING_SCENARIO: SimulationScenario = {
   id: "winter_icing",
   shortTitle: "Winter Icing / Doel",
   title: "Dunkelflaute + Freezing-Rain Icing · Doel–Antwerp 380 kV (-1,040 MW)",
   category: "Weather",
   stepLabels: ["RMI WARNING", "LINE ICING", "DOEL TRIP", "SAFE"],
+  timeline: WINTER_TIMELINE,
   target: {
     plantName: "DOEL 4 / ANTWERP 380 kV",
     shortName: "DOEL 380kV",
@@ -489,6 +578,7 @@ const WINTER_ICING_SCENARIO: SimulationScenario = {
   pins: generatePins({
     scenarioId: "winter_icing",
     seed: 20260119,
+    timeline: WINTER_TIMELINE,
     centerLat: 51.26,
     centerLon: 4.25,
     neighborhoods: ["Doel", "Beveren", "Antwerp Port", "Zandvliet", "Sint-Niklaas", "Kruibeke", "Mercator", "Mechelen N"],
@@ -617,25 +707,25 @@ export function stagePinSeverity(stage: SimStage): SimPinSeverity {
   return "resolved";
 }
 
-export const ESCALATION_MINUTE = 9;
-export const INTERVENTION_MINUTE = 17;
-export const MAX_TIMELINE_MINUTE = 21;
-
-export function stageForMinute(minute: number, isBalanced: boolean): SimStage {
+export function stageForStep(
+  scenario: SimulationScenario,
+  step: number,
+  isBalanced: boolean,
+): SimStage {
   if (isBalanced) return 4;
-  if (minute >= INTERVENTION_MINUTE) return 3;
-  if (minute >= ESCALATION_MINUTE) return 2;
+  if (step >= scenario.timeline.interventionStep) return 3;
+  if (step >= scenario.timeline.escalationStep) return 2;
   return 1;
 }
 
-export function visibleScenarioPinsAtMinute(
+export function visibleScenarioPinsAtStep(
   scenario: SimulationScenario,
   stage: SimStage,
-  elapsedMin: number,
+  elapsedStep: number,
 ): SimNewsPin[] {
   if (stage === 0) return [];
-  const cap = stage === 4 ? MAX_TIMELINE_MINUTE : elapsedMin;
-  return scenario.pins.filter((p) => p.minute <= cap);
+  const cap = stage === 4 ? scenario.timeline.maxStep : elapsedStep;
+  return scenario.pins.filter((p) => p.step <= cap);
 }
 
 export function visibleScenarioPins(scenario: SimulationScenario, stage: SimStage): SimNewsPin[] {
