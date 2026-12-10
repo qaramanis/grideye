@@ -98,6 +98,13 @@ export const eventListQuerySchema = z.object({
   cursor: z.string().min(1).optional(),
   category: riskCategorySchema.optional(),
   evidence: evidenceStatusSchema.optional(),
+  /** The kind of news (`classify-v2`). */
+  kind: eventKindSchema.optional(),
+  /** ISO 3166-1 alpha-2 code of the place of the event. */
+  country: z
+    .string()
+    .regex(/^[A-Z]{2}$/)
+    .optional(),
   /** Percent, 0 to 100: only the events with this confidence or more (`event.confidence` × 100). */
   minConfidence: z.coerce.number().int().min(0).max(100).optional(),
   /**
@@ -128,6 +135,16 @@ export const eventListResponseSchema = z.object({
     /** Events that wait for the Claude classification. */
     unclassifiedEvents: z.number().int().min(0),
     lastIngestAt: z.iso.datetime({ offset: true }).nullable(),
+  }),
+  /**
+   * The values of the filters: the kinds of news and the countries that the events of the view have,
+   * before the other filters. So a filter never offers a value with no event.
+   */
+  options: z.object({
+    /** In the order of `EVENT_KINDS`. */
+    kinds: z.array(eventKindSchema),
+    /** ISO 3166-1 alpha-2 codes, in alphabetical order of the code. */
+    countries: z.array(z.string()),
   }),
 });
 export type EventListResponse = z.infer<typeof eventListResponseSchema>;
@@ -235,6 +252,8 @@ export const scenarioInputsSchema = z.object({
   }),
   /** Countries with a stored total load. Empty: the model balances the load to its own generation. */
   loadCountries: z.array(z.string()),
+  /** The time of the oldest stored load that was used (`grid-load-v1`). Absent in older runs. */
+  loadAsOf: z.string().nullable().optional(),
 });
 export type ScenarioInputs = z.infer<typeof scenarioInputsSchema>;
 
@@ -680,7 +699,26 @@ export type ArticleListItem = z.infer<typeof articleListItemSchema>;
 
 export const ARTICLE_PAGE_SIZES = [25, 50, 100] as const;
 
-/** Query of GET /api/articles. The pages count from 1. */
+/**
+ * The rules of the pre-filter (`prefilter-v2`, the types `PassRule` and `SkipReason` of
+ * apps/worker/src/enrich/prefilter.ts): the rule that let an item pass, or the reason of a skip.
+ */
+export const PREFILTER_PASS_RULES = [
+  "tracked_name",
+  "grid_incident",
+  "official_source",
+  "category_and_grid",
+  "anchor_similarity",
+] as const;
+export const PREFILTER_SKIP_RULES = ["no_grid_context", "no_risk_signal", "no_signal"] as const;
+export const prefilterRuleSchema = z.enum([...PREFILTER_PASS_RULES, ...PREFILTER_SKIP_RULES]);
+export type PrefilterRule = z.infer<typeof prefilterRuleSchema>;
+
+/** The result of the pre-filter: `passed` is the stages after it (embedded, clustered, classified). */
+export const articleResultSchema = z.enum(["passed", "skipped"]);
+export type ArticleResult = z.infer<typeof articleResultSchema>;
+
+/** Query of GET /api/articles. The pages count from 1. Each filter is optional; filters add up (AND). */
 export const articleListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce
@@ -690,19 +728,42 @@ export const articleListQuerySchema = z.object({
       message: `the page size must be one of ${ARTICLE_PAGE_SIZES.join(", ")}`,
     })
     .default(ARTICLE_PAGE_SIZES[0]),
+  result: articleResultSchema.optional(),
+  rule: prefilterRuleSchema.optional(),
+  /** ISO 639-1 code, as `article.language` stores it. */
+  language: z
+    .string()
+    .regex(/^[a-z]{2,3}$/)
+    .optional(),
+  sourceId: z.uuid().optional(),
+  /** The reliability tier of the source: 1 official, 2 media, 3 not rated. */
+  tier: z.coerce.number().int().min(1).max(3).optional(),
 });
 export type ArticleListQuery = z.infer<typeof articleListQuerySchema>;
 
-/** Answer of GET /api/articles: one page of the items, newest first. */
+/** Answer of GET /api/articles: one page of the items that match the filters, newest first. */
 export const articleListResponseSchema = z.object({
   items: z.array(articleListItemSchema),
   page: z.number().int().min(1),
   pageSize: z.number().int().min(1),
-  /** All items in the database. */
+  /** The items that match the filters. With no filter, all items. */
   total: z.number().int().min(0),
-  /** The sources that gave at least one item. */
-  sources: z.number().int().min(0),
-  /** Items with `data_origin = live`. When it equals `total`, the view says one time that all are live. */
+  /** All items in the database, with no filter. */
+  all: z.number().int().min(0),
+  /** Items with `data_origin = live`, of all items. When it equals `all`, the view says one time that all are live. */
   live: z.number().int().min(0),
+  /** The values of the filters: the sources and the languages that gave at least one item. */
+  options: z.object({
+    /** Ordered by tier, then by name. */
+    sources: z.array(
+      z.object({
+        id: z.uuid(),
+        name: z.string(),
+        tier: z.number().int().min(1).max(3),
+      }),
+    ),
+    /** ISO 639-1 codes, in alphabetical order of the code. */
+    languages: z.array(z.string()),
+  }),
 });
 export type ArticleListResponse = z.infer<typeof articleListResponseSchema>;

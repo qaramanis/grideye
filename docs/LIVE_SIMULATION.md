@@ -20,7 +20,7 @@ There are three simulation paths. Each result is model output, never a measureme
   - solar surplus: a solar factor and a demand factor;
   - price shock: CO2 price and gas price factor;
   - line outage and project delay: no market effect. The answer then has `result: null` and a note.
-- **Weather forecast on the timeline (`weather-drive-v1`).** Before each zonal run, the web fetches the hourly Open-Meteo forecast for one point in each zone (`apps/web/lib/server/weather.ts`), for the hours of the scenario (24 to 168), starting at the current UTC hour. It sends the forecast as `weather` to `/v1/scenario/zonal`, and the model then runs over those real hours:
+- **Weather forecast on the timeline (`weather-drive-v1`).** Before each scenario run, the web fetches the hourly Open-Meteo forecast for one point in each zone (`apps/web/lib/server/weather.ts`), for the hours of the scenario (each hour of its duration, 1 to 168; since `engine-0.7.0` a scenario is no longer stretched to 24 h), starting at the current UTC hour. It sends the forecast as `weather` to `/v1/scenario/run` (a price or policy shock solves the market model inside the run, and the web stores that solve) and to `/v1/scenario/zonal` (each other type), and the model then runs over those real hours:
   - temperature moves the load: BE 133, DE 667, NL 190 and FR 2,400 MW for each °C colder. The reference is the mean of the forecast when a live load is set, else 11 °C;
   - the 100 m wind speed gives the wind output (a generic power curve);
   - the sunshine (shortwave radiation) gives the solar output;

@@ -3,7 +3,8 @@
 // The questions of Claude as a form with steps (TASKS.md T7.17, `scenario-chat-v4`, user request of
 // 2026-12-10; the question form of the Claude app is the reference). When Claude needs the numbers of a
 // scenario, it calls `ask_person`, and this form takes the place of the text box: one step for each
-// question (which asset, how much of it, how long, which conditions). A question with `showIf` is a step
+// question (which asset, how much of it, how long; no conditions since `scenario-chat-v8`: the weather
+// forecast gives them). A question with `showIf` is a step
 // only after its option of an earlier question: "How much" of a line only when the line is the asset. Each step has the options of Claude, the default
 // selected at the start, and "Something else" for an answer in the person's own words. An option can
 // take a number (the MW that a plant loses, the rating of a line in %). Keys: 1 to 9 choose an option,

@@ -103,10 +103,21 @@ class LargeLoadParams(_Strict):
 
 class PricePolicyParams(_Strict):
     co2_eur_t: float | None = Field(
-        default=None, ge=0, le=1000, description="EU ETS price. The price rule starts from 75."
+        default=None,
+        ge=0,
+        le=1000,
+        description=(
+            "EU ETS price. The marginal costs of the market model hold CO2 at 75 EUR/t; the "
+            "risk case adds the difference."
+        ),
     )
     gas_price_factor: float | None = Field(
-        default=None, gt=0, le=10, description="Multiple of the gas cost of today."
+        default=None,
+        gt=0,
+        le=10,
+        description=(
+            "Multiple of the gas cost of the market model (85 EUR/MWh with CO2 at 75 EUR/t)."
+        ),
     )
     legal_stage: LegalStage | None = Field(
         default=None, description="Legal stage of the policy that started the scenario, if any."

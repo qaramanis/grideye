@@ -14,7 +14,7 @@ import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import express from "express";
 import { z } from "zod";
 import { requireAdmin } from "./auth";
-import { ALERT, DIGEST, GATE, PREFILTER } from "./config";
+import { ALERT, DIGEST, GATE, PREFILTER, WEATHER } from "./config";
 import type { AppContext } from "./context";
 import { enqueuePendingArticles, requestClassification } from "./enrich/article";
 import { waitsForClassification } from "./enrich/classify";
@@ -280,6 +280,14 @@ export function createHttpApp(context: AppContext, health: HealthChecks) {
     const job = await addJob(queues, "score", { kind: "digest" });
     logger.info({ queue: "score", jobId: job.id }, "digest added");
     res.status(202).json({ jobId: job.id, mode: context.env.NOTIFY_MODE });
+  });
+
+  // "Run now" of the extreme-weather forecast (wx-forecast-v1). One run takes a few minutes: the
+  // Open-Meteo requests have pauses between them.
+  app.post("/admin/weather/run", admin, async (_req, res) => {
+    const job = await addJob(queues, "ingest", { kind: "weather", trigger: "manual" });
+    logger.info({ queue: "ingest", jobId: job.id }, "weather forecast added");
+    res.status(202).json({ jobId: job.id, version: WEATHER.version });
   });
 
   app.post("/admin/alerts/run", admin, async (_req, res) => {

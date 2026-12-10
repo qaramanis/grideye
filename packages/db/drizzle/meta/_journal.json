@@ -57,6 +57,20 @@
       "when": 1796912766384,
       "tag": "0007_scenario_report",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796918443370,
+      "tag": "0008_grid_outage",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796918845209,
+      "tag": "0009_weather_forecast",
+      "breakpoints": true
     }
   ]
 }

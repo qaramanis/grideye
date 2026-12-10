@@ -24,6 +24,7 @@ import {
   createScenarioInputSchema,
   draftScenariosInputSchema,
   findEventsInputSchema,
+  findWeatherForecastsInputSchema,
   isAbortError,
   LlmError,
   runChatTurn,
@@ -61,10 +62,13 @@ import {
   EngineUnavailableError,
   EventNotFoundError,
   getScenarioRun,
+  loadWeatherStart,
   placeInGridArea,
   runScenario,
   ScenarioRejectedError,
+  type WeatherStart,
 } from "./scenarios";
+import { getWeatherForecast } from "./weather-forecast";
 
 const FIND_LIMIT = 8;
 const MAX_ROUNDS = 6;
@@ -127,8 +131,50 @@ async function findEvents(query: string) {
   }));
 }
 
+const SHOW_ORDER = { popup: 0, map: 1, noise: 2 } as const;
+
+/**
+ * The items of the newest weather forecast run (`scenario-chat-v6`) with every word of the query in the
+ * hazard, the place or the country: the most urgent first (pop-up, map, noise), then the highest share.
+ */
+async function findWeatherForecasts(query: string) {
+  const forecast = await getWeatherForecast();
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const items = forecast.items
+    .filter((item) => {
+      const text =
+        `${item.label} ${item.kind.replaceAll("_", " ")} ${item.place} ${item.country}`.toLowerCase();
+      return words.every((word) => text.includes(word));
+    })
+    .sort((a, b) => SHOW_ORDER[a.show] - SHOW_ORDER[b.show] || b.pct - a.pct)
+    .slice(0, FIND_LIMIT);
+  return {
+    status: forecast.status,
+    forecast_made_at: forecast.generatedAt,
+    note: "Model output. probability_pct is the share of the ensemble members that reach the threshold on that day: a forecast probability that the weather reaches it, not a probability that an asset fails.",
+    count: items.length,
+    items: items.map((item) => ({
+      id: item.id,
+      hazard: item.label,
+      place: item.place,
+      country: item.country,
+      day: item.day,
+      probability_pct: item.pct,
+      severe_pct: item.severePct ?? null,
+      ics: item.ics ?? null,
+      validation: item.validation ?? null,
+      sop_level: item.sop.level ?? null,
+      on_map: item.show !== "noise",
+    })),
+  };
+}
+
 /** The draft answer as Claude needs it: the specs and the trusted context, without the UI rows. */
-function draftsForClaude(answer: ScenarioDraftAnswer, place?: { name: string }) {
+function draftsForClaude(
+  answer: ScenarioDraftAnswer,
+  place?: { name: string },
+  forecast?: WeatherStart["facts"],
+) {
   const { draft, inputs } = answer;
   const context = draft.context;
   return {
@@ -136,6 +182,7 @@ function draftsForClaude(answer: ScenarioDraftAnswer, place?: { name: string }) 
     note: draft.note,
     event: inputs.event,
     place: place ?? null,
+    weather_forecast: forecast ?? null,
     drafts: draft.proposals.map((proposal, index) => ({
       draft: index + 1,
       title: proposal.title,
@@ -364,6 +411,7 @@ interface GeneratedScenario {
 
 const TOOL_LABELS: Record<string, string> = {
   find_events: "Looking for the event",
+  find_weather_forecasts: "Looking for the weather forecast",
   draft_scenarios: "Drafting with the engine rules",
   create_scenario: "Creating a scenario and calculating it",
   update_scenario: "Updating the scenario and calculating it again",
@@ -431,24 +479,43 @@ async function runTool(
       const events = await findEvents(parsed.data.query);
       return { content: json({ events, count: events.length }) };
     }
+    case "find_weather_forecasts": {
+      const parsed = findWeatherForecastsInputSchema.safeParse(input);
+      if (!parsed.success) return toolError("The input is not valid: give a query text.");
+      return { content: json(await findWeatherForecasts(parsed.data.query)) };
+    }
     case "draft_scenarios": {
       const parsed = draftScenariosInputSchema.safeParse(input);
       if (!parsed.success) {
-        return toolError("The input is not valid: give a request text and an event id or null.");
+        return toolError(
+          "The input is not valid: give a request text, and an event id, a weather forecast id (wx-...) or null.",
+        );
       }
       const text = parsed.data.request.trim();
       const eventId = parsed.data.event_id ?? undefined;
+      const weatherId = eventId ? undefined : (parsed.data.weather_id ?? undefined);
+      // The start of a what-if from a forecast: the server reads the stored item and its place.
+      const weather = weatherId ? await loadWeatherStart(weatherId) : null;
+      if (weatherId && !weather) {
+        return toolError(
+          "GRIDEYE has no stored forecast item with this id. Call find_weather_forecasts for the items of the newest forecast.",
+        );
+      }
       // The place of a what-if with no event: Claude gives its coordinates, code checks the range.
-      const place = eventId ? undefined : (parsed.data.place ?? undefined);
-      if (!text && !eventId) return toolError("Give a request text or an event id.");
+      const place = eventId || weather ? undefined : (parsed.data.place ?? undefined);
+      if (!text && !eventId && !weather) return toolError("Give a request text or an event id.");
       if (place && !placeInGridArea(place)) {
         return toolError(
           "The place is outside the area of the grid model (Europe). Check its coordinates, or draft without a place.",
         );
       }
       try {
-        const answer = await draftScenarios({ text: text || undefined, eventId }, place);
-        return { content: json(draftsForClaude(answer, place)) };
+        const answer = await draftScenarios(
+          { text: text || weather?.context.title || undefined, eventId },
+          place,
+          weather?.context,
+        );
+        return { content: json(draftsForClaude(answer, place, weather?.facts)) };
       } catch (error) {
         return engineToolError(error);
       }

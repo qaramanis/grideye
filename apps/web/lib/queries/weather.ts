@@ -1,65 +1,26 @@
-// Query options of the weather forecast of the map (wx-forecast-v1, built by apps/api, docs/WEATHER_FORECAST.md).
-// The forecast is a static file, public/weather/forecast.json, copied from the latest forecast run by
-// apps/api/scripts/export_web_weather.py. Days before today are dropped here.
+// Query options of the extreme-weather forecast of the map (wx-forecast-v1, docs/WEATHER_FORECAST.md).
+// The worker makes the forecast twice a day and stores it in Postgres; GET /api/weather/forecast gives
+// the items of the newest run. The server drops the days before today; the client drops them again,
+// because a tab can stay open past midnight.
+import {
+  WEATHER_KINDS,
+  type WeatherKind,
+  type WeatherMapItem,
+  type WeatherMapResponse,
+  weatherMapResponseSchema,
+} from "@grideye/shared";
 import { queryOptions } from "@tanstack/react-query";
-import { z } from "zod";
 import { queryKeys } from "./keys";
 
-export const WEATHER_KINDS = [
-  "storm",
-  "icing",
-  "cold",
-  "heat",
-  "wildfire",
-  "snow",
-  "rain",
-  "river_flood",
-] as const;
-
-const weatherItemSchema = z.object({
-  id: z.string(),
-  kind: z.enum(WEATHER_KINDS),
-  label: z.string(),
-  place: z.string(),
-  country: z.string(),
-  lat: z.number().min(-90).max(90),
-  lon: z.number().min(-180).max(180),
-  day: z.string(),
-  /** Share of ensemble members over the threshold, in % (mean of the ensembles). */
-  pct: z.number(),
-  severePct: z.number().nullable().optional(),
-  ics: z.number().nullable().optional(),
-  unit: z.string().nullable().optional(),
-  models: z.record(z.string(), z.object({ pct: z.number(), members: z.number() })),
-  agree: z.boolean().nullable().optional(),
-  validation: z.string().nullable().optional(),
-  /** popup: Act or Emergency; map: Prepare; noise: Watch or disputed (rules heatmap part B). */
-  show: z.enum(["popup", "map", "noise"]),
-  noiseReason: z.string().nullable().optional(),
-  sop: z.object({
-    level: z.string().nullable().optional(),
-    ruleId: z.string().nullable().optional(),
-    rule: z.string().nullable().optional(),
-    firstActions: z.array(z.string()),
-  }),
-});
-
-const weatherForecastSchema = z.object({
-  version: z.string().nullable(),
-  generatedAt: z.string().nullable(),
-  dataOrigin: z.literal("model"),
-  sources: z.array(z.string()),
-  items: z.array(weatherItemSchema),
-});
-
-export type WeatherItem = z.infer<typeof weatherItemSchema>;
-export type WeatherKind = WeatherItem["kind"];
-export type WeatherForecast = z.infer<typeof weatherForecastSchema>;
+export { WEATHER_KINDS };
+export type WeatherItem = WeatherMapItem;
+export type { WeatherKind };
+export type WeatherForecast = WeatherMapResponse;
 
 async function fetchWeather(signal: AbortSignal): Promise<WeatherForecast> {
-  const response = await fetch("/weather/forecast.json", { signal });
+  const response = await fetch("/api/weather/forecast", { signal });
   if (!response.ok) throw new Error(`The weather forecast answered HTTP ${response.status}.`);
-  const data = weatherForecastSchema.parse(await response.json());
+  const data = weatherMapResponseSchema.parse(await response.json());
   const today = new Date().toISOString().slice(0, 10);
   return { ...data, items: data.items.filter((item) => item.day >= today) };
 }

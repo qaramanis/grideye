@@ -615,7 +615,8 @@ def _operational(
         analysis.need(
             "system economic impact",
             ["matched_market_costs"],
-            "The price rule does not solve zonal dispatch.",
+            "This module does not read the market model of the run "
+            "(ScenarioRunResponse.market) yet.",
         )
         if not operator.expenditure_proxies:
             analysis.need(

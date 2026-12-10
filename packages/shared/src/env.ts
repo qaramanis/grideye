@@ -48,6 +48,11 @@ export const ingestEnvSchema = z.object({
   INGEST_MAX_ITEMS_PER_SOURCE: z.coerce.number().int().min(1).max(250).default(40),
   /** true: each enabled source runs on its interval. false: sources run only on "run now". */
   INGEST_SCHEDULES_ENABLED: z.stringbool().default(false),
+  /**
+   * true: the extreme-weather forecast (wx-forecast-v1) runs at 05:15 and 17:15 UTC, and at start-up
+   * when the newest run is old. It uses no LLM tokens: only the free Open-Meteo API.
+   */
+  WEATHER_SCHEDULE_ENABLED: z.stringbool().default(true),
   /** Article text and raw payloads are deleted after this time (CLAUDE.md §8). */
   RAW_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(30),
 });

@@ -26,6 +26,12 @@ physics (rules in `engine.grid.physics`, ported from the GridEye API model `redi
 v2 changes against the reference: the engine is stateless (the caller sends the live load), no
 data-centre point loads, and `demand_factor` / `availability_factors` for stress cases.
 
+Since engine-0.8.0 a case can carry the weather forecast of its hours (`weather-flow-v1`, rules in
+`engine.grid.weather_flow`): wind and solar of the forecast countries run at the mean of the
+forecast in place of the table, and the load of a country with no live load is its modelled
+generation at the table availability plus the temperature change. With no forecast, the results
+are those of v3.
+
 Results are model output for screening, never Elia measurements.
 """
 
@@ -64,6 +70,13 @@ from engine.grid.plants import (
 from engine.models import ILLUSTRATIVE_SCREENING_DEFAULT, SOURCE_REQUEST, Assumption
 
 DCFLOW_VERSION = "dcflow-gridkit-v3"
+#: The weather forecast of the hours of a scenario in the load flow (engine.grid.weather_flow).
+WEATHER_FLOW_VERSION = "weather-flow-v1"
+WEATHER_FLOW_LIMITATION = (
+    "Weather (weather-flow-v1): wind, solar and the temperature effect on the load are the mean of "
+    "the forecast over the hours of the scenario, so the flows are one average hour of those "
+    "hours, not the peak hour. Countries outside the forecast keep the annual table."
+)
 
 Conditions = Literal["normal", "low_wind", "high_wind", "high_solar", "high_demand", "low_demand"]
 Disruption = Literal[
@@ -159,6 +172,22 @@ VOLL_NOTE = (
 
 
 @dataclass(frozen=True)
+class FlowWeather:
+    """The weather forecast of the hours of a scenario for one load flow (`weather-flow-v1`).
+    `engine.grid.weather_flow.flow_weather` makes it from the hourly forecast."""
+
+    #: Provider, model run and the hours that the means cover.
+    source: str
+    hours: int
+    #: Country -> fuel ("Wind", "Solar") -> mean share of the installed capacity over the hours.
+    availability: Mapping[str, Mapping[str, float]]
+    #: Country -> load change in MW from the mean temperature (countries with no live load).
+    load_change_mw: Mapping[str, float]
+    #: Country -> mean temperature over the hours (degC).
+    mean_temperature_c: Mapping[str, float]
+
+
+@dataclass(frozen=True)
 class FlowCase:
     """Inputs of one baseline-against-risk run."""
 
@@ -188,6 +217,8 @@ class FlowCase:
     backfeed: bool = True
     #: For interconnector_outage: an HVDC link or AC border by key ("BE-GB") or name ("Nemo").
     interconnector: str | None = None
+    #: The weather forecast of the hours of the case (`weather-flow-v1`), or None: the table.
+    weather: FlowWeather | None = None
 
 
 class LineFlow(BranchRef):
@@ -383,6 +414,14 @@ class LoadFlowResult(BaseModel):
     redispatch_by_tso: list[TsoRedispatch] = Field(default_factory=list)
     n1_watch: N1Watch | None = None
     interconnector_outage: InterconnectorOutage | None = None
+    # weather-flow-v1 (additive since engine-0.8.0)
+    weather: str | None = Field(
+        default=None,
+        description=(
+            "The weather forecast that set wind, solar and the temperature effect on the load "
+            "(weather-flow-v1), or null: the annual table and the conditions."
+        ),
+    )
 
 
 def _modifiers(case: FlowCase) -> tuple[dict[str, float], float]:
@@ -504,6 +543,16 @@ def _allocate_capped(cc: str, total: float) -> dict[int, float]:
     return out
 
 
+def _plant_share(case: FlowCase, plant: Plant, avail_by_fuel: Mapping[str, float]) -> float:
+    """Availability of one plant: the forecast mean of its country and fuel (`weather-flow-v1`)
+    times the scenario factor of the fuel, with a maximum of 100 %; else the table value."""
+    forecast = case.weather.availability.get(plant.country, {}) if case.weather else {}
+    share = forecast.get(plant.fuel)
+    if share is None:
+        return avail_by_fuel.get(plant.fuel, DEFAULT_AVAILABILITY)
+    return min(1.0, share * case.availability_factors.get(plant.fuel, 1.0))
+
+
 def _dispatch(case: FlowCase, lost_plants: set[str], lost_buses: set[int]) -> _Dispatch:
     """`merit-order-response-v1`: wind, solar and the other units run at their availability; the
     dispatchable units of each country then meet its load in merit order, and a country that
@@ -513,7 +562,12 @@ def _dispatch(case: FlowCase, lost_plants: set[str], lost_buses: set[int]) -> _D
     net = network()
     plants = attached_plants()
     avail_by_fuel, demand_factor = _modifiers(case)
-    avail = np.array([p.mw * avail_by_fuel.get(p.fuel, DEFAULT_AVAILABILITY) for p in plants])
+    typical = np.array([p.mw * avail_by_fuel.get(p.fuel, DEFAULT_AVAILABILITY) for p in plants])
+    avail = (
+        typical
+        if case.weather is None
+        else np.array([p.mw * _plant_share(case, p, avail_by_fuel) for p in plants])
+    )
     cap = np.array(
         [
             p.mw * physics.MAX_OUTPUT_SHARE if p.fuel in physics.MARGINAL_COST_EUR_MWH else 0.0
@@ -533,10 +587,19 @@ def _dispatch(case: FlowCase, lost_plants: set[str], lost_buses: set[int]) -> _D
     short: dict[str, float] = {}
     for cc, idx in by_cc.items():
         total_avail = float(avail[idx].sum())
-        if total_avail <= 0:
+        typical_avail = float(typical[idx].sum())
+        if max(total_avail, typical_avail) <= 0:
             continue
         live = case.live_load_mw.get(cc)
-        target = (live if live is not None and live > 0 else total_avail) * demand_factor
+        if live is not None and live > 0:
+            target = live * demand_factor
+        else:
+            # The modelled generation at the table availability. The weather of the forecast
+            # changes the wind and solar output, not the load: the load moves only with the
+            # temperature (weather-flow-v1). With no forecast, typical_avail == total_avail (v3).
+            target = typical_avail * demand_factor
+            if case.weather is not None:
+                target = max(0.0, target + case.weather.load_change_mw.get(cc, 0.0))
         gap = target - total_avail
         if gap > 0:
             for i in d._order(cc, abroad=False):
@@ -953,7 +1016,7 @@ def run(case: FlowCase, top: int = 15) -> LoadFlowResult:
             + headline
         )
 
-    # grid-risk-v1: redispatch by TSO for the new overloads (same MW as elia-cost-v2).
+    # grid-risk-v1: redispatch by TSO for the new overloads (same MW as elia-cost-v3).
     by_tso: dict[str, list[float]] = {}
     for k in new_over:
         over = abs(float(f1[k])) - float(rating1[k])
@@ -1014,6 +1077,7 @@ def run(case: FlowCase, top: int = 15) -> LoadFlowResult:
     return LoadFlowResult(
         duration_hours=hours,
         conditions=case.conditions,
+        weather=case.weather.source if case.weather else None,
         open_branches=[
             OpenBranch(**net.branch_ref(k).model_dump(), coords=net.branch_coords(k))
             for k in sorted(opened)
@@ -1047,7 +1111,9 @@ def run(case: FlowCase, top: int = 15) -> LoadFlowResult:
             cc: round(v) for cc, v in sorted(by_cc_delta.items(), key=lambda kv: -kv[1])
         },
         headline=headline,
-        limitations=FLOW_LIMITATIONS,
+        limitations=(
+            [*FLOW_LIMITATIONS, WEATHER_FLOW_LIMITATION] if case.weather else FLOW_LIMITATIONS
+        ),
         frequency=frequency_result,
         unserved_range=unserved_range,
         redispatch_by_tso=redispatch_by_tso,
@@ -1128,6 +1194,11 @@ def assumptions(case: FlowCase) -> list[Assumption]:
     """Each input value of a run, with its source."""
     avail, demand = _modifiers(case)
     changed = set(CONDITION_AVAILABILITY[case.conditions]) | set(case.availability_factors)
+    weather_cc: dict[str, list[str]] = {}
+    if case.weather is not None:
+        for cc, shares in sorted(case.weather.availability.items()):
+            for fuel in shares:
+                weather_cc.setdefault(fuel, []).append(cc)
     grid = dataset()
     out = [
         Assumption(
@@ -1173,6 +1244,12 @@ def assumptions(case: FlowCase) -> list[Assumption]:
                     )
                     if fuel in changed
                     else ILLUSTRATIVE_SCREENING_DEFAULT
+                )
+                + (
+                    f"; the weather forecast replaces it in {', '.join(weather_cc[fuel])} "
+                    f"({WEATHER_FLOW_VERSION})"
+                    if fuel in weather_cc
+                    else ""
                 ),
             )
         )

@@ -57,6 +57,13 @@
   --color-balanced-subtle: var(--balanced-subtle);
   --color-balanced-foreground: var(--balanced-foreground);
   --color-balanced: var(--balanced);
+  --color-map-grid: var(--map-grid);
+  --color-map-grid-minor: var(--map-grid-minor);
+  --color-map-partner: var(--map-partner);
+  --color-map-plant: var(--map-plant);
+  --color-map-partner-mark: var(--map-partner-mark);
+  --color-map-act-edge: var(--map-act-edge);
+  --color-map-prepare-edge: var(--map-prepare-edge);
   --color-brand-orange: var(--brand-orange);
   --color-brand-orange-subtle: var(--brand-orange-subtle);
   --color-brand-orange-border: var(--brand-orange-border);
@@ -177,6 +184,24 @@
   --sidebar-accent-foreground: var(--foreground);
   --sidebar-border: #d9dde2;
   --sidebar-ring: var(--primary);
+
+  /* The live map (components/map/palette.ts reads these, map-style-v3). All solid, no opacity.
+     Hue has one meaning each: blue is the Elia Group grid, grey is every other operator, ink is a
+     plant or an outage, and red and orange are only the action levels (critical, warning).
+     Voltage is the width of a line, not its colour.
+     Contrast against the light basemap (land #f2f3f0, water #c2c8ca). A line has 3:1 or more on the
+     land. A mark has 6:1 or more on the land and 4:1 or more on the water, in its fill or in its
+     edge, and a white halo around it. Land / water: grid 6.4 / 4.2, grid-minor 3.3 / 2.2,
+     partner 3.3 / 2.2, partner-mark 6.6 / 4.4, plant 14.8 / 9.7, act-edge 9.7 / 6.4,
+     prepare-edge 7.7 / 5.1. The fills critical (4.3 / 2.9) and warning (3.2 / 2.1) are below the
+     rule, so an event dot and a forecast diamond always have their edge. */
+  --map-grid: var(--primary);
+  --map-grid-minor: #4f86d6;
+  --map-partner: #7a879b;
+  --map-partner-mark: #4b566b;
+  --map-plant: var(--foreground);
+  --map-act-edge: #7a1610;
+  --map-prepare-edge: #7a3a05;
 
   /* Charts */
   --chart-1: #0051c3;

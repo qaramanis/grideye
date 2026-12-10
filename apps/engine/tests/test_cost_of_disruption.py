@@ -328,7 +328,10 @@ def test_operational_types_are_partial(kind: str, params: dict[str, Any]) -> Non
     assert result.screening.outputs == scenario.outputs
     if kind == "price_policy":
         assert result.operator_financial.expenditure_proxies[0].unit == "EUR"
-        assert result.operator_financial.expenditure_proxies[0].value == 4_600_000
+        # The grid-loss item of the scenario run (elia-cost-v3), copied without a change.
+        loss = scenario.outputs.elia_cost_eur.breakdown[0]
+        assert loss.item.startswith("Grid-loss purchases")
+        assert result.operator_financial.expenditure_proxies[0].value == loss.value
     if kind == "large_load":
         assert result.operator_financial.investment_proxies
         assert all(item.unit == "EUR" for item in result.operator_financial.investment_proxies)

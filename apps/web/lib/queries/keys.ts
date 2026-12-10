@@ -6,9 +6,21 @@ import type { EventFilters } from "./events";
 export const queryKeys = {
   articles: {
     all: ["articles"] as const,
-    /** One page of the fetched items (the table of /monitoring/signals). */
-    page: ({ page, pageSize }: ArticlePage) =>
-      [...queryKeys.articles.all, "page", { page, pageSize }] as const,
+    /** One page of the fetched items (the table of /monitoring/signals), with its filters. */
+    page: ({ page, pageSize, result, rule, language, sourceId, tier }: ArticlePage) =>
+      [
+        ...queryKeys.articles.all,
+        "page",
+        {
+          page,
+          pageSize,
+          result: result ?? null,
+          rule: rule ?? null,
+          language: language ?? null,
+          sourceId: sourceId ?? null,
+          tier: tier ?? null,
+        },
+      ] as const,
   },
   events: {
     all: ["events"] as const,
@@ -18,12 +30,19 @@ export const queryKeys = {
         ...queryKeys.events.lists(),
         {
           category: filters.category ?? null,
+          kind: filters.kind ?? null,
+          country: filters.country ?? null,
           minConfidence: filters.minConfidence ?? null,
           view: filters.view ?? "important",
         },
       ] as const,
     /** The active events with a point, for the pins of the map. */
     map: () => [...queryKeys.events.all, "map"] as const,
+  },
+  outages: {
+    all: ["outages"] as const,
+    /** The ENTSO-E outages of the map that cover the time now (outage-layer-v1). */
+    map: () => [...queryKeys.outages.all, "map"] as const,
   },
   weather: {
     all: ["weather"] as const,

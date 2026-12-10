@@ -13,7 +13,7 @@ export function confidencePercent(value: number): number {
 }
 
 /** Why the confidence has its value, in words (the evidence status of evidence-v1). */
-function confidenceReason(evidenceStatus: EvidenceStatus, sourceCount: number): string {
+export function confidenceReason(evidenceStatus: EvidenceStatus, sourceCount: number): string {
   const publishers = plural(sourceCount, "independent publisher", "independent publishers");
   switch (evidenceStatus) {
     case "confirmed":

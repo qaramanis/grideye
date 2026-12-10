@@ -32,7 +32,7 @@ The PDF is in Postgres (`scenario_report.pdf`, `bytea`), next to its content JSO
 | Evidence | the event with its evidence status, up to 4 sources (labels official, media, aggregator, copy), the engine headline and notes (label model) |
 | Grid impact | the run: load cut off, lines out and overloaded, cost for Elia, value of lost load, price change, tariff, delay NPV loss, new load |
 | Affected assets (model estimate) | `affected-v1`: substations near the target by threat type, with the modelled load and the rerouted flow of the run |
-| Teams, actions, procedure, stand-down | `sop-v1` rulebook (`engine/report/data/sop_rules.json`, a draft of the team) and the actions of the run (`actions-v1`) |
+| Teams, actions, procedure, stand-down | `sop-v1` rulebook (`engine/report/data/sop_rules.json`, a draft of the team) and the actions of the run (`actions-v2`) |
 
 ## Limits
 

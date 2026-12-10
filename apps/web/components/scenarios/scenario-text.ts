@@ -60,7 +60,11 @@ export function inputsSentence(inputs: ScenarioInputs): string {
   );
   parts.push(
     inputs.loadCountries.length > 0
-      ? `the stored load of ${inputs.loadCountries.join(", ")}`
+      ? `the stored load of ${joinList(inputs.loadCountries)}${
+          inputs.loadAsOf
+            ? ` (reference data, not live: stored values of ${inputs.loadAsOf.slice(0, 16).replace("T", " ")} UTC or later)`
+            : ""
+        }`
       : "no stored load (the model balances the load of each country to its own generation)",
   );
   return `Inputs from GRIDEYE: ${joinList(parts)}.`;

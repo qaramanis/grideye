@@ -8,6 +8,7 @@ import {
   echoContent,
   runChatTurn,
   SCENARIO_CHAT_PROMPT_VERSION,
+  SCENARIO_CHAT_SYSTEM_PROMPT,
   SCENARIO_CHAT_TOOLS,
   updateScenarioInputSchema,
 } from "../src/index";
@@ -319,16 +320,23 @@ describe("echoContent", () => {
 });
 
 describe("the tools of scenario-chat-v4", () => {
-  it("has the six tools in a fixed order", () => {
-    expect(SCENARIO_CHAT_PROMPT_VERSION).toBe("scenario-chat-v5");
+  it("has the seven tools in a fixed order", () => {
+    expect(SCENARIO_CHAT_PROMPT_VERSION).toBe("scenario-chat-v8");
     expect(SCENARIO_CHAT_TOOLS.map((tool) => tool.name)).toEqual([
       "find_events",
+      "find_weather_forecasts",
       "draft_scenarios",
       "create_scenario",
       "update_scenario",
       "get_scenario_details",
       "ask_person",
     ]);
+  });
+
+  it("never asks for the conditions: the weather forecast gives them (scenario-chat-v8)", () => {
+    expect(SCENARIO_CHAT_SYSTEM_PROMPT).not.toContain('id "conditions"');
+    expect(SCENARIO_CHAT_SYSTEM_PROMPT).toContain("Never ask about the conditions");
+    expect(SCENARIO_CHAT_SYSTEM_PROMPT).toContain("# Conditions");
   });
 
   it("takes only the changed fields for an update, and no type", () => {

@@ -5,15 +5,26 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-const VERSION = "grid-layers-v2";
+const VERSION = "grid-layers-v3";
 const root = path.resolve(import.meta.dirname, "..");
 const dataDir = path.resolve(root, "../api/app/infra/data");
 const outDir = path.join(root, "public/grid");
 const grid = JSON.parse(readFileSync(path.join(dataDir, "grid.json"), "utf8"));
 const fleet = JSON.parse(readFileSync(path.join(dataDir, "fleet.json"), "utf8"));
 
-// Approximate control-area boundary of 50Hertz Transmission GmbH (Elia Group):
-// Mecklenburg-Vorpommern, Brandenburg, Berlin, Saxony-Anhalt, Saxony, Thuringia, and Hamburg.
+// The control area of 50Hertz Transmission GmbH (Elia Group): the states Mecklenburg-Vorpommern,
+// Brandenburg, Berlin, Saxony-Anhalt, Saxony, Thuringia and Hamburg. The grid data has no operator, so
+// the area is the rule: a bus or a plant in the area is 50Hertz, and a line is a 50Hertz line when one of
+// its ends is in the area (so a line to a neighbour operator is also a 50Hertz line). The borders of the
+// states are from Natural Earth (public domain), in fifty-hertz-area.json. Since grid-layers-v3 they
+// replace a hand-drawn outline of 22 points, which gave 11 lines near Lübeck, Hamburg and Brunswick to
+// 50Hertz that are in the area of TenneT.
+const AREA_50HERTZ = JSON.parse(
+  readFileSync(path.join(root, "scripts/fifty-hertz-area.json"), "utf8"),
+).polygons;
+
+// The old hand-drawn outline. Only the file fiftyhertz-zone.geojson uses it, and no map layer reads
+// that file (map-style-v2).
 const POLY_50HERTZ = [
   [9.72, 53.39],
   [9.75, 53.72],
@@ -40,16 +51,23 @@ const POLY_50HERTZ = [
   [9.72, 53.39],
 ];
 
-function in50Hertz(lon, lat) {
+function inRing(lon, lat, ring) {
   let inside = false;
-  for (let i = 0; i < POLY_50HERTZ.length - 1; i++) {
-    const [x1, y1] = POLY_50HERTZ[i];
-    const [x2, y2] = POLY_50HERTZ[i + 1];
+  for (let i = 0; i < ring.length - 1; i++) {
+    const [x1, y1] = ring[i];
+    const [x2, y2] = ring[i + 1];
     if (y1 > lat !== y2 > lat && lon < ((x2 - x1) * (lat - y1)) / (y2 - y1 + 1e-12) + x1) {
       inside = !inside;
     }
   }
   return inside;
+}
+
+/** True when the point is in a state of the 50Hertz control area. A polygon is [outer ring, ...holes]. */
+function in50Hertz(lon, lat) {
+  return AREA_50HERTZ.some(
+    ([outer, ...holes]) => inRing(lon, lat, outer) && !holes.some((hole) => inRing(lon, lat, hole)),
+  );
 }
 
 const COUNTRY_TSO = {

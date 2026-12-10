@@ -430,7 +430,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.6.0
+             * @default engine-0.8.0
              */
             engine_version: string;
             /** Existing Budget Variance M Eur */
@@ -523,7 +523,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.6.0
+             * @default engine-0.8.0
              */
             engine_version: string;
             enhanced_sensitivity?: components["schemas"]["EnhancedSensitivity"] | null;
@@ -633,7 +633,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.6.0
+             * @default engine-0.8.0
              */
             engine_version: string;
             /** Model Version */
@@ -724,7 +724,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.6.0
+             * @default engine-0.8.0
              */
             engine_version: string;
             equipment_price_shock_pct: components["schemas"]["EquipmentShockRange"];
@@ -1066,7 +1066,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.6.0
+             * @default engine-0.8.0
              */
             engine_version: string;
             /** Exclusions */
@@ -1172,7 +1172,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.6.0
+             * @default engine-0.8.0
              */
             engine_version: string;
             /** Model Version */
@@ -1380,7 +1380,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.6.0
+             * @default engine-0.8.0
              */
             engine_version: string;
             /** Exposure Months */
@@ -1574,6 +1574,11 @@ export interface components {
              * @default Unserved energy x the official value of lost load (EUR/MWh) of its country, where one is published. A cost for society, not a forecast of the costs of Elia.
              */
             value_of_lost_load_note: string;
+            /**
+             * Weather
+             * @description The weather forecast that set wind, solar and the temperature effect on the load (weather-flow-v1), or null: the annual table and the conditions.
+             */
+            weather?: string | null;
         };
         /** LoadSite */
         LoadSite: {
@@ -1700,7 +1705,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.6.0
+             * @default engine-0.8.0
              */
             engine_version: string;
             /** Expected Cost With Mitigation M Eur */
@@ -2046,12 +2051,12 @@ export interface components {
         PricePolicyParams: {
             /**
              * Co2 Eur T
-             * @description EU ETS price. The price rule starts from 75.
+             * @description EU ETS price. The marginal costs of the market model hold CO2 at 75 EUR/t; the risk case adds the difference.
              */
             co2_eur_t?: number | null;
             /**
              * Gas Price Factor
-             * @description Multiple of the gas cost of today.
+             * @description Multiple of the gas cost of the market model (85 EUR/MWh with CO2 at 75 EUR/t).
              */
             gas_price_factor?: number | null;
             /**
@@ -2477,7 +2482,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.6.0
+             * @default engine-0.8.0
              */
             engine_version: string;
             /** Expected Loss M Eur */
@@ -2525,7 +2530,7 @@ export interface components {
             actions: components["schemas"]["RecommendedAction"][];
             /**
              * Definition
-             * @default Ranked actions from fixed rules (actions-v1) on the engine outputs of this scenario. Euros at stake are copied from the elia-cost-v2 breakdown. An action without an engine value shows none. Screening advice from a model, not an operating instruction.
+             * @default Ranked actions from fixed rules (actions-v2) on the engine outputs of this scenario. Euros at stake are copied from the elia-cost-v3 breakdown. An action without an engine value shows none. Screening advice from a model, not an operating instruction.
              */
             definition: string;
             /** Eur At Stake Total */
@@ -2536,7 +2541,7 @@ export interface components {
             gated: boolean;
             /**
              * Model Version
-             * @default actions-v1
+             * @default actions-v2
              */
             model_version: string;
         };
@@ -2575,7 +2580,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.6.0
+             * @default engine-0.8.0
              */
             engine_version: string;
             /** Proposals */
@@ -2636,7 +2641,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.6.0
+             * @default engine-0.8.0
              */
             engine_version: string;
             /** @description What the grid model has near the event. Null: the event has no precise point. */
@@ -2691,7 +2696,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.6.0
+             * @default engine-0.8.0
              */
             engine_version: string;
             /**
@@ -2798,7 +2803,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.6.0
+             * @default engine-0.8.0
              */
             engine_version: string;
             /**
@@ -2851,10 +2856,12 @@ export interface components {
             projects?: components["schemas"]["TrackedProject"][];
             /** Spec */
             spec: components["schemas"]["OutageSpec"] | components["schemas"]["LargeLoadSpec"] | components["schemas"]["PricePolicySpec"] | components["schemas"]["ProjectDelaySpec"] | components["schemas"]["WinterStressSpec"] | components["schemas"]["SolarSurplusSpec"];
+            /** @description Hourly weather forecast for the hours of the scenario (weather-drive-v1). The market model uses it: in the run for a price or policy shock, and on POST /v1/scenario/zonal. Since engine-0.8.0 the DC load flow of an outage or a large load with the conditions 'normal' also uses it: the mean over the hours (weather-flow-v1). */
+            weather?: components["schemas"]["WeatherForecast"] | null;
         };
         /**
          * ScenarioRunResponse
-         * @description Response of POST /v1/scenario/run (`scenario-engine-v2`).
+         * @description Response of POST /v1/scenario/run (`scenario-engine-v3`).
          */
         ScenarioRunResponse: {
             actions: components["schemas"]["ScenarioActions"];
@@ -2874,7 +2881,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.6.0
+             * @default engine-0.8.0
              */
             engine_version: string;
             /** Engines */
@@ -2882,9 +2889,11 @@ export interface components {
             /** Headline */
             headline: string;
             load_flow: components["schemas"]["LoadFlowResult"] | null;
+            /** @description The zonal market model that gave the price change of a price or policy shock (zonal-pypsa-v1). Null for the other types: POST /v1/scenario/zonal solves them. */
+            market?: components["schemas"]["ZonalResponse"] | null;
             /**
              * Model Version
-             * @default scenario-engine-v2
+             * @default scenario-engine-v3
              */
             model_version: string;
             /** Notes */
@@ -2913,7 +2922,8 @@ export interface components {
         };
         /**
          * ScenarioZonalRequest
-         * @description Input of POST /v1/scenario/zonal: the body of /v1/scenario/run, and an optional forecast.
+         * @description Input of POST /v1/scenario/zonal: the body of /v1/scenario/run, with its optional
+         *     hourly weather forecast (`weather-drive-v1`).
          */
         ScenarioZonalRequest: {
             /** @description The event that started the scenario, if any. */
@@ -2923,7 +2933,7 @@ export interface components {
             projects?: components["schemas"]["TrackedProject"][];
             /** Spec */
             spec: components["schemas"]["OutageSpec"] | components["schemas"]["LargeLoadSpec"] | components["schemas"]["PricePolicySpec"] | components["schemas"]["ProjectDelaySpec"] | components["schemas"]["WinterStressSpec"] | components["schemas"]["SolarSurplusSpec"];
-            /** @description Hourly weather forecast for the hours of the scenario (weather-drive-v1). */
+            /** @description Hourly weather forecast for the hours of the scenario (weather-drive-v1). The market model uses it: in the run for a price or policy shock, and on POST /v1/scenario/zonal. Since engine-0.8.0 the DC load flow of an outage or a large load with the conditions 'normal' also uses it: the mean over the hours (weather-flow-v1). */
             weather?: components["schemas"]["WeatherForecast"] | null;
         };
         /** ScreeningEstimates */
@@ -3129,7 +3139,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.6.0
+             * @default engine-0.8.0
              */
             engine_version: string;
             /** Incremental Model Cost M Eur */
@@ -3474,7 +3484,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.6.0
+             * @default engine-0.8.0
              */
             engine_version: string;
             /** Exclusions */
@@ -3755,7 +3765,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.6.0
+             * @default engine-0.8.0
              */
             engine_version: string;
             /** Note */

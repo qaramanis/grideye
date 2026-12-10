@@ -9,6 +9,7 @@ import {
   type EventListResponse,
   type EventScenario,
   type EventSource,
+  EVENT_KINDS,
   eventKindSchema,
   eventListResponseSchema,
   eventPointSchema,
@@ -18,7 +19,7 @@ import {
   riskCategorySchema,
   SCENARIO_RUN_KIND,
 } from "@grideye/shared";
-import { and, desc, eq, gte, inArray, isNotNull, ne, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, ne, type SQL, sql } from "drizzle-orm";
 import { getDb } from "./db";
 
 const SOURCES_PER_EVENT = 5;
@@ -84,9 +85,8 @@ export async function listEvents(
 
   // The gate (`gate-v1`): the default list holds only the active events. A merged event has no
   // articles (its story is in another event), so no view shows it.
-  const filters: SQL[] = [
-    view === "important" ? eq(event.status, "active") : ne(event.status, "merged"),
-  ];
+  const inView = view === "important" ? eq(event.status, "active") : ne(event.status, "merged");
+  const filters: SQL[] = [inView];
   if (query.cursor) {
     const cursor = CURSOR_PATTERN.exec(query.cursor);
     if (!cursor) throw new InvalidCursorError("the cursor is not valid");
@@ -101,6 +101,22 @@ export async function listEvents(
     filters.push(gte(event.confidence, query.minConfidence / 100 - 1e-4));
   }
   if (query.category) filters.push(sql`${event.categories} @> array[${query.category}]::text[]`);
+  if (query.kind) filters.push(eq(event.kind, query.kind));
+  if (query.country) filters.push(eq(event.country, query.country));
+
+  // The values of the filters: the kinds and the countries of the events of the view, with no other
+  // filter, so that a filter never offers a value with no event.
+  const optionsQuery = Promise.all([
+    db
+      .selectDistinct({ kind: event.kind })
+      .from(event)
+      .where(and(inView, isNotNull(event.kind))),
+    db
+      .selectDistinct({ country: event.country })
+      .from(event)
+      .where(and(inView, isNotNull(event.country)))
+      .orderBy(asc(event.country)),
+  ]);
 
   // One row more than the page: it shows that a next page exists.
   const rows = await db
@@ -265,9 +281,16 @@ export async function listEvents(
     scenarioCount: scenariosByEvent.get(row.id)?.total ?? 0,
   }));
 
+  const [kindRows, countryRows] = await optionsQuery;
+  const kinds = new Set(kindRows.map((row) => row.kind));
+
   return eventListResponseSchema.parse({
     items,
     nextCursor,
+    options: {
+      kinds: EVENT_KINDS.filter((kind) => kinds.has(kind)),
+      countries: countryRows.flatMap(({ country }) => (country ? [country] : [])),
+    },
     totals: {
       events:
         view === "important"

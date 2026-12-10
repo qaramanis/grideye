@@ -1,280 +1,244 @@
 "use client";
 
-// The Central Europe grid around Belgium (grid-layers-v1) and the event radius circles on the map.
-// The grid is static GeoJSON in public/grid, built by scripts/build-grid-layers.mjs from the PyPSA-Eur
-// OSM network (grid-osm-v1, ODbL) and the powerplantmatching fleet (fleet-ppm-v1). Belgium itself
-// stays on the Belgium layers (Elia data), so these layers skip it, except the lines across the border.
-// Same look as the Belgium layers: 380 kV #1660ca, 220 kV #3d7bd9, HVDC #694daf dashed, white nodes.
+// The grid around Belgium (grid-layers-v1) and the events on the map, in the style of palette.ts
+// (map-style-v2). The grid is static GeoJSON in public/grid, built by scripts/build-grid-layers.mjs from
+// the PyPSA-Eur OSM network (grid-osm-v1, ODbL) and the powerplantmatching fleet (fleet-ppm-v1).
+// Belgium itself stays on the Belgium layers (Elia data), so these files skip it, except the lines across
+// the border. Blue is Elia Group: the 50Hertz grid, the lines to Belgium and the three HVDC links of the
+// group (Nemo Link, ALEGrO, Kontek). Grey is every other operator.
 import type { MapEvent } from "@grideye/shared";
+import type { ExpressionSpecification } from "maplibre-gl";
 import { useMemo } from "react";
 import { Layer, Source } from "react-map-gl/maplibre";
 import type { LayerToggles } from "./belgium-grid-layers";
+import { SLOT } from "./layer-order";
+import { eventImageId, MARK_PLACEMENT, plantLayerIds, plantLayers } from "./map-symbols";
+import {
+  DASH,
+  LINE_WIDTH,
+  MARK,
+  MARK_ICON_SIZE,
+  mapPalette,
+  NODE_RADIUS,
+  NODE_STROKE,
+} from "./palette";
 
 export const EUROPE_GRID_ATTRIBUTION =
-  "Grid: © OpenStreetMap contributors (ODbL), PyPSA-Eur · Plants: powerplantmatching";
+  "Grid: © OpenStreetMap contributors (ODbL), PyPSA-Eur, OpenInfraMap · Plants: powerplantmatching";
 
-/** Fuel colours of the plants, the palette of the Belgium plant markers. */
-export const EUROPE_FUEL_COLORS: Record<string, string> = {
-  nuclear: "#6d28d9",
-  wind_offshore: "#0284c7",
-  hydro: "#1d4ed8",
-  gas: "#c2410c",
-  coal: "#475569",
-  oil: "#78716c",
-  biomass: "#15803d",
-  storage: "#0d9488",
-};
-
-export const EUROPE_FUEL_LABELS: Record<string, string> = {
+/** The fuel of a plant in words, for the panel of a plant. The map has one plant colour. */
+export const FUEL_LABELS: Record<string, string> = {
   nuclear: "Nuclear",
   wind_offshore: "Offshore wind",
   hydro: "Hydro",
   gas: "Gas",
-  coal: "Coal / lignite",
+  coal: "Coal or lignite",
   oil: "Oil",
   biomass: "Biomass",
   storage: "Pumped storage",
 };
 
-const FUEL_EXPR = [
-  "match",
-  ["get", "fuel"],
-  ...Object.entries(EUROPE_FUEL_COLORS).flat(),
-  "#7b8491",
-] as unknown as string;
+const GROUP_PLANTS = "eu-plants-group";
+const PARTNER_PLANTS = "eu-plants-partner";
 
 /** The ids of the layers that answer a click (map-view.tsx). */
 export const EUROPE_LAYER_IDS = {
-  lines50Hz380: "eu-50hertz-380",
-  lines50Hz220: "eu-50hertz-220",
-  lines380: "eu-lines-380",
-  lines220: "eu-lines-220",
-  hvdcElia: "eu-hvdc-elia",
-  hvdc: "eu-hvdc",
-  substations50Hz: "eu-50hertz-substations",
-  substations: "eu-substations",
-  plants50Hz: "eu-50hertz-plants",
-  plants: "eu-plants",
+  group380: "eu-group-380",
+  group220: "eu-group-220",
+  partner380: "eu-partner-380",
+  partner220: "eu-partner-220",
+  groupHvdc: "eu-group-hvdc",
+  partnerHvdc: "eu-partner-hvdc",
+  groupNodes: "eu-group-nodes",
+  partnerNodes: "eu-partner-nodes",
   projects: "eu-projects",
 } as const;
+export const EUROPE_PLANT_LAYER_IDS = {
+  group: plantLayerIds(GROUP_PLANTS),
+  partner: plantLayerIds(PARTNER_PLANTS),
+};
 
-export function EuropeGridLayers({ toggles, dimmed }: { toggles: LayerToggles; dimmed: boolean }) {
-  const grid = toggles.europeGrid ? "visible" : "none";
+const isTrue = (key: string): ExpressionSpecification => ["==", ["get", key], true];
+const isNot = (key: string): ExpressionSpecification => ["!=", ["get", key], true];
+const is220: ExpressionSpecification = ["==", ["get", "kv"], 220];
+const not220: ExpressionSpecification = ["!=", ["get", "kv"], 220];
+const ROUND = { "line-cap": "round", "line-join": "round" } as const;
+
+/**
+ * `behind`: a scenario result is on the map, so the Elia Group grid goes to the light blue.
+ * `idle`: no scenario runs, so the plants show.
+ */
+export function EuropeGridLayers({
+  toggles,
+  behind,
+  idle,
+}: {
+  toggles: LayerToggles;
+  behind: boolean;
+  idle: boolean;
+}) {
+  const color = useMemo(() => mapPalette(), []);
+  const groupColor = behind ? color.gridMinor : color.grid;
+  const partner = toggles.partnerGrid ? "visible" : "none";
+
   return (
     <>
-      <Source id="eu-50hertz-zone-src" type="geojson" data="/grid/fiftyhertz-zone.geojson">
-        <Layer
-          id="eu-50hertz-zone-fill"
-          type="fill"
-          layout={{ visibility: grid }}
-          paint={{
-            "fill-color": "#ea580c",
-            "fill-opacity": dimmed ? 0.015 : 0.035,
-          }}
-        />
-        <Layer
-          id="eu-50hertz-zone-border"
-          type="line"
-          layout={{ visibility: grid }}
-          paint={{
-            "line-color": "#ea580c",
-            "line-width": 1.1,
-            "line-dasharray": [4, 3],
-            "line-opacity": dimmed ? 0.14 : 0.32,
-          }}
-        />
-      </Source>
-
+      {/* Planned lines (TYNDP): straight lines between their end points, so only shown close up */}
       <Source id="eu-projects-src" type="geojson" data="/grid/projects.geojson">
         <Layer
           id={EUROPE_LAYER_IDS.projects}
           type="line"
-          // TYNDP projects are straight lines between their end points: only shown close up.
+          beforeId={SLOT.partner}
           minzoom={7}
-          layout={{
-            "line-cap": "butt",
-            visibility: toggles.europeGrid && toggles.inactiveLines ? "visible" : "none",
-          }}
+          layout={{ "line-cap": "butt", visibility: toggles.planned ? "visible" : "none" }}
           paint={{
-            "line-color": "#94a3b8",
-            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 9, 1.7],
-            "line-dasharray": [2.2, 2.2],
-            "line-opacity": 0.22,
+            "line-color": color.partner,
+            "line-width": LINE_WIDTH.partner380,
+            "line-dasharray": DASH.planned,
           }}
         />
       </Source>
 
       <Source id="eu-lines-src" type="geojson" data="/grid/lines.geojson">
-        {/* Connected partner European grids: intentionally lighter so Elia BE + 50Hertz stand out */}
+        {/* The other operators: one grey, thin, so that the Elia Group grid stands out */}
         <Layer
-          id={EUROPE_LAYER_IDS.lines220}
+          id={EUROPE_LAYER_IDS.partner220}
           type="line"
-          filter={["all", ["==", ["get", "kv"], 220], ["!=", ["get", "fifty_hertz"], true]]}
-          layout={{ "line-cap": "round", "line-join": "round", visibility: grid }}
-          paint={{
-            "line-color": "#6b8fbf",
-            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.45, 8, 1.0, 11, 1.5],
-            "line-opacity": dimmed ? 0.09 : 0.18,
-          }}
+          beforeId={SLOT.partner}
+          minzoom={6}
+          filter={["all", is220, isNot("elia_group")]}
+          layout={{ ...ROUND, visibility: partner }}
+          paint={{ "line-color": color.partner, "line-width": LINE_WIDTH.partner220 }}
         />
         <Layer
-          id={EUROPE_LAYER_IDS.lines380}
+          id={EUROPE_LAYER_IDS.partner380}
           type="line"
-          filter={["all", ["!=", ["get", "kv"], 220], ["!=", ["get", "fifty_hertz"], true]]}
-          layout={{ "line-cap": "round", "line-join": "round", visibility: grid }}
-          paint={{
-            "line-color": "#4b78b8",
-            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.65, 8, 1.4, 11, 2.2],
-            "line-opacity": dimmed ? 0.12 : 0.25,
-          }}
+          beforeId={SLOT.partner}
+          filter={["all", not220, isNot("elia_group")]}
+          layout={{ ...ROUND, visibility: partner }}
+          paint={{ "line-color": color.partner, "line-width": LINE_WIDTH.partner380 }}
         />
-        {/* 50Hertz Transmission (Elia Group DE) — highlighted alongside Elia Belgium */}
+        {/* Elia Group: 50Hertz, and the lines from Belgium across the border */}
         <Layer
-          id={EUROPE_LAYER_IDS.lines50Hz220}
+          id="eu-group-casing"
           type="line"
-          filter={["all", ["==", ["get", "kv"], 220], ["==", ["get", "fifty_hertz"], true]]}
-          layout={{ "line-cap": "round", "line-join": "round", visibility: grid }}
-          paint={{
-            "line-color": "#f97316",
-            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.85, 8, 1.7, 11, 2.6],
-            "line-opacity": dimmed ? 0.3 : 0.72,
-          }}
+          beforeId={SLOT.grid}
+          filter={isTrue("elia_group")}
+          layout={ROUND}
+          paint={{ "line-color": color.card, "line-width": LINE_WIDTH.casing }}
         />
         <Layer
-          id={EUROPE_LAYER_IDS.lines50Hz380}
+          id={EUROPE_LAYER_IDS.group220}
           type="line"
-          filter={["all", ["!=", ["get", "kv"], 220], ["==", ["get", "fifty_hertz"], true]]}
-          layout={{ "line-cap": "round", "line-join": "round", visibility: grid }}
-          paint={{
-            "line-color": "#ea580c",
-            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.2, 8, 2.3, 11, 3.5],
-            "line-opacity": dimmed ? 0.35 : 0.85,
-          }}
+          beforeId={SLOT.grid}
+          filter={["all", is220, isTrue("elia_group")]}
+          layout={ROUND}
+          paint={{ "line-color": groupColor, "line-width": LINE_WIDTH.grid220 }}
+        />
+        <Layer
+          id={EUROPE_LAYER_IDS.group380}
+          type="line"
+          beforeId={SLOT.grid}
+          filter={["all", not220, isTrue("elia_group")]}
+          layout={ROUND}
+          paint={{ "line-color": groupColor, "line-width": LINE_WIDTH.grid380 }}
         />
       </Source>
 
       <Source id="eu-hvdc-src" type="geojson" data="/grid/hvdc.geojson">
-        {/* Partner European HVDC interconnectors: lighter so Elia Group links stand out */}
         <Layer
-          id={EUROPE_LAYER_IDS.hvdc}
+          id={EUROPE_LAYER_IDS.partnerHvdc}
           type="line"
-          filter={["!=", ["get", "elia_group"], true]}
-          layout={{ "line-cap": "butt", "line-join": "round", visibility: grid }}
+          beforeId={SLOT.partner}
+          filter={isNot("elia_group")}
+          layout={{ "line-cap": "butt", "line-join": "round", visibility: partner }}
           paint={{
-            "line-color": "#7c6ca8",
-            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.0, 8, 1.8, 11, 2.5],
-            "line-dasharray": [4, 2, 1, 2],
-            "line-opacity": dimmed ? 0.16 : 0.32,
+            "line-color": color.partner,
+            "line-width": LINE_WIDTH.partner380,
+            "line-dasharray": DASH.hvdc,
           }}
         />
-        {/* Elia Group HVDC interconnectors (Nemo Link, ALEGrO, Kontek) */}
         <Layer
-          id={EUROPE_LAYER_IDS.hvdcElia}
+          id="eu-group-hvdc-casing"
           type="line"
-          filter={["==", ["get", "elia_group"], true]}
-          layout={{ "line-cap": "butt", "line-join": "round", visibility: grid }}
+          beforeId={SLOT.grid}
+          filter={isTrue("elia_group")}
+          layout={ROUND}
+          paint={{ "line-color": color.card, "line-width": LINE_WIDTH.casing }}
+        />
+        <Layer
+          id={EUROPE_LAYER_IDS.groupHvdc}
+          type="line"
+          beforeId={SLOT.grid}
+          filter={isTrue("elia_group")}
+          layout={{ "line-cap": "butt", "line-join": "round" }}
           paint={{
-            "line-color": "#6d28d9",
-            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.6, 8, 2.7, 11, 3.8],
-            "line-dasharray": [4, 2, 1, 2],
-            "line-opacity": dimmed ? 0.4 : 0.88,
+            "line-color": groupColor,
+            "line-width": LINE_WIDTH.grid380,
+            "line-dasharray": DASH.hvdc,
           }}
         />
       </Source>
 
       <Source id="eu-substations-src" type="geojson" data="/grid/substations.geojson">
         <Layer
-          id={EUROPE_LAYER_IDS.substations}
+          id={EUROPE_LAYER_IDS.partnerNodes}
           type="circle"
-          minzoom={6.5}
-          filter={["!=", ["get", "fifty_hertz"], true]}
-          layout={{ visibility: toggles.europeGrid && toggles.substations ? "visible" : "none" }}
+          beforeId={SLOT.nodes}
+          minzoom={7.5}
+          filter={isNot("fifty_hertz")}
+          layout={{ visibility: toggles.partnerGrid && toggles.substations ? "visible" : "none" }}
           paint={{
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 6.5, 1.3, 9, 2.3, 11, 3.6],
-            "circle-color": "#ffffff",
-            "circle-stroke-color": "#475569",
-            "circle-opacity": 0.35,
-            "circle-stroke-opacity": 0.25,
-            "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6.5, 0.7, 9, 1.2],
+            "circle-radius": NODE_RADIUS.partner,
+            "circle-color": color.card,
+            "circle-stroke-color": color.partnerMark,
+            "circle-stroke-width": NODE_STROKE.partner,
           }}
         />
         <Layer
-          id={EUROPE_LAYER_IDS.substations50Hz}
+          id={EUROPE_LAYER_IDS.groupNodes}
           type="circle"
+          beforeId={SLOT.nodes}
           minzoom={6.5}
-          filter={["==", ["get", "fifty_hertz"], true]}
-          layout={{ visibility: toggles.europeGrid && toggles.substations ? "visible" : "none" }}
+          filter={isTrue("fifty_hertz")}
+          layout={{ visibility: toggles.substations ? "visible" : "none" }}
           paint={{
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 6.5, 1.8, 9, 3.0, 11, 4.4],
-            "circle-color": "#ffffff",
-            "circle-stroke-color": "#ea580c",
-            "circle-opacity": 0.92,
-            "circle-stroke-opacity": 0.92,
-            "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6.5, 1.0, 9, 1.6],
+            "circle-radius": NODE_RADIUS.grid,
+            "circle-color": color.card,
+            "circle-stroke-color": groupColor,
+            "circle-stroke-width": NODE_STROKE.grid,
           }}
         />
       </Source>
 
       <Source id="eu-plants-src" type="geojson" data="/grid/plants.geojson">
-        <Layer
-          id={EUROPE_LAYER_IDS.plants}
-          type="circle"
-          filter={["!=", ["get", "fifty_hertz"], true]}
-          layout={{ visibility: toggles.plants ? "visible" : "none" }}
-          paint={{
-            "circle-radius": [
-              "interpolate",
-              ["linear"],
-              ["get", "mw"],
-              100,
-              2.0,
-              1000,
-              3.8,
-              4000,
-              6.8,
-            ],
-            "circle-color": FUEL_EXPR,
-            "circle-opacity": dimmed ? 0.16 : 0.32,
-            "circle-stroke-opacity": 0.28,
-            "circle-stroke-color": "#ffffff",
-            "circle-stroke-width": 1,
-          }}
-        />
-        <Layer
-          id={EUROPE_LAYER_IDS.plants50Hz}
-          type="circle"
-          filter={["==", ["get", "fifty_hertz"], true]}
-          layout={{ visibility: toggles.plants ? "visible" : "none" }}
-          paint={{
-            "circle-radius": [
-              "interpolate",
-              ["linear"],
-              ["get", "mw"],
-              100,
-              2.6,
-              1000,
-              4.6,
-              4000,
-              8.0,
-            ],
-            "circle-color": FUEL_EXPR,
-            "circle-opacity": dimmed ? 0.38 : 0.82,
-            "circle-stroke-opacity": 0.85,
-            "circle-stroke-color": "#ffffff",
-            "circle-stroke-width": 1.2,
-          }}
-        />
+        {plantLayers({
+          prefix: PARTNER_PLANTS,
+          tone: "partner",
+          visible: toggles.plants && toggles.partnerGrid && idle,
+          filter: isNot("fifty_hertz"),
+        })}
+        {plantLayers({
+          prefix: GROUP_PLANTS,
+          tone: "group",
+          visible: toggles.plants && idle,
+          filter: isTrue("fifty_hertz"),
+        })}
       </Source>
     </>
   );
 }
 
-// ─── Event radius circles ──────────────────────────────────────────────────────────────────────────
-// Each active event with a point is a circle on the ground. Its radius says how precise the place is
-// (a named site is small, a country is wide). Its colour is the action level of the event list:
-// Act now (level 3) red, Prepare (level 2) orange, the rest grey. Not a probability (CLAUDE.md §11).
+// ─── Events ────────────────────────────────────────────────────────────────────────────────────────
+// Each active event with a point is a dot (event-radius-v2). Its colour is the action level of the
+// event list: Act now (level 3) red, Prepare (level 2) orange, the rest grey. Not a probability
+// (CLAUDE.md §11). The point comes from Claude (classify-v4) with a precision, and the map must not show
+// a centre as a known site. So an event whose place is a region or a country has a ring around its dot
+// ("somewhere in this area"), and the event under the pointer or in the panel shows its area on the
+// ground: a circle with the radius of its precision. In v1 every event had its area on the map all the
+// time, and the wide circles covered the grid.
 
-/** Radius in km for each place precision of an event (event-radius-v1). */
+/** Radius in km for each place precision of an event. */
 export const EVENT_RADIUS_KM: Record<MapEvent["point"]["precision"], number> = {
   exact: 3,
   street: 2,
@@ -283,20 +247,27 @@ export const EVENT_RADIUS_KM: Record<MapEvent["point"]["precision"], number> = {
   country: 120,
 };
 
-export const EVENT_LEVEL_COLORS = {
-  act_now: "#d92d20",
-  prepare: "#d9680b",
-  other: "#7b8491",
-} as const;
+/** The place precision in words, for the panel of an event. */
+export const EVENT_PRECISION_LABELS: Record<MapEvent["point"]["precision"], string> = {
+  exact: "a named site",
+  street: "a street",
+  city: "the centre of a city",
+  region: "the centre of a region",
+  country: "the centre of a country",
+};
 
-export function eventLevel(
-  item: Pick<MapEvent, "status" | "relevance">,
-): keyof typeof EVENT_LEVEL_COLORS {
+export type EventLevel = "act_now" | "prepare" | "other";
+
+export function eventLevel(item: Pick<MapEvent, "status" | "relevance">): EventLevel {
   if (item.status !== "active" || item.relevance === null || item.relevance < 2) return "other";
   return item.relevance >= 3 ? "act_now" : "prepare";
 }
 
-const LEVEL_LABEL = { act_now: "Act now", prepare: "Prepare", other: "Context" } as const;
+export const EVENT_LEVEL_LABELS: Record<EventLevel, string> = {
+  act_now: "Act now",
+  prepare: "Prepare",
+  other: "Context",
+};
 
 function circle(lon: number, lat: number, km: number, steps = 64): [number, number][] {
   const out: [number, number][] = [];
@@ -309,90 +280,109 @@ function circle(lon: number, lat: number, km: number, steps = 64): [number, numb
   return out;
 }
 
-export const EVENT_LAYER_IDS = { fill: "ev-radius-fill", dot: "ev-dot" } as const;
+export const EVENT_LAYER_ID = "ev-dot";
 
-export function EventRadiusLayers({ events, visible }: { events: MapEvent[]; visible: boolean }) {
-  const data = useMemo(() => {
-    // Wide circles first, so a precise event is drawn above a vague one.
-    const sorted = [...events].sort(
-      (a, b) => EVENT_RADIUS_KM[b.point.precision] - EVENT_RADIUS_KM[a.point.precision],
-    );
-    const props = (e: MapEvent) => {
-      const level = eventLevel(e);
-      return {
-        id: e.id,
-        level,
-        levelLabel: LEVEL_LABEL[level],
-        color: EVENT_LEVEL_COLORS[level],
-        title: e.headline ?? e.title,
-        place: e.point.name ?? e.placeName ?? e.country ?? "",
-        precision: e.point.precision,
-        radiusKm: EVENT_RADIUS_KM[e.point.precision],
-        evidence: e.evidenceStatus,
-        sources: e.sourceCount,
-        outlet: e.sources[0]?.outlet ?? null,
-      };
-    };
+export function EventLayers({
+  events,
+  visible,
+  activeId,
+}: {
+  events: MapEvent[];
+  visible: boolean;
+  /** The event under the pointer or in the panel: the map shows its area. */
+  activeId: string | null;
+}) {
+  const color = useMemo(() => mapPalette(), []);
+
+  const dots = useMemo(() => {
+    const rank: Record<EventLevel, number> = { other: 0, prepare: 1, act_now: 2 };
     return {
-      areas: {
-        type: "FeatureCollection" as const,
-        features: sorted.map((e) => ({
-          type: "Feature" as const,
-          geometry: {
-            type: "Polygon" as const,
-            coordinates: [
-              circle(e.point.longitude, e.point.latitude, EVENT_RADIUS_KM[e.point.precision]),
-            ],
-          },
-          properties: props(e),
-        })),
-      },
-      dots: {
-        type: "FeatureCollection" as const,
-        features: sorted.map((e) => ({
+      type: "FeatureCollection" as const,
+      // The highest level last, so that it is drawn above the others.
+      features: [...events]
+        .sort((a, b) => rank[eventLevel(a)] - rank[eventLevel(b)])
+        .map((e) => ({
           type: "Feature" as const,
           geometry: { type: "Point" as const, coordinates: [e.point.longitude, e.point.latitude] },
-          properties: props(e),
+          properties: {
+            id: e.id,
+            rank: rank[eventLevel(e)],
+            // The ring: the place is only a region or a country.
+            image: eventImageId(
+              eventLevel(e),
+              e.point.precision === "region" || e.point.precision === "country",
+            ),
+          },
         })),
-      },
     };
   }, [events]);
 
+  const area = useMemo(() => {
+    const active = activeId ? events.find((e) => e.id === activeId) : undefined;
+    return {
+      type: "FeatureCollection" as const,
+      features: active
+        ? [
+            {
+              type: "Feature" as const,
+              geometry: {
+                type: "LineString" as const,
+                coordinates: circle(
+                  active.point.longitude,
+                  active.point.latitude,
+                  EVENT_RADIUS_KM[active.point.precision],
+                ),
+              },
+              properties: { level: eventLevel(active) },
+            },
+          ]
+        : [],
+    };
+  }, [events, activeId]);
+
+  // Red and orange are weak on the light basemap. The dark edge of the same hue gives the dot, the
+  // area of the place their contrast (palette.ts). The dot itself is an image (map-symbols.tsx).
+  const levelEdge: ExpressionSpecification = [
+    "match",
+    ["get", "level"],
+    "act_now",
+    color.actEdge,
+    "prepare",
+    color.prepareEdge,
+    color.ink,
+  ];
   const visibility = visible ? "visible" : "none";
+
   return (
     <>
-      <Source id="ev-radius-src" type="geojson" data={data.areas}>
+      <Source id="ev-area-src" type="geojson" data={area}>
         <Layer
-          id={EVENT_LAYER_IDS.fill}
-          type="fill"
-          layout={{ visibility }}
-          paint={{
-            "fill-color": ["get", "color"],
-            "fill-opacity": ["match", ["get", "precision"], "country", 0.03, "region", 0.05, 0.08],
-          }}
+          id="ev-area-halo"
+          type="line"
+          beforeId={SLOT.marks}
+          layout={{ visibility, "line-join": "round" }}
+          paint={{ "line-color": color.card, "line-width": 1.5 + 2 * MARK.halo }}
         />
         <Layer
-          id="ev-radius-line"
+          id="ev-area"
           type="line"
-          layout={{ visibility }}
-          paint={{
-            "line-color": ["get", "color"],
-            "line-width": 1.2,
-            "line-opacity": 0.5,
-            "line-dasharray": [3, 2],
-          }}
+          beforeId={SLOT.marks}
+          layout={{ visibility, "line-join": "round" }}
+          paint={{ "line-color": levelEdge, "line-width": 1.5 }}
         />
       </Source>
-      <Source id="ev-dot-src" type="geojson" data={data.dots}>
+      <Source id="ev-dot-src" type="geojson" data={dots}>
         <Layer
-          id={EVENT_LAYER_IDS.dot}
-          type="circle"
-          layout={{ visibility }}
-          paint={{
-            "circle-radius": ["match", ["get", "level"], "act_now", 5, "prepare", 4.2, 3.4],
-            "circle-color": ["get", "color"],
-            "circle-stroke-color": "#ffffff",
-            "circle-stroke-width": 1.5,
+          id={EVENT_LAYER_ID}
+          type="symbol"
+          beforeId={SLOT.marks}
+          layout={{
+            visibility,
+            "icon-image": ["get", "image"],
+            "icon-size": MARK_ICON_SIZE,
+            ...MARK_PLACEMENT,
+            // The highest level is drawn above the others.
+            "symbol-sort-key": ["get", "rank"],
           }}
         />
       </Source>

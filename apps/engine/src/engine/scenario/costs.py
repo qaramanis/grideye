@@ -1,8 +1,10 @@
-"""Cost of a scenario for Elia (`elia-cost-v2`). Fixed rules: no LLM makes these numbers.
+"""Cost of a scenario for Elia (`elia-cost-v3`). Fixed rules: no LLM makes these numbers.
 
-Port of the reference project's `scenarios/costs.py` (TASKS.md T5.7). The formulas are the same.
-The one change: the caller sends the average Belgian load for the tariff effect (the reference
-read it from its database).
+Port of the reference project's `scenarios/costs.py` (TASKS.md T5.7). Changes against it: the
+caller sends the average Belgian load for the tariff effect (the reference read it from its
+database), and since v3 the grid-loss purchases of a price shock use the hourly price change of
+the market model over the duration of the scenario (v2: a rule-of-thumb price change over one
+year, whatever duration the person gave).
 
 Items, each with its formula, its inputs and its source:
 
@@ -15,7 +17,10 @@ Items, each with its formula, its inputs and its source:
 * Grid connection (one-off capex, large loads): one new GIS substation (0 to 5 bays) for each
   site, ACER median.
 * Grid-loss purchases (price shocks): Elia buys about 500 GWh a year to offset the losses on
-  its 26-70 kV grid. A price change x 500 GWh = the extra cost for one year.
+  its 26-70 kV grid, spread evenly here over the 8,760 hours of a year. For each hour of the
+  scenario: the change of the Belgian day-ahead price in the market model (`zonal-pypsa-v1`) x
+  the loss energy of one hour. The model solves at most one week; a longer scenario uses the
+  average change of the solved hours for its other hours, and a note says so.
 * Tariff effect: annuity of the one-off capex at the regulated return over the asset life,
   divided by the Belgian offtake of one year.
 
@@ -35,7 +40,7 @@ from engine.grid.network import km, network
 from engine.models import ILLUSTRATIVE_SCREENING_DEFAULT, SOURCE_REQUEST, Assumption
 from engine.scenario import unit_costs
 
-COST_VERSION = "elia-cost-v2"
+COST_VERSION = "elia-cost-v3"
 
 LOSSES_MWH_YEAR = 500_000.0
 LOSSES_SOURCE = (
@@ -43,6 +48,8 @@ LOSSES_SOURCE = (
     "(Elia, 'Offsetting grid losses')"
 )
 LOSSES_URL = "https://elia.be/en/suppliers/supplier/energy-purchases/offsetting-grid-losses"
+#: The loss energy of one hour: the yearly volume spread evenly (no hourly loss profile yet).
+LOSSES_MWH_HOUR = LOSSES_MWH_YEAR / 8760
 
 REDISPATCH_EUR_MWH = 3_071_000_000 / 30_319_000  # about 101 EUR/MWh
 REDISPATCH_SOURCE = (
@@ -78,6 +85,15 @@ class CostItem(BaseModel):
     url: str | None = None
 
 
+class LossPriceChange(BaseModel):
+    """The change of the Belgian day-ahead price in each solved hour of the market model."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    hourly_eur_mwh: list[float]
+    model: str
+
+
 class CostResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -98,12 +114,13 @@ def compute(
     hours: float,
     *,
     connections: int = 0,
-    price_change_be: float | None = None,
+    loss_price: LossPriceChange | None = None,
     be_average_load_mw: float | None = None,
 ) -> CostResult:
-    """`flow`: a load-flow result, or None when no load flow ran. `connections`: the number of
-    new large-load sites. `price_change_be`: the change of the Belgian wholesale price in
-    EUR/MWh (price shocks). `be_average_load_mw`: the average stored Belgian load."""
+    """`flow`: a load-flow result, or None when no load flow ran. `hours`: the duration of the
+    scenario. `connections`: the number of new large-load sites. `loss_price`: the hourly change
+    of the Belgian day-ahead price from the market model (price shocks). `be_average_load_mw`:
+    the average stored Belgian load."""
     net = network()
     items: list[CostItem] = []
     notes: list[str] = []
@@ -189,17 +206,34 @@ def compute(
             )
         )
 
-    if price_change_be is not None:
-        value = price_change_be * LOSSES_MWH_YEAR * hours / 8760
+    if loss_price is not None and loss_price.hourly_eur_mwh:
+        changes = loss_price.hourly_eur_mwh
+        solved = len(changes)
+        # Each hour of the scenario counts once; the last part hour counts for its share.
+        in_model = sum(c * min(1.0, max(0.0, hours - i)) for i, c in enumerate(changes))
+        after = max(0.0, hours - solved)
+        average = sum(changes) / solved
+        value = LOSSES_MWH_HOUR * (in_model + after * average)
+        formula = (
+            f"{LOSSES_MWH_HOUR:,.1f} MWh/h of grid losses ({LOSSES_MWH_YEAR / 1e3:,.0f} GWh/yr / "
+            f"8,760 h) x the change of the Belgian day-ahead price in each hour of the market "
+            f"model ({loss_price.model}), summed over {min(hours, solved):g} h"
+        )
+        if after > 0:
+            formula += (
+                f", + {after:,.0f} h after them x their average change {average:+.1f} EUR/MWh"
+            )
+            notes.append(
+                f"The market model solves the first {solved} h of the scenario. For the other "
+                f"{after:,.0f} h, the grid-loss cost uses the average price change of the solved "
+                "hours."
+            )
         items.append(
             CostItem(
                 item="Grid-loss purchases (26-70 kV)",
                 kind="operating",
                 value=round(value),
-                formula=(
-                    f"{price_change_be:+.1f} EUR/MWh x {LOSSES_MWH_YEAR / 1e3:,.0f} GWh/yr x "
-                    f"{hours:g} h / 8,760 h"
-                ),
+                formula=formula,
                 source=LOSSES_SOURCE,
                 url=LOSSES_URL,
             )

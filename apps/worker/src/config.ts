@@ -161,3 +161,32 @@ export const NOTIFY = {
   minGapMs: 1_100,
   timeoutMs: 10_000,
 } as const;
+
+/**
+ * The extreme-weather forecast (docs/WEATHER_FORECAST.md). Code calculates every probability from the
+ * ensemble members: no LLM call. Ported from the old app (apps/api/app/risk/weather_forecast.py) on
+ * 2026-12-10, with the same thresholds and rules.
+ */
+export const WEATHER = {
+  version: "wx-forecast-v1",
+  /** 05:15 and 17:15 UTC: after the 00 and 12 UTC ensemble runs are published. */
+  cron: "15 5,17 * * *",
+  timeZone: "UTC",
+  /** At start-up a run is added when the newest run that succeeded is older than this. */
+  startupMaxAgeHours: 12,
+  /** Forecast days of the weather ensembles, and of the river ensemble. */
+  days: 7,
+  floodDays: 10,
+  /** Below this share of members a hazard is not a signal. */
+  minPct: 20,
+  /** Each ensemble at or above this share: the models agree. */
+  agreePct: 20,
+  /** One ensemble below this while the mean passes `minPct`: the ensembles disagree (noise). */
+  disputePct: 5,
+  /** Points in one request of the ensemble API, and the pause between two requests (Open-Meteo limits). */
+  chunk: 10,
+  pauseMs: 12_000,
+  floodPauseMs: 3_000,
+  timeoutMs: 120_000,
+  tries: 5,
+} as const;

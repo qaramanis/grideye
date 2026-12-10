@@ -111,6 +111,7 @@ services:
       INGEST_LOOKBACK_HOURS: ${INGEST_LOOKBACK_HOURS:-24}
       INGEST_MAX_ITEMS_PER_SOURCE: ${INGEST_MAX_ITEMS_PER_SOURCE:-40}
       INGEST_SCHEDULES_ENABLED: ${INGEST_SCHEDULES_ENABLED:-false}
+      WEATHER_SCHEDULE_ENABLED: ${WEATHER_SCHEDULE_ENABLED:-true}
       RAW_RETENTION_DAYS: ${RAW_RETENTION_DAYS:-30}
       # Claude (CLAUDE.md §6). With no key, the classification is off and events keep their rule categories.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -176,6 +177,10 @@ services:
 
   web:
     # UI, read API and chat (apps/web, Next.js standalone server).
+    # Not started by `docker compose up` (user decision, 2026-12-10): in development the web runs on the
+    # host with `pnpm dev:web`, which shows each change at once with no image build. For the full stack:
+    # `docker compose --profile web up --build -d` (a command that names `web` also starts it).
+    profiles: ["web"]
     build:
       context: .
       dockerfile: apps/web/Dockerfile

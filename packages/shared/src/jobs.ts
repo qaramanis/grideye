@@ -36,6 +36,8 @@ export const ingestJobSchema = z.discriminatedUnion("kind", [
   }),
   /** Deletes raw payloads and article text that are older than RAW_RETENTION_DAYS. */
   z.object({ kind: z.literal("retention") }),
+  /** The extreme-weather forecast `wx-forecast-v1` from the Open-Meteo ensembles (docs/WEATHER_FORECAST.md). */
+  z.object({ kind: z.literal("weather"), trigger: z.enum(["schedule", "startup", "manual"]) }),
 ]);
 export type IngestJob = z.infer<typeof ingestJobSchema>;
 

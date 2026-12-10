@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Events" };
 
 export default function EventsPage() {
   return (
-    <div className="mx-auto w-full max-w-3xl">
+    <div className="w-full max-w-4xl">
       <h1 className="text-[1.75rem] leading-tight font-semibold tracking-[-0.022em]">Events</h1>
       {/* The title is static. The list reads the database for each request and streams in. */}
       <Suspense fallback={<EventListSkeleton />}>

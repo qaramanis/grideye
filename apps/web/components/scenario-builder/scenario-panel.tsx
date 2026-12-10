@@ -7,8 +7,9 @@
 // of the details: inputs, grid impact, cost for Elia, market model, actions, assumptions and limits.
 // Each row opens its own dialog (user request, 2026-12-10), so the column keeps its height and the
 // scenario stays in view: the column does not scroll. The chat does not show the details. Each number
-// is model output of the engine: the column says so one time, and each dialog says so again.
-import type { LoadFlowResult, ScenarioRunResponse } from "@grideye/engine-client";
+// is model output of the engine; the note under the chat box says so (the tag "Model output of the
+// GRIDEYE engine..." of the column and the dialogs is removed, user request of 2026-12-10).
+import type { Assumption, LoadFlowResult, ScenarioRunResponse } from "@grideye/engine-client";
 import type { ScenarioInputRow } from "@grideye/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -24,7 +25,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Actions, CostItems } from "@/components/scenarios/scenario-result";
+import { Actions, CostItems, Fact } from "@/components/scenarios/scenario-result";
 import {
   formatDuration,
   formatEur,
@@ -43,7 +44,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { countWord, plural } from "@/lib/format";
+import { countWord, formatCountry, plural } from "@/lib/format";
 import {
   type ScenarioRunAnswer,
   scenarioApi,
@@ -73,8 +74,11 @@ function summaryOf(result: ScenarioRunResponse): string {
   return capital(text);
 }
 
+/** The engine names a line by its two ends, `A - B`: an en dash reads better. */
+const branchName = (name: string) => name.replaceAll(" - ", " – ");
+
 const lineName = (line: { name: string; kv: number | null }) =>
-  line.kv ? `${line.name} (${line.kv} kV)` : line.name;
+  line.kv ? `${branchName(line.name)} (${line.kv} kV)` : branchName(line.name);
 
 /** The live map draws a result with a load flow or with new sites (TASKS.md T7.15). */
 const onTheMap = (result: ScenarioRunResponse) =>
@@ -217,7 +221,7 @@ function Section({
   index: number;
   version: string;
   scenarioName: string;
-  /** A wider dialog, for a table. */
+  /** A wider dialog, for a table or for long names. */
   wide?: boolean;
   children: ReactNode;
 }) {
@@ -252,25 +256,77 @@ function Section({
             {scenarioName}
           </DialogDescription>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 [scrollbar-width:thin]">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 [scrollbar-width:thin]">
           {children}
         </div>
-        <p className="border-t px-5 py-2.5 text-xs leading-5 text-pretty text-muted-foreground">
-          Model output of the GRIDEYE engine for screening, not a forecast and not a measurement.
-        </p>
       </DialogContent>
     </Dialog>
   );
 }
 
-/** One fact in a section: the name above the value, because the column is narrow. */
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+// ─── The content of the dialogs ─────────────────────────────────────────────────────────────────
+// Human readable first (user review, 2026-12-10): each dialog starts with the answer in one sentence or
+// in a few facts, then the parts under their own headings. A fact is a row with its name at the left and
+// its value at the right, with a hairline between rows (the `Fact` of an event). A list of values is a
+// list, never a line joined with semicolons. Numbers that the eye compares are in a table, with the
+// numbers at the right in tabular figures. Engine keys and codes are shown in words: `BE` is Belgium,
+// `line_rating_380_kv` is "Line rating 380 kV". Code only formats the numbers of the engine.
+
+/** A part of a dialog under its own heading. */
+function Part({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div>
-      <dt className="text-xs leading-5 text-muted-foreground">{label}</dt>
-      <dd className="text-sm leading-6 text-pretty">{children}</dd>
-    </div>
+    <section>
+      <h3 className="mb-2 text-[0.8125rem] leading-5 font-semibold">{title}</h3>
+      {children}
+    </section>
   );
+}
+
+/** Facts as rows with a hairline between them: the name at the left, the value at the right. */
+const FACTS = "divide-y *:py-2 *:first:pt-0 *:last:pb-0";
+
+/** A short muted text: what a number means, or where it comes from. */
+const NOTE = "text-[0.8125rem] leading-5 text-pretty text-muted-foreground";
+
+// Tables of numbers: names at the left, numbers at the right, in tabular figures.
+const TABLE = "w-full text-[0.8125rem] leading-5 tabular-nums";
+const TH = "py-1.5 pr-4 text-left align-bottom font-normal text-muted-foreground last:pr-0";
+const TH_NUMBER = "py-1.5 pr-4 text-right align-bottom font-normal text-muted-foreground last:pr-0";
+const TD = "py-1.5 pr-4 text-left align-top font-normal text-pretty last:pr-0";
+const TD_NUMBER = "py-1.5 pr-4 text-right align-top whitespace-nowrap last:pr-0";
+const ROW = "border-b last:border-b-0";
+
+/** The source of a value, under the value. */
+function SourceLine({ children }: { children: ReactNode }) {
+  return <span className="block text-[0.8125rem] leading-5 text-muted-foreground">{children}</span>;
+}
+
+function List({ items }: { items: string[] }) {
+  return (
+    <ul className="space-y-0.5">
+      {items.map((item) => (
+        <li key={item}>{item}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** The same name once, with its count: parallel circuits have the same name in the grid model. */
+function counted(names: string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return [...counts].map(([name, count]) => (count > 1 ? `${name} × ${count}` : name));
+}
+
+function inputValue(row: ScenarioInputRow): string {
+  if (row.value === null || row.value === "") return "Not set";
+  const value =
+    typeof row.value === "number"
+      ? formatNumber(row.value)
+      : row.key === "country"
+        ? formatCountry(row.value)
+        : capital(row.value);
+  return row.unit ? `${value} ${row.unit}` : value;
 }
 
 function Inputs({ rows }: { rows: ScenarioInputRow[] }) {
@@ -278,164 +334,255 @@ function Inputs({ rows }: { rows: ScenarioInputRow[] }) {
     return <p className="text-sm leading-6 text-foreground-soft">The engine gave no input rows.</p>;
   }
   return (
-    <dl className="space-y-2.5">
-      {rows.map((row, index) => (
-        <Fact key={`${row.key}-${index}`} label={row.label}>
-          {row.value === null || row.value === ""
-            ? "not set"
-            : `${typeof row.value === "number" ? formatNumber(row.value) : row.value}${row.unit ? ` ${row.unit}` : ""}`}
-          <span className="block text-xs leading-5 text-muted-foreground">{row.source}</span>
-        </Fact>
-      ))}
-    </dl>
+    <div className="space-y-4">
+      <p className="text-sm leading-6 text-pretty text-foreground-soft">
+        The values that the engine calculated with. Under each value: where it comes from.
+      </p>
+      <dl className={FACTS}>
+        {rows.map((row, index) => (
+          <Fact key={`${row.key}-${index}`} label={row.label}>
+            {inputValue(row)}
+            <SourceLine>{capital(row.source)}</SourceLine>
+          </Fact>
+        ))}
+      </dl>
+    </div>
   );
 }
+
+/** Lines with their loading in the baseline and in the scenario: `before` and `after` are formatted. */
+function LineTable({
+  rows,
+}: {
+  rows: { id: number; name: string; kv: number | null; before: string; after: string }[];
+}) {
+  return (
+    <div className="overflow-x-auto">
+      <table className={TABLE}>
+        <thead>
+          <tr className="border-b">
+            <th scope="col" className={TH}>
+              Line
+            </th>
+            <th scope="col" className={TH_NUMBER}>
+              kV
+            </th>
+            <th scope="col" className={TH_NUMBER}>
+              Baseline
+            </th>
+            <th scope="col" className={TH_NUMBER}>
+              Scenario
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.id} className={ROW}>
+              <th scope="row" className={TD}>
+                {branchName(row.name)}
+              </th>
+              <td className={cn(TD_NUMBER, "text-foreground-soft")}>{row.kv ?? "–"}</td>
+              <td className={cn(TD_NUMBER, "text-foreground-soft")}>{row.before}</td>
+              <td className={cn(TD_NUMBER, "font-medium")}>{row.after}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const percent = (value: number) => `${formatNumber(value)}%`;
 
 function GridImpact({ result }: { result: ScenarioRunResponse }) {
   const { outputs } = result;
   const lines = outputs.overloaded_lines.value;
   const price = outputs.price_change_eur_mwh.value;
   const flow: LoadFlowResult | null = result.load_flow;
+  const takenOut =
+    flow !== null &&
+    flow.open_branches.length +
+      flow.derated_lines.length +
+      flow.lost_substations.length +
+      flow.lost_plants.length >
+      0;
   return (
-    <dl className="space-y-2.5">
-      {lines != null ? (
-        <Fact label="Overloaded lines">
-          {lines.length === 0
-            ? "No line is newly overloaded."
-            : lines
-                .map(
-                  (line) =>
-                    `${lineName(line)} at ${formatNumber(line.loading_pct)}% (baseline ${formatNumber(line.base_loading_pct)}%)`,
-                )
-                .join("; ")}
-        </Fact>
+    <div className="space-y-6">
+      <dl className={FACTS}>
+        {lines != null ? (
+          <Fact label="New overloads">
+            {lines.length === 0
+              ? "None. No line is newly overloaded."
+              : `${capital(lineCount(lines.length))}, in the table below.`}
+          </Fact>
+        ) : null}
+        {outputs.unserved_mwh.value !== null ? (
+          <Fact label="Unserved energy">
+            {outputs.unserved_mwh.value === 0
+              ? "None. The modelled grid supplies all demand."
+              : `${formatNumber(outputs.unserved_mwh.value)} MWh over ${formatDuration(result.spec.duration_hours ?? 24)}`}
+          </Fact>
+        ) : null}
+        {price != null ? (
+          <Fact label="Day-ahead price">
+            <List
+              items={Object.entries(price).map(
+                ([zone, value]) => `${formatCountry(zone)}: ${formatSigned(value)} EUR/MWh`,
+              )}
+            />
+            {outputs.price_change_eur_mwh.formula ? (
+              <SourceLine>{outputs.price_change_eur_mwh.formula}</SourceLine>
+            ) : null}
+          </Fact>
+        ) : null}
+        {outputs.tariff_eur_mwh.value !== null ? (
+          <Fact label="Tariff effect">
+            {formatSigned(outputs.tariff_eur_mwh.value)} EUR/MWh on the Belgian transmission tariffs
+          </Fact>
+        ) : null}
+        {result.sites.length > 0 ? (
+          <Fact label="New loads">
+            <List
+              items={result.sites.map(
+                (site) =>
+                  `${site.name}: ${formatNumber(site.drawn_mw)} MW at ${site.substation} (${site.kv} kV)`,
+              )}
+            />
+          </Fact>
+        ) : null}
+        {flow?.generation_trip ? (
+          <Fact label="Generation trip">
+            {formatNumber(flow.generation_trip.mw)} MW in{" "}
+            {formatCountry(flow.generation_trip.country)}
+          </Fact>
+        ) : null}
+        {flow?.interconnector_outage ? (
+          <Fact label="Interconnector">
+            {branchName(flow.interconnector_outage.name)}:{" "}
+            {flow.interconnector_outage.kind === "HVDC"
+              ? `${formatNumber(flow.interconnector_outage.lost_import_mw)} MW of import lost at ${flow.interconnector_outage.landing_substation ?? "its landing point"}, replaced by ${formatNumber(flow.interconnector_outage.replaced_in_country_mw)} MW in ${formatCountry(flow.interconnector_outage.countries[0] ?? "")} and ${formatNumber(flow.interconnector_outage.replaced_from_abroad_mw)} MW from abroad`
+              : `${formatNumber(flow.interconnector_outage.opened_lines)} border lines open, ${formatNumber(Math.abs(flow.interconnector_outage.lost_import_mw))} MW of border flow rerouted`}
+          </Fact>
+        ) : null}
+        {flow?.unserved_range ? (
+          <Fact label="Unserved load range">
+            {formatNumber(flow.unserved_range.low_mw)} MW with backfeed to{" "}
+            {formatNumber(flow.unserved_range.high_mw)} MW without (
+            {formatNumber(flow.unserved_range.low_mwh)} to{" "}
+            {formatNumber(flow.unserved_range.high_mwh)} MWh)
+          </Fact>
+        ) : null}
+        {flow?.frequency ? (
+          <Fact label="Frequency">
+            Lowest {flow.frequency.nadir_hz.toFixed(3)} Hz after{" "}
+            {formatNumber(flow.frequency.nadir_at_s)} s, initial change{" "}
+            {flow.frequency.rocof_hz_s.toFixed(3)} Hz/s, for {formatNumber(flow.frequency.loss_mw)}{" "}
+            MW lost ({flow.frequency.cause}).{" "}
+            {flow.frequency.load_shedding
+              ? "Automatic load shedding would start at 49.0 Hz."
+              : "No automatic load shedding."}{" "}
+            Back at {(flow.frequency.timeline.at(-1)?.hz ?? 50).toFixed(2)} Hz after 15 minutes.
+          </Fact>
+        ) : null}
+        {(flow?.redispatch_by_tso ?? []).length > 0 ? (
+          <Fact label="Redispatch by TSO">
+            <List
+              items={(flow?.redispatch_by_tso ?? []).map(
+                (item) => `${item.tso}: ${formatNumber(item.mwh)} MWh, ${formatEur(item.eur)}`,
+              )}
+            />
+          </Fact>
+        ) : null}
+      </dl>
+      {lines != null && lines.length > 0 ? (
+        <Part title="Newly overloaded lines">
+          <LineTable
+            rows={lines.map((line) => ({
+              id: line.id,
+              name: line.name,
+              kv: line.kv,
+              before: percent(line.base_loading_pct),
+              after: percent(line.loading_pct),
+            }))}
+          />
+        </Part>
       ) : null}
-      {outputs.unserved_mwh.value !== null ? (
-        <Fact label="Unserved energy">
-          {outputs.unserved_mwh.value === 0
-            ? "None: the modelled grid supplies all demand."
-            : `${formatNumber(outputs.unserved_mwh.value)} MWh over ${formatDuration(result.spec.duration_hours ?? 24)}`}
-        </Fact>
+      {flow && takenOut ? (
+        <Part title="Out of the grid in the scenario">
+          <dl className={FACTS}>
+            {flow.open_branches.length > 0 ? (
+              <Fact label="Out of service">
+                <List items={counted(flow.open_branches.map(lineName))} />
+              </Fact>
+            ) : null}
+            {flow.derated_lines.length > 0 ? (
+              <Fact label="Reduced rating">
+                <List
+                  items={counted(
+                    flow.derated_lines.map(
+                      (line) =>
+                        `${lineName(line)}: ${percent(line.remaining_rating_pct)} of its rating`,
+                    ),
+                  )}
+                />
+              </Fact>
+            ) : null}
+            {flow.lost_substations.length > 0 ? (
+              <Fact label="Substations lost">
+                <List items={counted(flow.lost_substations.map(lineName))} />
+              </Fact>
+            ) : null}
+            {flow.lost_plants.length > 0 ? (
+              <Fact label="Plants lost">
+                <List items={counted(flow.lost_plants)} />
+              </Fact>
+            ) : null}
+          </dl>
+        </Part>
       ) : null}
-      {price != null ? (
-        <Fact label="Price change">
-          {Object.entries(price)
-            .map(([zone, value]) => `${zone} ${formatSigned(value)}`)
-            .join(", ")}{" "}
-          EUR/MWh on the day-ahead price
-        </Fact>
+      {flow && flow.largest_flow_changes.length > 0 ? (
+        <Part title="Largest changes of line loading">
+          <LineTable
+            rows={flow.largest_flow_changes.slice(0, 5).map((line) => ({
+              id: line.id,
+              name: line.name,
+              kv: line.kv,
+              before: percent(line.base_loading_pct),
+              after: line.out_of_service ? "Out of service" : percent(line.risk_loading_pct),
+            }))}
+          />
+        </Part>
       ) : null}
-      {outputs.tariff_eur_mwh.value !== null ? (
-        <Fact label="Tariff effect">
-          {formatSigned(outputs.tariff_eur_mwh.value)} EUR/MWh on the Belgian transmission tariffs
-        </Fact>
-      ) : null}
-      {result.sites.length > 0 ? (
-        <Fact label="New loads">
-          {result.sites
-            .map(
-              (site) =>
-                `${site.name}: ${formatNumber(site.drawn_mw)} MW at ${site.substation} (${site.kv} kV)`,
-            )
-            .join("; ")}
-        </Fact>
+      {flow?.n1_watch ? (
+        <Part title={`N-1 watch: lines at ${formatNumber(flow.n1_watch.threshold_pct)}% or more`}>
+          <p className="mb-2 text-sm leading-6 text-pretty">
+            {capital(lineCount(flow.n1_watch.lines_above))} at{" "}
+            {formatNumber(flow.n1_watch.threshold_pct)}% or more of their rating in the scenario,{" "}
+            {formatNumber(flow.n1_watch.baseline_lines_above)} before.
+            {flow.n1_watch.new_lines.length > 0 ? " New in the scenario:" : " None is new."}
+          </p>
+          {flow.n1_watch.new_lines.length > 0 ? (
+            <LineTable
+              rows={flow.n1_watch.new_lines.slice(0, 5).map((line) => ({
+                id: line.id,
+                name: line.name,
+                kv: line.kv,
+                before: percent(line.base_loading_pct),
+                after: percent(line.risk_loading_pct),
+              }))}
+            />
+          ) : null}
+        </Part>
       ) : null}
       {flow ? (
-        <>
-          {flow.open_branches.length > 0 ? (
-            <Fact label="Out of service">{flow.open_branches.map(lineName).join("; ")}</Fact>
-          ) : null}
-          {flow.derated_lines.length > 0 ? (
-            <Fact label="Reduced rating">
-              {flow.derated_lines
-                .map((line) => `${lineName(line)} at ${formatNumber(line.remaining_rating_pct)}%`)
-                .join("; ")}
-            </Fact>
-          ) : null}
-          {flow.lost_substations.length > 0 ? (
-            <Fact label="Substations lost">
-              {flow.lost_substations.map((item) => `${item.name} (${item.kv} kV)`).join("; ")}
-            </Fact>
-          ) : null}
-          {flow.lost_plants.length > 0 ? (
-            <Fact label="Plants lost">{flow.lost_plants.join(", ")}</Fact>
-          ) : null}
-          {flow.generation_trip ? (
-            <Fact label="Generation trip">
-              {formatNumber(flow.generation_trip.mw)} MW in {flow.generation_trip.country}
-            </Fact>
-          ) : null}
-          {flow.interconnector_outage ? (
-            <Fact label="Interconnector">
-              {flow.interconnector_outage.name}:{" "}
-              {flow.interconnector_outage.kind === "HVDC"
-                ? `${formatNumber(flow.interconnector_outage.lost_import_mw)} MW of import lost at ${flow.interconnector_outage.landing_substation ?? "its landing point"}, replaced by ${formatNumber(flow.interconnector_outage.replaced_in_country_mw)} MW in ${flow.interconnector_outage.countries[0]} and ${formatNumber(flow.interconnector_outage.replaced_from_abroad_mw)} MW from abroad`
-                : `${formatNumber(flow.interconnector_outage.opened_lines)} border lines open, ${formatNumber(Math.abs(flow.interconnector_outage.lost_import_mw))} MW of border flow rerouted`}
-            </Fact>
-          ) : null}
-          {flow.unserved_range ? (
-            <Fact label="Unserved load range">
-              {formatNumber(flow.unserved_range.low_mw)} MW with backfeed to{" "}
-              {formatNumber(flow.unserved_range.high_mw)} MW without (
-              {formatNumber(flow.unserved_range.low_mwh)} to{" "}
-              {formatNumber(flow.unserved_range.high_mwh)} MWh)
-            </Fact>
-          ) : null}
-          {flow.frequency ? (
-            <Fact label="Frequency">
-              Lowest {flow.frequency.nadir_hz.toFixed(3)} Hz after{" "}
-              {formatNumber(flow.frequency.nadir_at_s)} s, initial change{" "}
-              {flow.frequency.rocof_hz_s.toFixed(3)} Hz/s, for{" "}
-              {formatNumber(flow.frequency.loss_mw)} MW lost ({flow.frequency.cause}).{" "}
-              {flow.frequency.load_shedding
-                ? "Automatic load shedding would start at 49.0 Hz."
-                : "No automatic load shedding."}{" "}
-              Back at {(flow.frequency.timeline.at(-1)?.hz ?? 50).toFixed(2)} Hz after 15 minutes.
-            </Fact>
-          ) : null}
-          {(flow.redispatch_by_tso ?? []).length > 0 ? (
-            <Fact label="Redispatch by TSO">
-              {(flow.redispatch_by_tso ?? [])
-                .map((item) => `${item.tso}: ${formatNumber(item.mwh)} MWh, ${formatEur(item.eur)}`)
-                .join("; ")}
-            </Fact>
-          ) : null}
-          {flow.n1_watch ? (
-            <Fact label="N-1 watch (70%)">
-              {capital(lineCount(flow.n1_watch.lines_above))} at 70% or more of their rating (
-              {formatNumber(flow.n1_watch.baseline_lines_above)} before).
-              {flow.n1_watch.new_lines.length > 0
-                ? ` New: ${flow.n1_watch.new_lines
-                    .slice(0, 5)
-                    .map(
-                      (line) =>
-                        `${lineName(line)} ${formatNumber(line.base_loading_pct)}% to ${formatNumber(line.risk_loading_pct)}%`,
-                    )
-                    .join("; ")}.`
-                : " None new."}
-            </Fact>
-          ) : null}
-          <Fact label="Before the scenario">
-            {capital(lineCount(flow.baseline_overloaded_lines))} above their typical rating. The
-            result counts only the lines that the scenario adds.
-          </Fact>
-          {flow.largest_flow_changes.length > 0 ? (
-            <Fact label="Largest flow changes">
-              <ul className="space-y-0.5 text-[0.8125rem] leading-5 text-foreground-soft">
-                {flow.largest_flow_changes.slice(0, 5).map((line) => (
-                  <li key={line.id}>
-                    {lineName(line)}:{" "}
-                    {line.out_of_service
-                      ? "out of service"
-                      : `${formatNumber(line.base_loading_pct)}% to ${formatNumber(line.risk_loading_pct)}%`}
-                  </li>
-                ))}
-              </ul>
-            </Fact>
-          ) : null}
-        </>
+        <p className={NOTE}>
+          Loading is the flow on a line in % of its typical rating. Before the scenario,{" "}
+          {lineCount(flow.baseline_overloaded_lines)} of the model{" "}
+          {flow.baseline_overloaded_lines === 1 ? "is" : "are"} already above their typical rating.
+          The result counts only the lines that the scenario adds.
+        </p>
       ) : null}
-    </dl>
+    </div>
   );
 }
 
@@ -443,34 +590,42 @@ function Cost({ result }: { result: ScenarioRunResponse }) {
   const cost = result.outputs.elia_cost_eur;
   const finance = result.delay_finance;
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       {cost.value !== null ? (
         <p className="text-sm leading-6 text-pretty">
-          {formatEur(cost.value)} over {formatDuration(cost.period_hours)}, as operating cost.
+          <span className="font-semibold tabular-nums">{formatEur(cost.value)}</span> of operating
+          cost over {formatDuration(cost.period_hours)}.
           {cost.one_off_capex_eur ? (
             <>
               {" "}
-              One-off grid capex of {formatEur(cost.one_off_capex_eur)}, shown apart and not added
-              to it.
+              A one-off grid capex of{" "}
+              <span className="font-semibold tabular-nums">
+                {formatEur(cost.one_off_capex_eur)}
+              </span>{" "}
+              comes next to it. It is not added to the operating cost.
             </>
           ) : null}
         </p>
       ) : null}
-      {cost.breakdown.length > 0 ? <CostItems items={cost.breakdown} /> : null}
+      {cost.breakdown.length > 0 ? (
+        <Part title="How the cost is made up">
+          <CostItems items={cost.breakdown} />
+        </Part>
+      ) : null}
       {finance ? (
-        <dl className="space-y-2.5">
-          <Fact label="Delay of the project">
-            {finance.project_name ?? finance.project_key}: {formatNumber(finance.delay_months)}{" "}
-            months
-          </Fact>
-          <Fact label="NPV loss">{formatMillionEur(finance.npv_loss_m_eur)}</Fact>
-          <Fact label="Capex overrun">{formatMillionEur(finance.capex_overrun_m_eur)}</Fact>
-          <Fact label="Carrying cost">{formatMillionEur(finance.delay_carrying_m_eur)}</Fact>
-          <p className="text-xs leading-5 text-pretty text-muted-foreground">
+        <Part title="Delay of the project">
+          <dl className={FACTS}>
+            <Fact label="Project">{finance.project_name ?? finance.project_key}</Fact>
+            <Fact label="Delay">{formatNumber(finance.delay_months)} months</Fact>
+            <Fact label="Value lost (NPV)">{formatMillionEur(finance.npv_loss_m_eur)}</Fact>
+            <Fact label="Capex overrun">{formatMillionEur(finance.capex_overrun_m_eur)}</Fact>
+            <Fact label="Carrying cost">{formatMillionEur(finance.delay_carrying_m_eur)}</Fact>
+          </dl>
+          <p className={cn(NOTE, "mt-3")}>
             From the delay finance model ({finance.model_version}), with illustrative defaults for
             the project kind. They are not budgets of Elia Group.
           </p>
-        </dl>
+        </Part>
       ) : null}
       {cost.value === null && !finance ? (
         <p className="text-sm leading-6 text-foreground-soft">
@@ -519,17 +674,19 @@ function zonalMeta(view: ZonalView): string {
   return `${formatSigned(result.system_cost_change_eur / 1e6)} M EUR`;
 }
 
-const HOUR = new Intl.DateTimeFormat("en-GB", {
-  weekday: "short",
+const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
+const CLOCK = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit",
   minute: "2-digit",
+  hourCycle: "h23",
   timeZone: "UTC",
 });
 
 /**
  * The forecast timeline of Belgium (weather-drive-v1): every 3 hours (6 hours past two days), the
  * forecast temperature, the modelled wind and solar output, and the price of the baseline and of the
- * risk case. Without a forecast the model ran on typical shapes, and the section says so.
+ * risk case. The day shows once, on its first row. Without a forecast the model ran on typical shapes,
+ * and the section says so.
  */
 function Timeline({ response }: { response: NonNullable<ZonalRunAnswer["result"]> }) {
   const result = response.result;
@@ -540,45 +697,66 @@ function Timeline({ response }: { response: NonNullable<ZonalRunAnswer["result"]
   const times = result.hourly_time ?? [];
   if (!base || !risk || times.length === 0) return null;
   const step = times.length <= 48 ? 3 : 6;
-  const rows = times.map((time, hour) => ({ time, hour })).filter(({ hour }) => hour % step === 0);
+  const rows = times
+    .map((time, hour) => ({ time, hour, day: WEEKDAY.format(new Date(time)) }))
+    .filter(({ hour }) => hour % step === 0);
   return (
-    <div className="space-y-2">
-      <p className="text-xs leading-5 text-pretty text-muted-foreground">
+    <Part title="Belgium, hour by hour">
+      <p className={cn(NOTE, "mb-2")}>
         {result.weather
-          ? `Belgium hour by hour, driven by the weather forecast (${result.weather}).`
-          : "Belgium hour by hour, on typical load, wind and solar shapes (no forecast was available)."}
+          ? "Load, wind and solar follow the weather forecast."
+          : "Load, wind and solar follow typical shapes, because no weather forecast was available."}{" "}
+        Prices in EUR/MWh. Wind and solar are the modelled output in the scenario.
       </p>
       <div className="overflow-x-auto">
-        <table className="w-full text-xs leading-5 tabular-nums">
-          <thead className="text-muted-foreground">
-            <tr className="border-b text-left">
-              <th className="py-1 pr-2 font-normal">UTC</th>
-              {weather ? <th className="py-1 pr-2 text-right font-normal">°C</th> : null}
-              <th className="py-1 pr-2 text-right font-normal">Wind MW</th>
-              <th className="py-1 pr-2 text-right font-normal">Solar MW</th>
-              <th className="py-1 pr-2 text-right font-normal">Price base</th>
-              <th className="py-1 text-right font-normal">Price risk</th>
+        <table className={TABLE}>
+          <thead>
+            <tr className="border-b">
+              <th scope="col" className={TH}>
+                Day
+              </th>
+              <th scope="col" className={TH}>
+                UTC
+              </th>
+              {weather ? (
+                <th scope="col" className={TH_NUMBER}>
+                  °C
+                </th>
+              ) : null}
+              <th scope="col" className={TH_NUMBER}>
+                Wind, MW
+              </th>
+              <th scope="col" className={TH_NUMBER}>
+                Solar, MW
+              </th>
+              <th scope="col" className={TH_NUMBER}>
+                Price, baseline
+              </th>
+              <th scope="col" className={TH_NUMBER}>
+                Price, scenario
+              </th>
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ time, hour }) => (
-              <tr key={time} className="border-b last:border-b-0">
-                <td className="py-1 pr-2 whitespace-nowrap">{HOUR.format(new Date(time))}</td>
+            {rows.map(({ time, hour, day }, index) => (
+              <tr key={time} className={ROW}>
+                <td className={cn(TD, "font-medium")}>{rows[index - 1]?.day === day ? "" : day}</td>
+                <td className={cn(TD, "whitespace-nowrap")}>{CLOCK.format(new Date(time))}</td>
                 {weather ? (
-                  <td className="py-1 pr-2 text-right">
+                  <td className={cn(TD_NUMBER, "text-foreground-soft")}>
                     {formatNumber(weather.temperature_c[hour] ?? 0)}
                   </td>
                 ) : null}
-                <td className="py-1 pr-2 text-right">
+                <td className={cn(TD_NUMBER, "text-foreground-soft")}>
                   {formatNumber(risk.hourly_wind_mw?.[hour] ?? 0)}
                 </td>
-                <td className="py-1 pr-2 text-right">
+                <td className={cn(TD_NUMBER, "text-foreground-soft")}>
                   {formatNumber(risk.hourly_solar_mw?.[hour] ?? 0)}
                 </td>
-                <td className="py-1 pr-2 text-right">
+                <td className={cn(TD_NUMBER, "text-foreground-soft")}>
                   {formatNumber(base.hourly_price_eur_mwh[hour] ?? 0)}
                 </td>
-                <td className="py-1 text-right">
+                <td className={cn(TD_NUMBER, "font-medium")}>
                   {formatNumber(risk.hourly_price_eur_mwh[hour] ?? 0)}
                 </td>
               </tr>
@@ -586,10 +764,7 @@ function Timeline({ response }: { response: NonNullable<ZonalRunAnswer["result"]
           </tbody>
         </table>
       </div>
-      <p className="text-xs leading-5 text-pretty text-muted-foreground">
-        Prices in EUR/MWh. Wind and solar are the modelled output of the risk case.
-      </p>
-    </div>
+    </Part>
   );
 }
 
@@ -622,35 +797,129 @@ function Market({ view, onSolve }: { view: ZonalView; onSolve: () => void }) {
       </p>
     );
   }
+  const unserved = result.changes.filter((change) => change.unserved_mwh > 0);
   return (
-    <div className="space-y-3">
+    <div className="space-y-6">
       <p className="text-sm leading-6 text-pretty">{result.headline}</p>
-      <dl className="space-y-2.5">
-        {result.changes.map((change) => {
-          const base = result.baseline.zones.find((zone) => zone.zone === change.zone);
-          return (
-            <Fact key={change.zone} label={`${change.zone}: average price, EUR/MWh`}>
-              {base ? formatNumber(base.avg_price_eur_mwh) : "?"} in the baseline,{" "}
-              {formatSigned(change.avg_price_change_eur_mwh)} in the risk case
-              {change.unserved_mwh > 0
-                ? `; ${formatNumber(change.unserved_mwh)} MWh not served`
-                : ""}
-            </Fact>
-          );
-        })}
+      <Part title="Average price by country, EUR/MWh">
+        <div className="overflow-x-auto">
+          <table className={TABLE}>
+            <thead>
+              <tr className="border-b">
+                <th scope="col" className={TH}>
+                  Country
+                </th>
+                <th scope="col" className={TH_NUMBER}>
+                  Baseline
+                </th>
+                <th scope="col" className={TH_NUMBER}>
+                  Scenario
+                </th>
+                <th scope="col" className={TH_NUMBER}>
+                  Change
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.changes.map((change) => {
+                const base = result.baseline.zones.find((zone) => zone.zone === change.zone);
+                const risk = result.risk.zones.find((zone) => zone.zone === change.zone);
+                return (
+                  <tr key={change.zone} className={ROW}>
+                    <th scope="row" className={TD}>
+                      {formatCountry(change.zone)}
+                    </th>
+                    <td className={cn(TD_NUMBER, "text-foreground-soft")}>
+                      {base ? formatNumber(base.avg_price_eur_mwh) : "–"}
+                    </td>
+                    <td className={cn(TD_NUMBER, "text-foreground-soft")}>
+                      {risk ? formatNumber(risk.avg_price_eur_mwh) : "–"}
+                    </td>
+                    <td className={cn(TD_NUMBER, "font-medium")}>
+                      {formatSigned(change.avg_price_change_eur_mwh)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Part>
+      <dl className={FACTS}>
         <Fact label="System cost change">
-          {formatEur(result.system_cost_change_eur)} over {result.hours} h (generation cost of all
-          zones, the sum that the model minimises)
+          {formatEur(result.system_cost_change_eur)} over {result.hours} h
+          <SourceLine>
+            The generation cost of all countries: the sum that the model minimises.
+          </SourceLine>
         </Fact>
+        {unserved.length > 0 ? (
+          <Fact label="Demand not served">
+            <List
+              items={unserved.map(
+                (change) =>
+                  `${formatCountry(change.zone)}: ${formatNumber(change.unserved_mwh)} MWh`,
+              )}
+            />
+          </Fact>
+        ) : null}
       </dl>
       <Timeline response={response} />
-      <p className="text-xs leading-5 text-pretty text-muted-foreground">
+      <p className={NOTE}>
         {result.model_version}: PyPSA zonal model (one node per country), solved by HiGHS in{" "}
         {formatNumber(result.solve_seconds)} s. Prices are marginal prices of the model, not
         forecasts of market prices.
+        {result.weather ? ` Weather: ${result.weather}.` : null}
       </p>
     </div>
   );
+}
+
+/** Words of an engine name that are codes or units. A unit at the end goes: the value shows it. */
+const NAME_WORDS: Record<string, string> = {
+  kv: "kV",
+  be: "BE",
+  de: "DE",
+  fr: "FR",
+  nl: "NL",
+  gb: "GB",
+  fcr: "FCR",
+  co2: "CO2",
+  voll: "VoLL",
+  gis: "GIS",
+  sop: "SOP",
+  ics: "ICS",
+  highs: "HiGHS",
+};
+
+/** `line_rating_380_kv`: "Line rating 380 kV"; `voll_eur_mwh`: "VoLL". */
+function assumptionName(name: string): string {
+  const words = name
+    .replace(/_(m_eur|eur_mwh|pct|kmh)(?=_|$)/g, "")
+    .split("_")
+    .map((word) => NAME_WORDS[word] ?? word);
+  return capital(words.join(" "));
+}
+
+const EXACT = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 4 });
+
+function assumptionValue(item: Assumption): string {
+  const value = typeof item.value === "number" ? EXACT.format(item.value) : String(item.value);
+  return item.unit ? `${value} ${item.unit}` : value;
+}
+
+/** The source in words, or null when it only repeats the value. */
+function assumptionSource(item: Assumption): string | null {
+  if (item.source === String(item.value)) return null;
+  if (item.source === "request") return "From the request";
+  if (item.source === "illustrative_screening_default")
+    return "Illustrative default, not Elia data";
+  // Names and versions in a citation keep their case: only the engine words change.
+  return item.source
+    .replaceAll("illustrative_screening_default", "illustrative default, not Elia data")
+    .replace(
+      /^conditions: ([a-z_]+)$/,
+      (_, conditions: string) => `Conditions: ${conditions.replaceAll("_", " ")}`,
+    );
 }
 
 function Limits({ scenario }: { scenario: GeneratedScenario }) {
@@ -664,44 +933,45 @@ function Limits({ scenario }: { scenario: GeneratedScenario }) {
     ["Price change", outputs.price_change_eur_mwh.definition],
     ["Tariff effect", outputs.tariff_eur_mwh.definition],
   ] as const;
+  const count = result.assumptions.length;
   return (
-    <div className="space-y-4 text-[0.8125rem] leading-5">
+    <div className="space-y-6">
       {limits.length > 0 ? (
-        <ul className="list-disc space-y-1 pl-4 text-foreground-soft marker:text-border-strong">
-          {limits.map((limit) => (
-            <li key={limit}>{limit}</li>
-          ))}
-        </ul>
+        <Part title="Limits of the model">
+          <ul className="list-disc space-y-1.5 pl-4 text-sm leading-6 text-pretty text-foreground-soft marker:text-border-strong">
+            {limits.map((limit) => (
+              <li key={limit}>{limit}</li>
+            ))}
+          </ul>
+        </Part>
       ) : null}
-      <div>
-        <p className="font-medium text-foreground-soft">What the numbers mean</p>
-        <dl className="mt-1 space-y-1.5">
+      <Part title="What the numbers mean">
+        <dl className={FACTS}>
           {definitions.map(([label, definition]) => (
-            <div key={label}>
-              <dt className="text-foreground-soft">{label}</dt>
-              <dd className="text-muted-foreground">{definition}</dd>
-            </div>
+            <Fact key={label} label={label}>
+              <span className="text-foreground-soft">{definition}</span>
+            </Fact>
           ))}
         </dl>
-      </div>
-      <div>
-        <p className="font-medium text-foreground-soft">
-          {capital(countWord(result.assumptions.length))}{" "}
-          {result.assumptions.length === 1 ? "assumption" : "assumptions"}
-        </p>
-        <ul className="mt-1 space-y-1">
-          {result.assumptions.map((item, index) => (
-            <li key={`${item.name}-${index}`}>
-              <span className="text-foreground-soft">
-                {item.name}: {String(item.value)}
-                {item.unit ? ` ${item.unit}` : null}
-              </span>
-              <span className="text-muted-foreground"> ({item.source})</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-      <p className="text-muted-foreground">
+      </Part>
+      {count > 0 ? (
+        <Part
+          title={`${capital(countWord(count))} ${count === 1 ? "assumption" : "assumptions"}, with their source`}
+        >
+          <dl className={FACTS}>
+            {result.assumptions.map((item, index) => {
+              const source = assumptionSource(item);
+              return (
+                <Fact key={`${item.name}-${index}`} label={assumptionName(item.name)}>
+                  {assumptionValue(item)}
+                  {source ? <SourceLine>{source}</SourceLine> : null}
+                </Fact>
+              );
+            })}
+          </dl>
+        </Part>
+      ) : null}
+      <p className={NOTE}>
         {inputsSentence(inputs)} Made by {result.engines.join(", ")} on {result.engine_version},
         stored {new Date(finishedAt).toISOString().slice(0, 16).replace("T", " ")} UTC.
       </p>
@@ -825,6 +1095,7 @@ export function ScenarioPanel({
           <Section
             icon={BookOpen}
             title="Assumptions and limits"
+            wide
             index={5}
             version={scenario.answer.runId}
             scenarioName={scenarioName}
@@ -834,10 +1105,6 @@ export function ScenarioPanel({
           </Section>
         </div>
       ) : null}
-      <p className={cn("text-xs leading-5 text-pretty text-muted-foreground", !scenario && "px-1")}>
-        Each number is model output of the GRIDEYE engine for screening, not a forecast and not a
-        measurement.
-      </p>
     </div>
   );
 }

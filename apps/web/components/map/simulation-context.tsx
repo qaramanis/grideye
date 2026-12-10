@@ -95,16 +95,17 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
     [detail.data],
   );
 
+  // The layers of the legend (map-legend.tsx). All are on at the start, but not the plants (user
+  // request, 2026-12-10).
   const [toggles, setToggles] = useState<LayerToggles>({
-    activeLines: true,
-    inactiveLines: true,
-    dsoNetwork: true,
-    windSolar: true,
-    plants: true,
+    partnerGrid: true,
+    lowerVoltage: true,
+    plants: false,
     substations: true,
-    europeGrid: true,
+    planned: true,
     events: true,
     weather: true,
+    outages: true,
   });
 
   const [simStage, setSimStage] = useState<SimStage>(0);

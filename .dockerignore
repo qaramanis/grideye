@@ -10,6 +10,11 @@
 .env.*
 !.env.example
 data/
+# The seed of packages/db reads these reference files (TASKS.md T3.9).
+!data/reference/market_series_de_gb_fr_nl.csv
+!data/reference/market_observations_de_gb_fr_nl_2026-11-24_2026-12-13.csv
+!data/reference/entsoe_outages_de_fr_nl_2026-12-10.csv
+!data/reference/elia_grid_stations_ods121.json
 apps/engine/
 # The web route app/api/grid/belgium imports these two grid data files of the engine package.
 !apps/engine/src/engine/grid/data/grid.json

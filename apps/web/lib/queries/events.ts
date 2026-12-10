@@ -2,6 +2,7 @@
 // server replaces `queryFn` with a direct database read (Next.js guide "TanStack Query").
 // This module has no server-only and no client-only import.
 import {
+  type EventKind,
   type EventListResponse,
   eventListResponseSchema,
   type MapEventsResponse,
@@ -13,6 +14,10 @@ import { queryKeys } from "./keys";
 
 export interface EventFilters {
   category?: RiskCategory;
+  /** The kind of news. */
+  kind?: EventKind;
+  /** ISO 3166-1 alpha-2 code of the place. */
+  country?: string;
   /** Percent: only the events with this confidence or more. */
   minConfidence?: number;
   /**
@@ -32,6 +37,8 @@ async function fetchEvents(
   const params = new URLSearchParams({ limit: String(EVENT_PAGE_SIZE) });
   if (cursor) params.set("cursor", cursor);
   if (filters.category) params.set("category", filters.category);
+  if (filters.kind) params.set("kind", filters.kind);
+  if (filters.country) params.set("country", filters.country);
   if (filters.minConfidence) params.set("minConfidence", String(filters.minConfidence));
   if (filters.view === "all") params.set("view", "all");
   const response = await fetch(`/api/events?${params.toString()}`, { signal });

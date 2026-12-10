@@ -1,12 +1,14 @@
 "use client";
 
-// The full-size map of the home page: Belgium (Elia) 380/220 kV + real OSM 150/70 kV + DSO network,
-// fuel-typed Belgian plants (Nuclear, Offshore Wind, Windmills, Hydro, Gas, Solar, BESS), and simulation pins.
+// The full-size map of the live grid map page (map-style-v2, palette.ts): the Elia Group grid in blue,
+// the other operators in grey, and above them the plants, the outages, the events and the weather
+// forecast. This file owns the map, the order of the layers (layer-order.tsx) and the panel text of a
+// clicked mark.
 import "maplibre-gl/dist/maplibre-gl.css";
 
-import type { MapEvent } from "@grideye/shared";
+import type { MapEvent, OutageMapResponse } from "@grideye/shared";
 import * as maplibregl from "maplibre-gl";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Map, {
   AttributionControl,
   NavigationControl,
@@ -14,32 +16,41 @@ import Map, {
   type MapProps,
   useMap,
 } from "react-map-gl/maplibre";
+import { Confidence } from "@/components/confidence";
+import { formatCount } from "@/lib/format";
+import type { WeatherItem } from "@/lib/queries/weather";
+import { type SimNewsPin, type SimStage, type SimulationScenario } from "./attack-simulation";
 import {
-  type SimNewsPin,
-  type SimStage,
-  type SimulationScenario,
-} from "./attack-simulation";
-import {
+  BELGIUM_LAYER_IDS,
+  BELGIUM_PLANT_LAYER_IDS,
   type BelgiumGridData,
   BelgiumGridLayers,
   type CameraTarget,
   type InspectedAsset,
   type LayerToggles,
   MapCameraController,
+  plantStatusLabel,
 } from "./belgium-grid-layers";
 import { BASEMAP_STYLE, BELGIUM_BOUNDS, MAP_ID } from "./config";
+import { lengthPx } from "./css-length";
 import {
-  EUROPE_FUEL_LABELS,
   EUROPE_GRID_ATTRIBUTION,
   EUROPE_LAYER_IDS,
-  EVENT_LAYER_IDS,
+  EUROPE_PLANT_LAYER_IDS,
+  EVENT_LAYER_ID,
+  EVENT_LEVEL_LABELS,
+  EVENT_PRECISION_LABELS,
+  EVENT_RADIUS_KM,
   EuropeGridLayers,
-  EventRadiusLayers,
+  EventLayers,
+  eventLevel,
+  FUEL_LABELS,
 } from "./europe-grid-layers";
-import type { WeatherItem } from "@/lib/queries/weather";
-import { lengthPx } from "./css-length";
+import { LayerSlots } from "./layer-order";
 import { mapMemory, rememberView } from "./map-memory";
-import { WeatherLayers } from "./weather-layers";
+import { MapSymbols } from "./map-symbols";
+import { inspectOutage, OUTAGE_LAYER_IDS, OutageLayers } from "./outage-layers";
+import { inspectWeather, WEATHER_LAYER_ID, WeatherLayers } from "./weather-layers";
 
 maplibregl.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href);
 
@@ -92,6 +103,194 @@ function SidebarPadding({ cover }: { cover: string }) {
   return null;
 }
 
+type Props = Record<string, unknown>;
+
+const text = (value: unknown, fallback = ""): string =>
+  value === null || value === undefined || value === "" ? fallback : String(value);
+const mw = (value: unknown): string => `${formatCount(Math.round(Number(value ?? 0)))} MW`;
+const OSM_GRID = "OpenStreetMap (ODbL) · PyPSA-Eur";
+const OSM_TILES = "OpenStreetMap (ODbL) · OpenInfraMap";
+const GRIDKIT = "GridKit extract of the ENTSO-E grid map (reference data)";
+
+/** The panel of an event: our headline and summary, the place with its precision, the confidence. */
+function inspectEvent(event: MapEvent): InspectedAsset {
+  const level = eventLevel(event);
+  const place = event.point.name ?? event.placeName ?? event.country ?? "Place not named";
+  return {
+    kind: `Event · ${EVENT_LEVEL_LABELS[level]}`,
+    name: event.headline ?? event.title,
+    text: event.summary ?? undefined,
+    level: level === "act_now" ? "critical" : level === "prepare" ? "warning" : undefined,
+    facts: [
+      {
+        label: "Place",
+        value: `${place} · ${EVENT_PRECISION_LABELS[event.point.precision]}, about ${EVENT_RADIUS_KM[event.point.precision]} km`,
+      },
+      {
+        label: "Confidence",
+        value: (
+          <Confidence
+            value={event.confidence}
+            evidenceStatus={event.evidenceStatus}
+            sourceCount={event.sourceCount}
+          />
+        ),
+      },
+    ],
+    source:
+      event.point.basis === "actor_seat"
+        ? "The point is the seat of the organization that acted, from Claude. It is not a measured place."
+        : "The point is the place in the reports, from Claude. It is not a measured place.",
+    actions: [
+      { label: "Make scenarios", href: `/operations/scenarios/new?event=${event.id}` },
+      { label: "Event list", href: "/monitoring/events" },
+    ],
+    eventId: event.id,
+  };
+}
+
+/** The panel of a grid asset, from the layer of the clicked feature and its properties. */
+function inspectGrid(layerId: string, p: Props): InspectedAsset | null {
+  const be = BELGIUM_LAYER_IDS;
+  const eu = EUROPE_LAYER_IDS;
+
+  if (BELGIUM_PLANT_LAYER_IDS.includes(layerId)) {
+    return {
+      kind: `Plant · ${text(p.fuel, "Other")}`,
+      name: text(p.name, "Plant"),
+      facts: [
+        { label: "Capacity", value: mw(p.mw) },
+        { label: "Operator", value: text(p.operator, "Not given") },
+        { label: "Connection", value: text(p.gridLevel, "Not given") },
+        { label: "Status", value: plantStatusLabel(text(p.status)) },
+      ],
+      source: "Belgian generation fleet of 2026 (reference list)",
+    };
+  }
+  if (
+    EUROPE_PLANT_LAYER_IDS.group.includes(layerId) ||
+    EUROPE_PLANT_LAYER_IDS.partner.includes(layerId)
+  ) {
+    return {
+      kind: `Plant · ${FUEL_LABELS[text(p.fuel)] ?? text(p.fuel, "Other")}`,
+      name: text(p.name, "Plant"),
+      facts: [
+        { label: "Capacity", value: mw(p.mw) },
+        { label: "Grid operator", value: text(p.tso, text(p.country, "Not given")) },
+      ],
+      source: "powerplantmatching (fleet-ppm-v1)",
+    };
+  }
+
+  if (layerId === be.substations) {
+    const kind = text(p.symbol, "Substation");
+    return {
+      kind: kind === "Substation" ? "Substation" : `Substation · ${kind}`,
+      name: text(p.name, "Substation"),
+      facts: [
+        { label: "Voltage", value: `${text(p.kv, "380")} kV` },
+        { label: "Operator", value: text(p.operator, "Elia") },
+      ],
+      source: GRIDKIT,
+    };
+  }
+  if (layerId === be.minorNodes) {
+    return {
+      kind: "Substation",
+      name: text(p.name, text(p.ref, "Substation")),
+      facts: [
+        { label: "Voltage", value: p.voltage ? `${text(p.voltage)} kV` : "Not given" },
+        { label: "Operator", value: text(p.operator, "Not given") },
+      ],
+      source: OSM_TILES,
+    };
+  }
+  if (layerId === eu.groupNodes || layerId === eu.partnerNodes) {
+    return {
+      kind: "Substation",
+      name: text(p.name, "Substation"),
+      facts: [
+        { label: "Voltage", value: `${text(p.kv)} kV` },
+        { label: "Operator", value: text(p.tso, text(p.country, "Not given")) },
+      ],
+      source: OSM_GRID,
+    };
+  }
+
+  if (layerId === eu.groupHvdc || layerId === eu.partnerHvdc) {
+    return {
+      kind: "HVDC link",
+      name: text(p.name, "HVDC link"),
+      facts: [
+        { label: "Capacity", value: mw(p.mw) },
+        { label: "Length", value: `${text(p.km, "?")} km` },
+        { label: "Operators", value: text(p.operators, "Not given") },
+      ],
+      source: OSM_GRID,
+    };
+  }
+  if (layerId === eu.projects) {
+    return {
+      kind: "Planned line",
+      name: `TYNDP project ${text(p.id).replace("TYNDP2020_", "")}`,
+      facts: [
+        { label: "Voltage", value: p.kv ? `${text(p.kv)} kV` : "HVDC" },
+        { label: "Status", value: text(p.status, "planned").replaceAll("_", " ") },
+        { label: "Planned year", value: text(p.year, "Not given") },
+      ],
+      source: "TYNDP 2020 via PyPSA-Eur (CC BY 4.0)",
+    };
+  }
+  if (
+    layerId === eu.group380 ||
+    layerId === eu.group220 ||
+    layerId === eu.partner380 ||
+    layerId === eu.partner220
+  ) {
+    const from = text(p.from);
+    const to = text(p.to);
+    return {
+      kind: `${p.tie ? "Cross-border line" : "Line"} · ${text(p.kv)} kV`,
+      name: from && to ? `${from} – ${to}` : "Transmission line",
+      facts: [
+        { label: "Operator", value: text(p.tso, text(p.countries, "Not given")) },
+        {
+          label: "Rating",
+          value: `${formatCount(Math.round(Number(p.mva ?? 0)))} MVA, ${text(p.circuits, "1")} circuit${Number(p.circuits ?? 1) === 1 ? "" : "s"}`,
+        },
+        { label: "Length", value: `${text(p.km, "?")} km` },
+      ],
+      source: OSM_GRID,
+    };
+  }
+  if (
+    layerId === be.lines380 ||
+    layerId === be.lines220 ||
+    layerId === be.planned ||
+    layerId === be.result
+  ) {
+    return {
+      kind: `${layerId === be.planned ? "Line in construction" : "Line"} · ${text(p.kv)} kV`,
+      name: text(p.name, "Transmission line"),
+      facts: [
+        { label: "Operator", value: text(p.operator, "Elia") },
+        { label: "Circuits", value: text(p.circuits, "1") },
+        { label: "Length", value: `${text(p.km, "?")} km` },
+      ],
+      source: GRIDKIT,
+    };
+  }
+  if (layerId === be.minor150 || layerId === be.minor70) {
+    return {
+      kind: p.voltage ? `Line · ${text(p.voltage)} kV` : "Line",
+      name: text(p.name, text(p.ref, "Line")),
+      facts: [{ label: "Operator", value: text(p.operator, "Not given") }],
+      source: OSM_TILES,
+    };
+  }
+  return null;
+}
+
 export default function MapView({
   cover,
   grid,
@@ -103,8 +302,10 @@ export default function MapView({
   onSelectPin,
   cameraTarget,
   onInspectAsset,
+  selectedEventId,
   events,
   weather,
+  outages,
 }: {
   cover: string;
   grid: BelgiumGridData | undefined;
@@ -116,35 +317,69 @@ export default function MapView({
   onSelectPin: (pin: SimNewsPin) => void;
   cameraTarget: CameraTarget | null;
   onInspectAsset: (asset: InspectedAsset | null) => void;
+  /** The event of the open panel: the map shows its area. */
+  selectedEventId: string | null;
   events: MapEvent[];
   weather: WeatherItem[];
+  /** The ENTSO-E outages of the time now (outage-layer-v1), or undefined before they load. */
+  outages: OutageMapResponse | undefined;
 }) {
-  const interactiveLayerIds = useMemo(() => {
-    const ids: string[] = [];
-    if (simStage > 0) ids.push("sim-pins-core");
-    if (toggles.events && simStage === 0) ids.push(EVENT_LAYER_IDS.dot, EVENT_LAYER_IDS.fill);
-    if (toggles.europeGrid) {
-      ids.push(
-        EUROPE_LAYER_IDS.hvdcElia,
-        EUROPE_LAYER_IDS.hvdc,
-        EUROPE_LAYER_IDS.lines50Hz380,
-        EUROPE_LAYER_IDS.lines50Hz220,
-        EUROPE_LAYER_IDS.lines380,
-        EUROPE_LAYER_IDS.lines220,
+  const idle = simStage === 0;
+  // `Map` is the map component here, so the lookup tables use `globalThis.Map`.
+  const eventById = useMemo(
+    () => new globalThis.Map(events.map((item) => [item.id, item])),
+    [events],
+  );
+  const weatherById = useMemo(
+    () => new globalThis.Map(weather.map((item) => [item.id, item])),
+    [weather],
+  );
+  const outageById = useMemo(
+    () => new globalThis.Map((outages?.items ?? []).map((item) => [item.id, item])),
+    [outages],
+  );
+
+  // The pointer is on a mark that answers a click, and the event under it (the map shows its area).
+  const [hovering, setHovering] = useState(false);
+  const [hoverEventId, setHoverEventId] = useState<string | null>(null);
+
+  // The layers that answer a click, the marks first: a mark wins over the line under it.
+  const layers = useMemo(() => {
+    const signals: string[] = [];
+    if (!idle) signals.push("sim-pins-core");
+    if (idle && toggles.events) signals.push(EVENT_LAYER_ID);
+    if (idle && toggles.weather) signals.push(WEATHER_LAYER_ID);
+    if (idle && toggles.outages) signals.push(OUTAGE_LAYER_IDS.rings, OUTAGE_LAYER_IDS.lines);
+
+    const assets: string[] = [];
+    if (idle && toggles.plants) {
+      assets.push(...BELGIUM_PLANT_LAYER_IDS, ...EUROPE_PLANT_LAYER_IDS.group);
+      if (toggles.partnerGrid) assets.push(...EUROPE_PLANT_LAYER_IDS.partner);
+    }
+    if (toggles.substations) {
+      assets.push(BELGIUM_LAYER_IDS.substations, EUROPE_LAYER_IDS.groupNodes);
+      if (toggles.lowerVoltage) assets.push(BELGIUM_LAYER_IDS.minorNodes);
+      if (toggles.partnerGrid) assets.push(EUROPE_LAYER_IDS.partnerNodes);
+    }
+    assets.push(
+      BELGIUM_LAYER_IDS.result,
+      BELGIUM_LAYER_IDS.lines380,
+      BELGIUM_LAYER_IDS.lines220,
+      EUROPE_LAYER_IDS.groupHvdc,
+      EUROPE_LAYER_IDS.group380,
+      EUROPE_LAYER_IDS.group220,
+    );
+    if (toggles.lowerVoltage) assets.push(BELGIUM_LAYER_IDS.minor150, BELGIUM_LAYER_IDS.minor70);
+    if (toggles.partnerGrid) {
+      assets.push(
+        EUROPE_LAYER_IDS.partnerHvdc,
+        EUROPE_LAYER_IDS.partner380,
+        EUROPE_LAYER_IDS.partner220,
       );
-      if (toggles.substations) ids.push(EUROPE_LAYER_IDS.substations50Hz, EUROPE_LAYER_IDS.substations);
-      if (toggles.inactiveLines) ids.push(EUROPE_LAYER_IDS.projects);
     }
-    if (toggles.plants) ids.push(EUROPE_LAYER_IDS.plants50Hz, EUROPE_LAYER_IDS.plants);
-    if (grid && toggles.substations) ids.push("be-substations-dots");
-    if (toggles.substations) ids.push("oim-substations");
-    if (toggles.windSolar) ids.push("oim-wind-turbines", "oim-solar-farms");
-    if (toggles.dsoNetwork) ids.push("oim-sub-150", "oim-sub-70", "oim-dso-dist");
-    if (grid && toggles.activeLines) {
-      ids.push("be-lines-active-380", "be-lines-active-220", "be-lines-hvdc");
-    }
-    return ids;
-  }, [simStage, grid, toggles]);
+    if (toggles.planned) assets.push(BELGIUM_LAYER_IDS.planned, EUROPE_LAYER_IDS.projects);
+    return { signals, assets, all: [...signals, ...assets] };
+  }, [idle, toggles]);
 
   return (
     <Map
@@ -161,189 +396,96 @@ export default function MapView({
       attributionControl={false}
       onLoad={(event) => event.target.touchZoomRotate.disableRotation()}
       onMoveEnd={(event) => rememberView(event.target)}
-      interactiveLayerIds={interactiveLayerIds}
+      interactiveLayerIds={layers.all}
+      cursor={hovering ? "pointer" : undefined}
+      onMouseMove={(event) => {
+        const feats = event.features ?? [];
+        setHovering(feats.length > 0);
+        const hit = feats.find((f) => f.layer?.id === EVENT_LAYER_ID);
+        setHoverEventId(hit ? text(hit.properties?.id) : null);
+      }}
+      onMouseLeave={() => {
+        setHovering(false);
+        setHoverEventId(null);
+      }}
       onClick={(event) => {
         const feats = event.features ?? [];
-        const simHit = feats.find((f) => f.layer?.id === "sim-pins-core");
-        if (simHit && typeof simHit.properties?.id === "string") {
-          const found = scenario?.pins.find((pin) => pin.id === simHit.properties?.id);
-          if (found) {
-            onSelectPin(found);
+        const hitOf = (ids: string[]) => {
+          for (const id of ids) {
+            const hit = feats.find((f) => f.layer?.id === id);
+            if (hit) return hit;
+          }
+          return undefined;
+        };
+
+        // A signal (a post of a story, an event, a forecast, an outage) wins over the grid under it.
+        const signal = hitOf(layers.signals);
+        if (signal) {
+          const id = text(signal.properties?.id);
+          const layerId = signal.layer?.id;
+          if (layerId === "sim-pins-core") {
+            const pin = scenario?.pins.find((item) => item.id === id);
+            if (pin) onSelectPin(pin);
+            return;
+          }
+          const found =
+            layerId === EVENT_LAYER_ID
+              ? eventById.get(id)
+              : layerId === WEATHER_LAYER_ID
+                ? weatherById.get(id)
+                : undefined;
+          if (layerId === EVENT_LAYER_ID && found && "point" in found) {
+            onInspectAsset(inspectEvent(found));
+            return;
+          }
+          if (layerId === WEATHER_LAYER_ID && found && "pct" in found) {
+            onInspectAsset(inspectWeather(found));
+            return;
+          }
+          const outage = outageById.get(id);
+          if (outage && outages) {
+            onInspectAsset(inspectOutage(outage, outages));
             return;
           }
         }
 
-        // The event and the Central Europe layers (europe-grid-layers.tsx). An event wins over the grid.
-        const coordsText = `${event.lngLat.lat.toFixed(3)}°N, ${event.lngLat.lng.toFixed(3)}°E`;
-        const eventHit =
-          feats.find((f) => f.layer?.id === EVENT_LAYER_IDS.dot) ??
-          feats.find((f) => f.layer?.id === EVENT_LAYER_IDS.fill);
-        if (eventHit) {
-          const p = (eventHit.properties ?? {}) as Record<string, unknown>;
-          onInspectAsset({
-            name: String(p.title ?? "Event"),
-            kind: `Event · ${String(p.levelLabel ?? "")}`,
-            operator: String(p.place || "Place not named"),
-            metric: `${String(p.radiusKm)} km radius (${String(p.precision)})`,
-            status: String(p.evidence ?? "unverified"),
-            source: `${String(p.sources ?? 0)} independent sources${p.outlet ? ` · ${String(p.outlet)}` : ""}`,
-            coords: coordsText,
-          });
-          return;
-        }
-        const euHit = feats.find((f) => (f.layer?.id ?? "").startsWith("eu-"));
-        if (euHit && feats[0]?.layer?.id.startsWith("eu-")) {
-          const lid = euHit.layer?.id ?? "";
-          const p = (euHit.properties ?? {}) as Record<string, unknown>;
-          const osm = "OpenStreetMap (ODbL) · PyPSA-Eur";
-          if (lid === EUROPE_LAYER_IDS.plants || lid === EUROPE_LAYER_IDS.plants50Hz) {
-            onInspectAsset({
-              name: String(p.name ?? "Power plant"),
-              kind: EUROPE_FUEL_LABELS[String(p.fuel)] ?? String(p.fuel ?? "Plant"),
-              operator: p.tso ? String(p.tso) : String(p.country ?? ""),
-              metric: `${Number(p.mw ?? 0).toLocaleString("en")} MW`,
-              status: "ACTIVE",
-              source: "powerplantmatching (fleet-ppm-v1)",
-              coords: coordsText,
-            });
-          } else if (lid === EUROPE_LAYER_IDS.substations || lid === EUROPE_LAYER_IDS.substations50Hz) {
-            onInspectAsset({
-              name: String(p.name ?? "Substation"),
-              kind: p.fifty_hertz ? "50Hertz Substation" : "Substation",
-              operator: p.tso ? String(p.tso) : `${String(p.country ?? "")} TSO`,
-              metric: `${String(p.kv)} kV`,
-              status: p.uc ? "UNDER CONST." : "ACTIVE",
-              source: osm,
-              coords: coordsText,
-            });
-          } else if (lid === EUROPE_LAYER_IDS.hvdc || lid === EUROPE_LAYER_IDS.hvdcElia) {
-            onInspectAsset({
-              name: String(p.name ?? "HVDC link"),
-              kind: p.elia_group ? "Elia Group HVDC" : "HVDC Interconnector",
-              operator: p.operators ? String(p.operators) : "Interconnector",
-              metric: `${Number(p.mw ?? 0).toLocaleString("en")} MW · ${String(p.km ?? "?")} km`,
-              status: p.uc ? "UNDER CONST." : "ACTIVE",
-              source: osm,
-              coords: coordsText,
-            });
-          } else if (lid === EUROPE_LAYER_IDS.projects) {
-            onInspectAsset({
-              name: `TYNDP project ${String(p.id ?? "")}`,
-              kind: String(p.kind ?? "project").replace("_", " "),
-              operator: p.year ? `Planned ${String(p.year)}` : "Planned",
-              metric: p.kv ? `${String(p.kv)} kV` : "HVDC",
-              status: String(p.status ?? "").replaceAll("_", " ").toUpperCase(),
-              source: "TYNDP 2020 via PyPSA-Eur (CC BY 4.0)",
-              coords: coordsText,
-            });
-          } else {
-            const from = p.from ? String(p.from) : null;
-            const to = p.to ? String(p.to) : null;
-            onInspectAsset({
-              name: from && to ? `${from} – ${to}` : "Transmission line",
-              kind: p.tie
-                ? "Cross-border line"
-                : p.fifty_hertz
-                  ? "50Hertz TSO line"
-                  : "TSO line",
-              operator: p.tso ? String(p.tso) : `${String(p.countries ?? "")} TSO`,
-              metric: `${String(p.kv)} kV · ${String(p.circuits ?? 1)}× · ${Number(p.mva ?? 0).toLocaleString("en")} MVA`,
-              status: p.uc ? "UNDER CONST." : "ACTIVE",
-              source: osm,
-              coords: coordsText,
-            });
-          }
-          return;
-        }
-
-        const infraHit = feats[0];
-        if (infraHit) {
-          const lid = infraHit.layer?.id ?? "";
-          const p = (infraHit.properties ?? {}) as Record<string, unknown>;
-          const coords = `${event.lngLat.lat.toFixed(3)}°N, ${event.lngLat.lng.toFixed(3)}°E`;
-
-          if (lid === "be-substations-dots") {
-            onInspectAsset({
-              name: String(p.name ?? "Elia Substation"),
-              kind: String(p.symbol ?? "Substation"),
-              operator: String(p.operator ?? "Elia"),
-              metric: `${p.kv ?? 380} kV`,
-              status: p.status === "inactive" ? "UNDER CONST." : "ACTIVE",
-              source: String(p.source ?? "Elia / ENTSO-E"),
-              coords,
-            });
-            return;
-          }
-
-          if (lid === "oim-substations") {
-            const volt = p.voltage ? `${p.voltage} kV` : "TSO / DSO";
-            onInspectAsset({
-              name: String(p.name || p.ref || "Belgian Substation"),
-              kind: String(p.substation || "Substation"),
-              operator: String(p.operator || "Elia / DSO"),
-              metric: volt,
-              status: p.construction ? "UNDER CONST." : p.disused ? "DISUSED" : "ACTIVE",
-              source: "OpenStreetMap / OpenInfraMap",
-              coords,
-            });
-            return;
-          }
-
-          if (lid === "oim-wind-turbines" || lid === "oim-solar-farms") {
-            const isWind = lid === "oim-wind-turbines";
-            onInspectAsset({
-              name: String(p.name || (isWind ? "Wind Turbine" : "Solar Array")),
-              kind: isWind ? "WIND TURBINE" : "SOLAR",
-              operator: String(p.operator || "Belgian Renewable Producer"),
-              metric: p.output ? `${p.output} MW` : isWind ? "Onshore / Offshore" : "PV Array",
-              status: p.construction ? "UNDER CONST." : "ACTIVE",
-              source: "OpenStreetMap / OpenInfraMap",
-              coords,
-            });
-            return;
-          }
-
-          if (lid.startsWith("oim-sub") || lid === "oim-dso-dist" || lid.startsWith("be-lines")) {
-            const kv = p.kv ?? p.voltage;
-            onInspectAsset({
-              name: String(p.name || p.ref || "Transmission / DSO Corridor"),
-              kind: lid === "oim-dso-dist" ? "DSO FEEDER" : lid.startsWith("oim-sub") ? "SUB-TSO" : "ELIA TSO",
-              operator: String(p.operator || (lid === "oim-dso-dist" ? "DSO (Fluvius/ORES/Sibelga)" : "Elia")),
-              metric: kv ? `${kv} kV` : "Distribution",
-              status: p.construction ? "UNDER CONST." : p.disused ? "DISUSED" : "ACTIVE",
-              source: lid.startsWith("be-lines") ? "ENTSO-E / GridKit" : "OpenStreetMap / OpenInfraMap",
-              coords,
-            });
-            return;
-          }
-        }
-
-        onInspectAsset(null);
+        const asset = hitOf(layers.assets);
+        const layerId = asset?.layer?.id;
+        onInspectAsset(
+          asset && layerId ? inspectGrid(layerId, (asset.properties ?? {}) as Props) : null,
+        );
       }}
       style={{ position: "absolute", inset: 0 }}
     >
       <SidebarPadding cover={cover} />
-      <MapCameraController cameraTarget={cameraTarget} scenario={scenario} hasDrawer={simStage > 0} />
-      <EuropeGridLayers toggles={toggles} dimmed={simStage >= 2} />
-      <BelgiumGridLayers
-        grid={grid}
-        toggles={toggles}
-        scenario={scenario}
-        simStage={simStage}
-        simPins={simPins}
-        selectedPinId={selectedPinId}
-        onInspectAsset={(a) => onInspectAsset(a)}
-      />
-      <EventRadiusLayers events={events} visible={toggles.events && simStage === 0} />
-      <WeatherLayers
-        items={weather}
-        visible={toggles.weather && simStage === 0}
-        onInspect={onInspectAsset}
-      />
+      <MapCameraController cameraTarget={cameraTarget} scenario={scenario} hasDrawer={!idle} />
+      <MapSymbols />
+      <LayerSlots>
+        <EuropeGridLayers toggles={toggles} behind={simStage >= 2} idle={idle} />
+        <BelgiumGridLayers
+          grid={grid}
+          toggles={toggles}
+          scenario={scenario}
+          simStage={simStage}
+          simPins={simPins}
+          selectedPinId={selectedPinId}
+          onInspectAsset={(a) => onInspectAsset(a)}
+        />
+        <OutageLayers items={outages?.items ?? []} visible={toggles.outages && idle} />
+        <WeatherLayers items={weather} visible={toggles.weather && idle} />
+        <EventLayers
+          events={events}
+          visible={toggles.events && idle}
+          activeId={hoverEventId ?? selectedEventId}
+        />
+      </LayerSlots>
       <AttributionControl
         compact
         position="bottom-right"
-        customAttribution={toggles.europeGrid || toggles.plants ? EUROPE_GRID_ATTRIBUTION : undefined}
+        customAttribution={[
+          EUROPE_GRID_ATTRIBUTION,
+          ...(toggles.outages && outages ? [outages.attribution] : []),
+        ]}
       />
       <NavigationControl position="bottom-right" showCompass={false} />
       <ScaleControl position="bottom-right" unit="metric" />

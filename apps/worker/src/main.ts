@@ -23,6 +23,7 @@ import { createTeamsAdapter } from "./notify/teams";
 import { createQueues, createWorkers } from "./queues";
 import { createScoreHandler } from "./score";
 import { syncNotifySchedules } from "./score/schedule";
+import { syncWeatherSchedule } from "./weather/schedule";
 
 const env = parseEnv(workerEnvSchema);
 const logger = createLogger(env.LOG_LEVEL);
@@ -117,6 +118,7 @@ void (async () => {
     await applyPipelinePaused(queues, await isPipelinePaused(db));
     await syncSchedules(db, queues, { enabled: env.INGEST_SCHEDULES_ENABLED, logger });
     await syncNotifySchedules(queues, logger);
+    await syncWeatherSchedule(context);
   } catch (error) {
     logger.error({ err: error }, "could not sync the pipeline state at start-up");
   }

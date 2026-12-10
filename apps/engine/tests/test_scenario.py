@@ -1,5 +1,5 @@
 """Scenario builder: spec, rule drafts, run, costs, actions and the HTTP endpoints
-(`scenario-spec-v3`, `scenario-drafter-v1`, `scenario-engine-v2`, `elia-cost-v2`, `actions-v1`).
+(`scenario-spec-v3`, `scenario-drafter-v1`, `scenario-engine-v3`, `elia-cost-v3`, `actions-v2`).
 
 Ported from the reference project's `tests/test_scenarios.py`, plus the GRIDEYE changes.
 """
@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+from engine.grid import zonal
 from engine.grid.network import network
 from engine.models import ILLUSTRATIVE_SCREENING_DEFAULT
 from engine.scenario import builder, costs, drafter
@@ -256,25 +257,68 @@ def test_tariff_effect_is_left_out_without_the_stored_belgian_load() -> None:
     assert any("Tariff effect left out" in note for note in result.notes)
 
 
-def test_price_shock_uses_the_stated_rule_and_costs_one_year() -> None:
-    result = _run({"type": "price_policy", "title": "CO2 130", "params": {"co2_eur_t": 130}})
+def test_price_shock_uses_the_market_model_over_the_duration_of_the_person() -> None:
+    result = _run(
+        {
+            "type": "price_policy",
+            "title": "CO2 130",
+            "duration_hours": 24,
+            "params": {"co2_eur_t": 130},
+        }
+    )
 
+    market = result.market
+    assert market is not None
+    assert market.result is not None
+    assert market.result.hours == 24
     price = result.outputs.price_change_eur_mwh
-    assert price.engine == scenario_run.PRICE_RULE
+    assert price.engine == zonal.ZONAL_VERSION
     assert price.value is not None
-    assert price.value["BE"] == round(55 * 0.37, 1)
+    assert set(price.value) == set(zonal.ZONES)
+    be = next(c for c in market.result.changes if c.zone == "BE")
+    assert price.value["BE"] == round(be.avg_price_change_eur_mwh, 1)
+    assert price.value["BE"] > 0
     assert price.formula is not None
-    assert "75" in price.formula
+    assert "CO2 at 130 EUR/t" in price.formula
+    assert zonal.ZONAL_VERSION in result.engines
+    assert "merit-order-rule-v1" not in result.engines
     assert result.outputs.overloaded_lines.value is None
     assert result.load_flow is None
+    # The cost is for the 24 h of the spec, not for one year.
     cost = result.outputs.elia_cost_eur
-    assert cost.period_hours == 8760
+    assert cost.period_hours == 24
     loss = next(i for i in cost.breakdown if i.item.startswith("Grid-loss"))
     assert loss.url
-    assert loss.value == round(price.value["BE"] * costs.LOSSES_MWH_YEAR)
+    base = next(z for z in market.result.baseline.zones if z.zone == "BE")
+    risk = next(z for z in market.result.risk.zones if z.zone == "BE")
+    hourly = [
+        r - b for r, b in zip(risk.hourly_price_eur_mwh, base.hourly_price_eur_mwh, strict=True)
+    ]
+    assert loss.value == round(sum(hourly) * costs.LOSSES_MWH_HOUR)
     assert cost.value == loss.value
     assert result.actions.actions[0].owner == "Energy Procurement"
     assert result.actions.actions[0].eur_at_stake == loss.value
+    assert "period of the price shock" in result.actions.actions[0].action
+    names = {a.name for a in result.assumptions}
+    assert {"zonal_model", "marginal_costs", "grid_loss_purchases", "duration"} <= names
+    assert not {"gas_emission_factor", "base_co2_price", "base_gas_marginal_cost"} & names
+
+
+def test_grid_loss_cost_counts_each_hour_of_the_duration() -> None:
+    change = costs.LossPriceChange(hourly_eur_mwh=[1.0, 2.0, 3.0, 4.0, 5.0, 6.0], model="m")
+
+    # 5.5 h: the first five hours, and half of the sixth.
+    short = costs.compute(None, 5.5, loss_price=change)
+    assert short.period_hours == 5.5
+    assert short.elia_cost_eur == round(costs.LOSSES_MWH_HOUR * (1 + 2 + 3 + 4 + 5 + 3))
+    assert not any("solves the first" in note for note in short.notes)
+
+    # 10 h: the six solved hours, then their average change for the other four hours.
+    long = costs.compute(None, 10, loss_price=change)
+    assert long.elia_cost_eur == round(costs.LOSSES_MWH_HOUR * (21 + 4 * 3.5))
+    assert any("solves the first 6 h" in note for note in long.notes)
+    item = long.breakdown[0]
+    assert "+ 4 h after them" in item.formula
 
 
 def test_price_shock_with_no_value_gives_no_number() -> None:
@@ -349,7 +393,8 @@ def test_a_calm_case_gives_one_monitor_action() -> None:
 
     assert [a.kind for a in result.actions.actions] == ["monitor"]
     assert result.actions.eur_at_stake_total is None
-    assert "no measurable operating cost" in result.headline
+    assert result.outputs.elia_cost_eur.value == 0
+    assert "no operating cost for Elia" in result.headline
 
 
 def test_followup_rules_change_only_what_the_message_asks() -> None:
@@ -404,7 +449,7 @@ def test_every_run_reports_model_origin_and_sourced_assumptions() -> None:
     )
 
     assert result.data_origin == "model"
-    assert result.model_version == "scenario-engine-v2"
+    assert result.model_version == "scenario-engine-v3"
     assert result.spec_version == "scenario-spec-v3"
     assert result.assumptions
     assert all(a.source for a in result.assumptions)
@@ -440,7 +485,7 @@ def test_http_draft_run_and_followup(client: TestClient) -> None:
         "tariff_eur_mwh",
     }
     assert result["engine_version"]
-    assert result["actions"]["model_version"] == "actions-v1"
+    assert result["actions"]["model_version"] == "actions-v2"
 
     follow = client.post(
         "/v1/scenario/followup",

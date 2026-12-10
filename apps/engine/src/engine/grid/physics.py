@@ -209,7 +209,7 @@ def tso_of(country: str | None, lat: float, lon: float) -> str:
 
 
 #: Average German redispatch cost 2024 (BNetzA/SMARD: EUR 3.071 bn for 30.3 TWh), the cost basis of
-#: elia-cost-v2; used for each TSO, because Elia and 50Hertz publish no per-MWh value.
+#: elia-cost-v3; used for each TSO, because Elia and 50Hertz publish no per-MWh value.
 REDISPATCH_EUR_MWH = 3_071_000_000 / 30_319_000
 
 # --- Interconnector outage (interconnector-outage-v1) -------------------------------------------

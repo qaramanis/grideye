@@ -288,7 +288,9 @@ def _rules(
         why = {
             "co2_eur_t": "value in the text" if co2 is not None else f"presets {presets} EUR/t",
             "gas_price_factor": (
-                "value in the text" if gas is not None else "not stated (the gas cost of today)"
+                "value in the text"
+                if gas is not None
+                else "not stated (the gas cost of the market model)"
             ),
             "duration_hours": "default 1 week",
             "conditions": "default normal",

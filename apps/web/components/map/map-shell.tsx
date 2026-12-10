@@ -3,7 +3,7 @@
 import "./map.css";
 
 import { useQuery } from "@tanstack/react-query";
-import { Crosshair, Globe, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
+import { Crosshair, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 import dynamic from "next/dynamic";
 import { type CSSProperties, useCallback, useState } from "react";
 import { MapProvider } from "react-map-gl/maplibre";
@@ -11,10 +11,12 @@ import { ChatWidget } from "@/components/chat/chat-widget";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
 import { eventQueries } from "@/lib/queries/events";
-import { type WeatherItem, type WeatherKind, weatherQueries } from "@/lib/queries/weather";
+import { outageQueries } from "@/lib/queries/outages";
+import { weatherQueries } from "@/lib/queries/weather";
 import {
   AssetInspectorCard,
   type BelgiumGridData,
+  type CameraTarget,
   type InspectedAsset,
 } from "./belgium-grid-layers";
 import { InterventionDrawer } from "./intervention-drawer";
@@ -22,23 +24,30 @@ import { MapLegend } from "./map-legend";
 import { ScenarioPicker } from "./scenario-picker";
 import { useSimulation } from "./simulation-context";
 import { SimulationTimeline } from "./simulation-timeline";
+import { shownWeather, weatherHazards } from "./weather-layers";
 
 function MapLoading() {
   return (
     <div className="absolute inset-0 grid animate-in place-items-center pl-(--map-cover) text-sm text-muted-foreground delay-300 duration-200 fill-mode-backwards fade-in">
-      Loading Belgium transmission grid map…
+      Loading the map…
     </div>
   );
 }
 
-/** The hazards that the map draws now, for the legend (weather-layers.tsx). */
-function weatherKinds(items: WeatherItem[]): WeatherKind[] {
-  return [...new Set(items.filter((item) => item.show !== "noise").map((item) => item.kind))];
-}
+/** The three views of the map: the camera moves to the area. */
+const VIEWS: { kind: CameraTarget["kind"]; label: string; title: string }[] = [
+  { kind: "belgium", label: "Belgium", title: "Show Belgium (Elia)" },
+  {
+    kind: "elia_group",
+    label: "Elia Group",
+    title: "Show Belgium and the 50Hertz area in Germany",
+  },
+  { kind: "central_europe", label: "Europe", title: "Show the grid of Central Europe" },
+];
 
 const MapView = dynamic(() => import("./map-view"), { ssr: false, loading: MapLoading });
 
-/** The home page map shell: Belgium Elia infrastructure and the stored scenarios. */
+/** The live map with its controls: the scenario bar, the legend with the layers, the item panel. */
 export function MapShell() {
   const { state: sidebarState, isMobile } = useSidebar();
   const cover = isMobile
@@ -91,14 +100,16 @@ export function MapShell() {
     staleTime: 300_000,
   });
 
-  // The active events with a point, as radius circles (europe-grid-layers.tsx).
+  // The active events with a point (europe-grid-layers.tsx).
   const eventsQuery = useQuery(eventQueries.map());
   const mapEvents = eventsQuery.data?.items ?? [];
+
+  // The ENTSO-E outages of the time now (outage-layers.tsx): rings on plants, dashed lines.
+  const outagesQuery = useQuery(outageQueries.map());
 
   // The extreme-weather forecast (weather-layers.tsx): the items at Prepare or higher are drawn.
   const weatherQuery = useQuery(weatherQueries.map());
   const weatherItems = weatherQuery.data?.items ?? [];
-  const weatherShown = weatherItems.filter((item) => item.show !== "noise").length;
 
   const [inspectedAsset, setInspectedAsset] = useState<InspectedAsset | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
@@ -121,7 +132,6 @@ export function MapShell() {
     };
   }, []);
 
-  const summary = gridQuery.data?.summary;
   const showTimeline = simStage > 0 && scenario !== null && scenario.storyKey !== null;
 
   return (
@@ -144,17 +154,19 @@ export function MapShell() {
             onSelectPin={selectPinAndFocus}
             cameraTarget={cameraTarget}
             onInspectAsset={setInspectedAsset}
+            selectedEventId={inspectedAsset?.eventId ?? null}
             events={mapEvents}
             weather={weatherItems}
+            outages={outagesQuery.data}
           />
         ) : (
           <MapLoading />
         )}
 
-        {/* Floating Top-Left Cloudflare-Style Scenario & Layer Control Bar */}
+        {/* Top left: the scenario of the map, and the three views */}
         <div
           style={{ left: `calc(${cover} + 0.75rem)` }}
-          className="absolute top-3 z-10 flex max-w-[calc(100%-22rem)] flex-wrap items-center gap-1.5 rounded-lg border border-border-strong bg-card px-2.5 py-1.5 shadow-sm max-md:left-3 max-md:max-w-[calc(100%-1.5rem)]"
+          className="absolute top-3 z-10 flex max-w-[calc(100%-22rem)] flex-wrap items-center gap-1.5 rounded-lg border border-border-strong bg-card px-2 py-1.5 shadow-sm max-md:left-3 max-md:max-w-[calc(100%-1.5rem)]"
         >
           {/* Scenario picker: the demo stories and the engine runs (TASKS.md T7.15) */}
           <ScenarioPicker
@@ -174,7 +186,7 @@ export function MapShell() {
               size="sm"
               disabled={!scenario}
               onClick={() => startSimulation()}
-              className="h-7 gap-1.5 rounded-md bg-brand-orange px-2.5 text-xs font-semibold text-white hover:bg-warning"
+              className="h-7 gap-1.5 px-2.5 text-xs"
             >
               <Play className="size-3.5" />
               Simulate
@@ -195,107 +207,66 @@ export function MapShell() {
                 {visiblePins.length} posts
               </span>
               {simStage < 3 ? (
-                <Button size="xs" variant="secondary" onClick={() => setAutoPlay((p) => !p)} className="h-7 gap-1">
+                <Button
+                  size="xs"
+                  variant="secondary"
+                  onClick={() => setAutoPlay((p) => !p)}
+                  className="h-7 gap-1"
+                >
                   {autoPlay ? <Pause className="size-3" /> : <Play className="size-3" />}
                   {autoPlay ? "Pause" : "Play"}
                 </Button>
               ) : null}
               {simStage < 3 ? (
                 <Button size="xs" onClick={nextStage} className="h-7 gap-1">
-                  <SkipForward className="size-3" />
-                  S{simStage + 1}/3
+                  <SkipForward className="size-3" />S{simStage + 1}/3
                 </Button>
               ) : null}
-              <Button size="xs" variant="outline" onClick={() => fly({ kind: "incident" })} className="h-7 gap-1">
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => fly({ kind: "incident" })}
+                className="h-7 gap-1"
+              >
                 <Crosshair className="size-3" />
                 Target
               </Button>
-              <Button size="xs" variant="ghost" onClick={resetSimulation} className="h-7 px-1.5" title="Reset">
+              <Button
+                size="xs"
+                variant="ghost"
+                onClick={resetSimulation}
+                className="h-7 px-1.5"
+                title="Reset"
+              >
                 <RotateCcw className="size-3.5" />
               </Button>
             </>
           )}
 
-          <span className="h-4 w-px bg-border max-xl:hidden" />
+          <span className="h-4 w-px bg-border max-lg:hidden" />
 
-          <div className="flex items-center gap-1 max-xl:hidden">
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={() => fly({ kind: "belgium" })}
-              className="h-7 px-2 text-[11px]"
-              title="Zoom to Belgium (Elia)"
-            >
-              BE
-            </Button>
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={() => fly({ kind: "elia_group" })}
-              className="h-7 px-2 text-[11px]"
-              title="Zoom to Elia Group (Belgium + 50Hertz Germany)"
-            >
-              Elia + 50Hz
-            </Button>
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={() => fly({ kind: "central_europe" })}
-              className="h-7 gap-1 px-2 text-[11px]"
-              title="Zoom out to connected Central Europe grid"
-            >
-              <Globe className="size-3" />
-              Europe
-            </Button>
-          </div>
-
-          {/* Color-Swatched Infrastructure Layer Toggles */}
-          <div className="flex flex-wrap items-center gap-1 text-xs max-xl:hidden">
-            {(
-              [
-                ["activeLines", "380/220kV", "bg-[#0051c3]"],
-                ["europeGrid", "Central Europe", "bg-[#1660ca]"],
-                [
-                  "events",
-                  eventsQuery.isError
-                    ? "Events (offline)"
-                    : `Events${eventsQuery.data ? ` ${mapEvents.length}` : ""}`,
-                  "bg-critical",
-                ],
-                [
-                  "weather",
-                  weatherQuery.isError
-                    ? "Weather (offline)"
-                    : `Weather${weatherQuery.data ? ` ${weatherShown}` : ""}`,
-                  "bg-warning",
-                ],
-                ["dsoNetwork", "DSO+150kV", "bg-[#0d9488]"],
-                ["windSolar", "Wind/PV", "bg-[#06b6d4]"],
-                ["inactiveLines", "Inactive", "bg-muted-foreground"],
-                ["plants", `Plants ${summary?.plants ?? ""}`, "bg-[#6d28d9]"],
-                ["substations", "Nodes", "border border-foreground bg-card"],
-              ] as const
-            ).map(([key, label, swatch]) => (
+          {/* The views: one joined control, text only */}
+          <div
+            role="group"
+            aria-label="Map view"
+            className="flex items-center overflow-hidden rounded-md border border-border-strong max-lg:hidden"
+          >
+            {VIEWS.map((view) => (
               <button
-                key={key}
+                key={view.kind}
                 type="button"
-                onClick={() => setToggles((t) => ({ ...t, [key]: !t[key] }))}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${toggles[key]
-                  ? "border-primary-border bg-primary-subtle text-primary"
-                  : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
-                  }`}
+                title={view.title}
+                onClick={() => fly({ kind: view.kind })}
+                className="h-7 cursor-pointer border-l border-border px-2.5 text-xs font-medium text-foreground-soft first:border-l-0 hover:bg-muted hover:text-foreground active:bg-secondary-hover"
               >
-                <span className={`size-2 rounded-full ${swatch}`} />
-                {label}
+                {view.label}
               </button>
             ))}
           </div>
         </div>
 
-        {/* Idle: the Map Legend (bottom left). Simulation: the Compact SCADA Indicator HUD (right). */}
-        {simStage === 0 ? (
-          <MapLegend gridSummary={summary} weatherKinds={weatherKinds(weatherItems)} />
-        ) : (
+        {/* Simulation: the result drawer at the right (the legend is hidden, the map shows the result) */}
+        {simStage > 0 ? (
           <InterventionDrawer
             scenario={scenario}
             status={scenarioStatus}
@@ -312,7 +283,7 @@ export function MapShell() {
             onApproveAction={approveAction}
             onReset={resetSimulation}
           />
-        )}
+        ) : null}
 
         {/* The timeline of a story (synthetic posts). A run without a story has no timeline to show. */}
         {showTimeline && scenario ? (
@@ -331,12 +302,30 @@ export function MapShell() {
           />
         ) : null}
 
-        <AssetInspectorCard
-          asset={inspectedAsset}
-          cover={cover}
-          hasTimeline={showTimeline}
-          onClose={() => setInspectedAsset(null)}
-        />
+        {/* Bottom left: the legend with the layers, and next to it the panel of a clicked item */}
+        <div
+          className={`pointer-events-none absolute left-[calc(var(--map-cover)+0.75rem)] z-20 flex max-w-[calc(100%-var(--map-cover)-1.5rem)] items-end gap-2 transition-[left] duration-200 ease-drawer max-md:left-3 max-md:max-w-[calc(100%-1.5rem)] ${
+            showTimeline ? "bottom-32" : "bottom-3"
+          }`}
+        >
+          {simStage === 0 ? (
+            <MapLegend
+              toggles={toggles}
+              onToggle={(key) => setToggles((t) => ({ ...t, [key]: !t[key] }))}
+              events={eventsQuery.isError ? "offline" : eventsQuery.data ? mapEvents.length : null}
+              weather={
+                weatherQuery.isError
+                  ? "offline"
+                  : weatherQuery.data
+                    ? shownWeather(weatherItems).length
+                    : null
+              }
+              weatherHazards={weatherHazards(weatherItems)}
+              outages={{ data: outagesQuery.data, offline: outagesQuery.isError }}
+            />
+          ) : null}
+          <AssetInspectorCard asset={inspectedAsset} onClose={() => setInspectedAsset(null)} />
+        </div>
         <ChatWidget open={chatOpen} onOpenChange={setChatOpen} />
       </div>
     </MapProvider>

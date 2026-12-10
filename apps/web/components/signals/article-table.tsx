@@ -1,15 +1,11 @@
 "use client";
 
 // The table of the fetched items (the page /monitoring/signals): every article that a source gave, before
-// the pipeline filters it, newest first. TanStack Query owns the data in the browser: the first page
-// comes from the server render, the other pages from GET /api/articles. No data fetch in `useEffect`
-// (CLAUDE.md §10). The table shows only the title, the link and the outlet of an item (CLAUDE.md §8).
-import {
-  ARTICLE_PAGE_SIZES,
-  type ArticleListItem,
-  type ArticleStage,
-  GDELT_ATTRIBUTION,
-} from "@grideye/shared";
+// the pipeline filters it, newest first, with a filter bar above it. TanStack Query owns the data in the
+// browser: the first page comes from the server render, the other pages and the filtered pages from
+// GET /api/articles. No data fetch in `useEffect` (CLAUDE.md §10). The table shows only the title, the
+// link and the outlet of an item (CLAUDE.md §8).
+import { ARTICLE_PAGE_SIZES, type ArticleListItem, GDELT_ATTRIBUTION } from "@grideye/shared";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronDown,
@@ -19,59 +15,20 @@ import {
   ChevronsRight,
   CircleAlert,
 } from "lucide-react";
-import { useRef, useState } from "react";
-import { DataOriginBadge } from "@/components/data-origin-badge";
-import { SourceTierTag } from "@/components/source-tier";
+import { Fragment, useRef, useState } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { formatCount, formatUtcDate, formatUtcTime } from "@/lib/format";
-import { ARTICLE_FIRST_PAGE, type ArticlePage, articleQueries } from "@/lib/queries/articles";
+import { formatCount } from "@/lib/format";
+import {
+  ARTICLE_FIRST_PAGE,
+  type ArticleFilters,
+  type ArticlePage,
+  articleQueries,
+} from "@/lib/queries/articles";
 import { cn } from "@/lib/utils";
+import { ArticleFilterBar, hasArticleFilters } from "./article-filters";
+import { ArticleDayRow, ArticleRow, articleDay } from "./article-row";
 import { ArticleTableSkeleton } from "./article-table-skeleton";
-
-/** The rules of the pre-filter (`prefilter-v2`, apps/worker/src/enrich/prefilter.ts), in words. */
-const PREFILTER_RULES: Record<string, { passed: boolean; label: string }> = {
-  tracked_name: { passed: true, label: "names a tracked project or a TSO" },
-  grid_incident: { passed: true, label: "reports a grid incident" },
-  official_source: { passed: true, label: "official source with a signal" },
-  category_and_grid: { passed: true, label: "risk word and grid word" },
-  anchor_similarity: { passed: true, label: "close to a risk topic" },
-  no_grid_context: { passed: false, label: "no grid or energy word" },
-  no_risk_signal: { passed: false, label: "no risk word" },
-  no_signal: { passed: false, label: "no signal" },
-};
-
-const STAGES: Record<ArticleStage, string> = {
-  pending: "Waits for the pre-filter",
-  skipped: "Skipped",
-  embedded: "Passed",
-  clustered: "Passed",
-  classified: "Passed",
-  failed: "The enrich step failed",
-};
-
-/** What the pipeline did with the item: the result of the pre-filter, and its rule. */
-function PipelineCell({ item }: { item: ArticleListItem }) {
-  const rule = item.prefilterRule ? PREFILTER_RULES[item.prefilterRule] : undefined;
-  const skipped = item.stage === "skipped";
-  return (
-    <>
-      <span
-        className={cn(
-          skipped ? "text-muted-foreground" : "text-foreground",
-          item.stage === "failed" && "text-critical",
-        )}
-      >
-        {STAGES[item.stage]}
-      </span>
-      {rule ? (
-        <span className="block text-xs text-muted-foreground">{rule.label}</span>
-      ) : item.prefilterRule ? (
-        <span className="block font-mono text-xs text-muted-foreground">{item.prefilterRule}</span>
-      ) : null}
-    </>
-  );
-}
 
 function PageSizeSelect({ value, onChange }: { value: number; onChange: (value: number) => void }) {
   return (
@@ -98,13 +55,25 @@ function PageSizeSelect({ value, onChange }: { value: number; onChange: (value: 
   );
 }
 
+/** The items of a page in runs of one UTC day, in the order of the page. */
+function groupByDay(items: ArticleListItem[]): { day: string; items: ArticleListItem[] }[] {
+  const groups: { day: string; items: ArticleListItem[] }[] = [];
+  for (const item of items) {
+    const day = articleDay(item);
+    const last = groups.at(-1);
+    if (last?.day === day) last.items.push(item);
+    else groups.push({ day, items: [item] });
+  }
+  return groups;
+}
+
 export function ArticleTable() {
   const queryClient = useQueryClient();
   const [position, setPosition] = useState<ArticlePage>(ARTICLE_FIRST_PAGE);
   const topRef = useRef<HTMLDivElement>(null);
   const query = useQuery({
     ...articleQueries.page(position),
-    // The rows of the last page stay in the table while the new page loads.
+    // The rows of the last page stay in the table while the new page or the new filter loads.
     placeholderData: keepPreviousData,
   });
 
@@ -134,14 +103,20 @@ export function ArticleTable() {
     );
   }
 
-  const { items, total, sources, live } = query.data;
-  const lastPage = Math.max(1, Math.ceil(total / position.pageSize));
+  const { items, total, all, live, options } = query.data;
+  const sources = options.sources.length;
+  const { result, rule, language, sourceId, tier, pageSize } = position;
+  const filters: ArticleFilters = { result, rule, language, sourceId, tier };
+  const filtered = hasArticleFilters(filters);
+  const lastPage = Math.max(1, Math.ceil(total / pageSize));
   // A page after the end (the total got smaller) shows the last page.
   const page = Math.min(position.page, lastPage);
-  const first = total === 0 ? 0 : (page - 1) * position.pageSize + 1;
-  const last = Math.min(page * position.pageSize, total);
+  const first = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const last = Math.min(page * pageSize, total);
   const showsGdelt = items.some((item) => item.sourceKind === "gdelt");
 
+  // A new filter starts again at the first page, with the same page size.
+  const setFilters = (next: ArticleFilters) => setPosition({ ...next, page: 1, pageSize });
   const goTo = (target: number) => {
     setPosition({ ...position, page: Math.min(Math.max(1, target), lastPage) });
     // After a click at the bottom of a long page, the new page starts at the top of the table.
@@ -155,7 +130,7 @@ export function ArticleTable() {
     void queryClient.prefetchQuery(articleQueries.page({ ...position, page: target }));
   };
 
-  if (total === 0) {
+  if (all === 0) {
     return (
       <div className="mt-6 rounded-xl border bg-card px-5 py-8 sm:px-6">
         <p className="font-semibold tracking-[-0.01em]">No items yet.</p>
@@ -168,181 +143,172 @@ export function ArticleTable() {
   }
 
   return (
-    <div ref={topRef} className="scroll-mt-14">
-      <p className="mt-2 text-base leading-normal text-foreground-soft">
-        {formatCount(total)} items from {formatCount(sources)}{" "}
-        {sources === 1 ? "source" : "sources"}, as the sources gave them, before the pipeline
-        filters them.{live === total ? " All items are live data." : null}
+    <div>
+      {/* The sentence gives the count of the table: all items, or the items that match the filters. */}
+      <p className="mt-2 text-base leading-normal text-foreground-soft" aria-live="polite">
+        {filtered ? (
+          <>
+            {formatCount(total)} of {formatCount(all)} items match the filters.
+          </>
+        ) : (
+          <>
+            {formatCount(all)} items from {formatCount(sources)}{" "}
+            {sources === 1 ? "source" : "sources"}, as the sources gave them, before the pipeline
+            filters them.
+          </>
+        )}
+        {live === all ? " All items are live data." : null}
       </p>
 
+      <ArticleFilterBar filters={filters} options={options} onChange={setFilters} />
+
       {query.isError ? (
-        <Alert className="mt-6">
+        <Alert className="mt-4">
           <CircleAlert aria-hidden="true" />
           <AlertTitle>The page did not load.</AlertTitle>
           <AlertDescription>The table shows the last page that loaded.</AlertDescription>
         </Alert>
       ) : null}
 
-      <div className="mt-6 overflow-hidden rounded-xl border bg-card">
-        <div className="overflow-x-auto">
-          <table
-            className={cn(
-              "w-full min-w-[56rem] text-left text-sm transition-opacity duration-200 ease-out",
-              query.isPlaceholderData && "opacity-60",
-            )}
-            aria-busy={query.isPlaceholderData}
-          >
-            <caption className="sr-only">
-              Fetched items, page {page} of {lastPage}, newest first
-            </caption>
-            <thead className="border-b bg-secondary text-xs text-muted-foreground">
-              <tr>
-                <th scope="col" className="w-32 px-4 py-2.5 font-medium">
-                  Published
-                </th>
-                <th scope="col" className="min-w-72 px-4 py-2.5 font-medium">
-                  Title
-                </th>
-                <th scope="col" className="w-56 px-4 py-2.5 font-medium">
-                  Source
-                </th>
-                <th scope="col" className="w-20 px-4 py-2.5 font-medium">
-                  Language
-                </th>
-                <th scope="col" className="w-52 px-4 py-2.5 font-medium">
-                  Pre-filter
-                </th>
-                <th scope="col" className="w-32 px-4 py-2.5 font-medium">
-                  Fetched
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {items.map((item) => (
-                <tr key={item.id} className="align-top transition-colors hover:bg-muted">
-                  <td className="px-4 py-2.5 whitespace-nowrap tabular-nums">
-                    {item.publishedAt ? (
-                      <>
-                        {formatUtcDate(item.publishedAt)}
-                        <span className="block text-xs text-muted-foreground">
-                          {formatUtcTime(item.publishedAt)}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-muted-foreground">No date</span>
-                    )}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <a
-                      href={item.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-medium text-pretty text-foreground underline-offset-[3px] hover:text-primary hover:underline"
-                    >
-                      {item.title}
-                    </a>
-                    {item.dataOrigin !== "live" ? (
-                      <DataOriginBadge origin={item.dataOrigin} className="ml-2 align-middle" />
-                    ) : null}
-                    {item.outlet ? (
-                      <span className="block text-xs text-muted-foreground">{item.outlet}</span>
-                    ) : null}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <span className="flex items-start gap-1.5">
-                      <SourceTierTag tier={item.sourceTier} className="mt-0.5 shrink-0" />
-                      <span className="text-foreground-soft">{item.sourceName}</span>
-                    </span>
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-xs text-foreground-soft uppercase">
-                    {item.language ?? "—"}
-                  </td>
-                  <td className="px-4 py-2.5">
-                    <PipelineCell item={item} />
-                  </td>
-                  <td className="px-4 py-2.5 whitespace-nowrap tabular-nums text-foreground-soft">
-                    {formatUtcDate(item.fetchedAt)}
-                    <span className="block text-xs text-muted-foreground">
-                      {formatUtcTime(item.fetchedAt)}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <nav
-          aria-label="Pages of the table"
-          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t px-4 py-2.5"
-        >
-          <PageSizeSelect
-            value={position.pageSize}
-            onChange={(pageSize) => setPosition({ page: 1, pageSize })}
-          />
-          <div className="flex items-center gap-3">
-            <p className="text-[0.8125rem] text-muted-foreground tabular-nums" aria-live="polite">
-              {formatCount(first)}–{formatCount(last)} of {formatCount(total)}
+      <div ref={topRef} className="mt-4 scroll-mt-14 overflow-hidden rounded-xl border bg-card">
+        {total === 0 ? (
+          <div className="px-5 py-8 sm:px-6">
+            <p className="font-semibold tracking-[-0.01em]">No item matches these filters.</p>
+            <p className="mt-1 max-w-[60ch] text-sm leading-relaxed text-pretty text-muted-foreground">
+              Remove a filter, or clear all of them to see the {formatCount(all)} items.
             </p>
-            <div className="flex items-center gap-1">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                aria-label="First page"
-                disabled={page === 1}
-                onClick={() => goTo(1)}
-              >
-                <ChevronsLeft aria-hidden="true" />
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                aria-label="Previous page"
-                disabled={page === 1}
-                onPointerEnter={() => prefetch(page - 1)}
-                onFocus={() => prefetch(page - 1)}
-                onClick={() => goTo(page - 1)}
-              >
-                <ChevronLeft aria-hidden="true" />
-              </Button>
-              <span className="px-2 text-[0.8125rem] text-foreground-soft tabular-nums">
-                Page {formatCount(page)} of {formatCount(lastPage)}
-              </span>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                aria-label="Next page"
-                disabled={page === lastPage}
-                onPointerEnter={() => prefetch(page + 1)}
-                onFocus={() => prefetch(page + 1)}
-                onClick={() => goTo(page + 1)}
-              >
-                <ChevronRight aria-hidden="true" />
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                aria-label="Last page"
-                disabled={page === lastPage}
-                onPointerEnter={() => prefetch(lastPage)}
-                onFocus={() => prefetch(lastPage)}
-                onClick={() => goTo(lastPage)}
-              >
-                <ChevronsRight aria-hidden="true" />
-              </Button>
-            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="mt-4"
+              onClick={() => setFilters({})}
+            >
+              Clear filters
+            </Button>
           </div>
-        </nav>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table
+                className={cn(
+                  "w-full min-w-[50rem] table-fixed text-left text-sm transition-opacity duration-200 ease-out",
+                  query.isPlaceholderData && "opacity-60",
+                )}
+                aria-busy={query.isPlaceholderData}
+              >
+                <caption className="sr-only">
+                  {filtered ? "Fetched items that match the filters" : "Fetched items"}, page {page}{" "}
+                  of {lastPage}, newest first. The times are UTC.
+                </caption>
+                <thead className="border-b bg-secondary text-xs text-muted-foreground">
+                  <tr>
+                    <th scope="col" className="w-20 py-2.5 pr-2 pl-4 font-medium">
+                      Published
+                    </th>
+                    <th scope="col" className="px-4 py-2.5 font-medium">
+                      Item
+                    </th>
+                    <th scope="col" className="w-48 px-4 py-2.5 font-medium xl:w-52">
+                      Pre-filter
+                    </th>
+                    <th scope="col" className="w-48 px-4 py-2.5 font-medium xl:w-64">
+                      Source
+                    </th>
+                    <th scope="col" className="w-28 py-2.5 pr-4 pl-2 text-right font-medium">
+                      Fetched
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {groupByDay(items).map((group) => (
+                    <Fragment key={group.day}>
+                      <ArticleDayRow day={group.day} />
+                      {group.items.map((item) => (
+                        <ArticleRow key={item.id} item={item} />
+                      ))}
+                    </Fragment>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <nav
+              aria-label="Pages of the table"
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t px-4 py-2.5"
+            >
+              <PageSizeSelect
+                value={pageSize}
+                onChange={(size) => setPosition({ ...filters, page: 1, pageSize: size })}
+              />
+              <div className="flex items-center gap-3">
+                <p
+                  className="text-[0.8125rem] text-muted-foreground tabular-nums"
+                  aria-live="polite"
+                >
+                  {formatCount(first)}–{formatCount(last)} of {formatCount(total)}
+                </p>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="First page"
+                    disabled={page === 1}
+                    onClick={() => goTo(1)}
+                  >
+                    <ChevronsLeft aria-hidden="true" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Previous page"
+                    disabled={page === 1}
+                    onPointerEnter={() => prefetch(page - 1)}
+                    onFocus={() => prefetch(page - 1)}
+                    onClick={() => goTo(page - 1)}
+                  >
+                    <ChevronLeft aria-hidden="true" />
+                  </Button>
+                  <span className="px-2 text-[0.8125rem] text-foreground-soft tabular-nums">
+                    Page {formatCount(page)} of {formatCount(lastPage)}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Next page"
+                    disabled={page === lastPage}
+                    onPointerEnter={() => prefetch(page + 1)}
+                    onFocus={() => prefetch(page + 1)}
+                    onClick={() => goTo(page + 1)}
+                  >
+                    <ChevronRight aria-hidden="true" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    aria-label="Last page"
+                    disabled={page === lastPage}
+                    onPointerEnter={() => prefetch(lastPage)}
+                    onFocus={() => prefetch(lastPage)}
+                    onClick={() => goTo(lastPage)}
+                  >
+                    <ChevronsRight aria-hidden="true" />
+                  </Button>
+                </div>
+              </div>
+            </nav>
+          </>
+        )}
       </div>
 
       <p className="mt-4 max-w-[72ch] text-xs leading-relaxed text-pretty text-muted-foreground">
         The table shows the title, the link and the outlet of each item. The text of the articles
         stays internal. The pre-filter is the first step of the pipeline: it uses rules, not Claude,
-        and only the items that pass go on to the events.
+        and only the items that pass go on to the events. The times are UTC.
         {showsGdelt ? (
           <>
             {" "}

@@ -44,6 +44,8 @@ function doneText(step: ChatStep): string {
   switch (step.name) {
     case "find_events":
       return "Looked for the event";
+    case "find_weather_forecasts":
+      return "Looked for the weather forecast";
     case "draft_scenarios":
       return "Drafted with the engine rules";
     case "get_scenario_details":

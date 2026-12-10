@@ -40,8 +40,9 @@ What pops up and what is noise follows the user's rules heatmap (GridEye_Rules_H
     Prepare          -> on the map and in the event alerts
     Watch            -> noise: listed with its reason, off the map unless "show noise" is ticked
 
-The job runs daily on GitHub Actions (``.github/workflows/weather-forecast.yml``) and stores one
-``market_ingest_runs`` row (source ``wx-forecast``). The API only reads it; the last result is also kept as
+Run it by hand with ``--store`` to store one ``market_ingest_runs`` row (source ``wx-forecast``); the GitHub
+Action is removed (2026-12-10). The team stack runs a TypeScript port of this module in its worker
+(``apps/worker/src/weather/``). The API only reads it; the last result is also kept as
 ``data/wx_forecast_latest.json`` so the map works without a database. Nothing here is synthetic: every item is a
 real forecast, labelled ``data_origin: "model"``.
 """
@@ -579,7 +580,7 @@ def latest(db=None) -> dict:
         res = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     if res is None:
         return {"status": "not_run", "version": VERSION, "data_origin": "model", "items": [], "counts": {"popup": 0, "map": 0, "noise": 0, "total": 0},
-                "note": "No forecast stored yet. The GitHub Actions job 'Weather forecast' builds it daily."}
+                "note": "No forecast stored yet. Run python -m app.risk.weather_forecast --store."}
     now = datetime.now(UTC)
     gen = datetime.fromisoformat(res["generated_at"])
     age = (now - gen).total_seconds() / 3600

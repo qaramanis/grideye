@@ -81,6 +81,27 @@ def test_specs_map_to_zonal_cases() -> None:
     assert winter.risk.plants_out == ["DOEL 4"]
     assert winter.risk.availability_factors == {"Wind": 0.2}
 
+    # The duration of the person is the truth: each hour, up to one week.
+    def hours(duration: float) -> int | None:
+        spec = {
+            "type": "price_policy",
+            "title": "CO2",
+            "duration_hours": duration,
+            "params": {"co2_eur_t": 100},
+        }
+        case, _ = to_request(req(spec))
+        return case.hours if case is not None else None
+
+    assert hours(4) == 4
+    assert hours(4.5) == 5
+    assert hours(168) == 168
+    assert hours(8760) == 168
+    no_price, why_not = to_request(
+        req({"type": "price_policy", "title": "Policy", "params": {"legal_stage": "adopted"}})
+    )
+    assert no_price is None
+    assert why_not
+
 
 def test_http_scenario_zonal(client: TestClient) -> None:
     body = {

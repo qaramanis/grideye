@@ -62,8 +62,10 @@ grideye/
 
 ```bash
 cp .env.example .env    # set POSTGRES_PASSWORD, ENGINE_RO_PASSWORD, ADMIN_TOKEN (optional: ANTHROPIC_API_KEY)
-docker compose up --build -d
+docker compose --profile web up --build -d
 ```
+
+In development, start the stack without the web container (`docker compose up --build -d`) and run the web on the host with `pnpm --filter web dev`: each change shows at once, with no image build.
 
 | Service | Host Port (default) | Purpose |
 |---|---:|---|

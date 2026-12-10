@@ -69,6 +69,35 @@ export function formatUtcTime(iso: string): string {
   return `${TIME.format(new Date(iso))} UTC`;
 }
 
+/** `17:15` (UTC time with no unit: the view says one time that its times are UTC) */
+export function formatUtcClock(iso: string): string {
+  return TIME.format(new Date(iso));
+}
+
+const LONG_DATE = new Intl.DateTimeFormat("en-GB", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/** `Wednesday, 9 December 2026` (UTC date) */
+export function formatUtcLongDate(iso: string): string {
+  return LONG_DATE.format(new Date(iso));
+}
+
+const LANGUAGE = new Intl.DisplayNames("en-GB", { type: "language", fallback: "code" });
+
+/** `English` for `en`. A code that is not a language code stays as it is. */
+export function formatLanguage(code: string): string {
+  try {
+    return LANGUAGE.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
 const NUMBER = new Intl.NumberFormat("en-GB");
 
 export function formatCount(value: number): string {
@@ -77,14 +106,18 @@ export function formatCount(value: number): string {
 
 const REGION = new Intl.DisplayNames("en-GB", { type: "region", fallback: "code" });
 
+/** `Belgium` for `BE`. A code that is not an ISO 3166 region code stays as it is. */
+export function formatCountry(code: string): string {
+  try {
+    return REGION.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
 /** `Kyiv, Ukraine`, `Germany` (not `Germany, DE`), `United Kingdom`. The country is an ISO 3166 code. */
 export function formatPlace(placeName: string | null, country: string | null): string {
-  let countryName = country;
-  try {
-    if (country) countryName = REGION.of(country) ?? country;
-  } catch {
-    // Not a region code: show it as it is.
-  }
+  const countryName = country ? formatCountry(country) : country;
   if (!placeName) return countryName ?? "";
   if (!countryName || placeName.toLowerCase() === countryName.toLowerCase()) return placeName;
   return `${placeName}, ${countryName}`;

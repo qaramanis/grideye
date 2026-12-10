@@ -19,7 +19,7 @@ import {
   type ScenarioDrafter,
   toScenarioSpecs,
 } from "@grideye/ai";
-import { event, project, simRun } from "@grideye/db";
+import { event, observation, project, series, simRun, weatherItem, weatherRun } from "@grideye/db";
 import {
   ENGINE_PATHS,
   type EventContext,
@@ -52,7 +52,7 @@ import {
   scenarioRunListResponseSchema,
   TRACKED_PROJECTS,
 } from "@grideye/shared";
-import { and, desc, eq, ilike, ne, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, ne, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { ScenarioDraftAnswer, ScenarioRunAnswer } from "@/lib/queries/scenarios";
 import { getDb } from "./db";
@@ -263,13 +263,52 @@ async function trackedProjects(): Promise<{
   };
 }
 
+/** The load series of each country of the grid model (`<cc>.load`, total load in MW). */
+const LOAD_SERIES = ["be.load", "de.load", "fr.load", "nl.load"] as const;
+/** A stored load older than this is not the load of now: the engine then balances to its own generation. */
+const LOAD_MAX_AGE_HOURS = 24;
+
 /**
- * The stored load of each country. No source stores a load series yet (TASKS.md T1.11, Elia Open Data):
- * the engine then balances the load of each country to the generation of its own model, and it gives no
- * tariff effect. Read the newest `observation` of the load series here when that source exists.
+ * The stored load of each country: the newest `observation` of its load series at or before now
+ * (`grid-load-v1`). Now these are the series of the market snapshot (DE, FR, NL; Energy-Charts, 24 Nov to
+ * 10 Dec 2026, `data_origin` reference). No source stores the Belgian load yet (TASKS.md T1.11), so the
+ * tariff effect stays off. A country with no value, or a value older than LOAD_MAX_AGE_HOURS, is left
+ * out: the engine then balances the load of that country to the generation of its own model.
  */
-function gridContext(): { grid: GridContext; loadCountries: string[] } {
-  return { grid: {}, loadCountries: [] };
+async function gridContext(now: Date = new Date()): Promise<{
+  grid: GridContext;
+  loadCountries: string[];
+  loadAsOf: string | null;
+}> {
+  const rows = await getDb()
+    .select({
+      key: series.key,
+      value: sql<number | null>`(
+        select ${observation.value} from ${observation}
+        where ${observation.seriesId} = ${series.id} and ${observation.ts} <= ${now.toISOString()}
+        order by ${observation.ts} desc limit 1)`,
+      ts: sql<string | null>`(
+        select ${observation.ts} from ${observation}
+        where ${observation.seriesId} = ${series.id} and ${observation.ts} <= ${now.toISOString()}
+        order by ${observation.ts} desc limit 1)`,
+    })
+    .from(series)
+    .where(inArray(series.key, [...LOAD_SERIES]));
+  const live: Record<string, number> = {};
+  let oldest: Date | null = null;
+  for (const row of rows) {
+    if (row.value === null || row.ts === null || !(Number(row.value) > 0)) continue;
+    const at = new Date(row.ts);
+    if (now.getTime() - at.getTime() > LOAD_MAX_AGE_HOURS * 3_600_000) continue;
+    live[row.key.slice(0, 2).toUpperCase()] = Math.round(Number(row.value));
+    if (!oldest || at < oldest) oldest = at;
+  }
+  const loadCountries = Object.keys(live).sort();
+  return {
+    grid: loadCountries.length > 0 ? { live_load_mw: live } : {},
+    loadCountries,
+    loadAsOf: oldest ? oldest.toISOString() : null,
+  };
 }
 
 // ─── Draft, follow-up, run ──────────────────────────────────────────────────────────────────────
@@ -312,7 +351,97 @@ function placeContext(place: DraftPlace, text: string | undefined): EventContext
   };
 }
 
-async function draftWithRules(body: ScenarioDraftBody, place?: DraftPlace) {
+/**
+ * A stored weather forecast item (wx-forecast-v1) as the start of a scenario (`scenario-chat-v6`). Code
+ * writes its title and summary from the stored values; the engine looks for the grid assets near its
+ * point. It has no event id: a forecast is not a news event, and the run has no evidence gate.
+ */
+export interface WeatherStart {
+  context: EventContext;
+  /** The forecast facts for Claude, copied from the stored item. */
+  facts: {
+    id: string;
+    hazard: string;
+    place: string;
+    country: string;
+    day: string;
+    probability_pct: number;
+    severe_pct: number;
+    ics: number;
+    validation: string;
+    threshold: string;
+    sop_level: string | null;
+    sop_rule: string | null;
+    forecast_made_at: string;
+    note: string;
+  };
+}
+
+/** The item of the newest run that succeeded and has this key. Null: no stored item has it. */
+export async function loadWeatherStart(key: string): Promise<WeatherStart | null> {
+  const [row] = await getDb()
+    .select({
+      key: weatherItem.key,
+      label: weatherItem.label,
+      place: weatherItem.place,
+      country: weatherItem.country,
+      day: weatherItem.day,
+      pct: weatherItem.pct,
+      severePct: weatherItem.severePct,
+      ics: weatherItem.ics,
+      validation: weatherItem.validation,
+      rule: weatherItem.rule,
+      level: sql<string | null>`${weatherItem.sop}->>'level'`,
+      ruleId: sql<string | null>`${weatherItem.sop}->>'ruleId'`,
+      lat: sql<number>`ST_Y(${weatherItem.location})`,
+      lon: sql<number>`ST_X(${weatherItem.location})`,
+      madeAt: weatherRun.startedAt,
+    })
+    .from(weatherItem)
+    .innerJoin(weatherRun, eq(weatherRun.id, weatherItem.runId))
+    .where(and(eq(weatherItem.key, key), eq(weatherRun.status, "succeeded")))
+    .orderBy(desc(weatherRun.startedAt))
+    .limit(1);
+  if (!row) return null;
+  const note =
+    "Model output. The probability is the share of the ensemble members that reach the threshold on that day: a forecast probability that the weather reaches it, not a probability that an asset fails.";
+  const level = row.level ? `, SOP level ${row.level}${row.ruleId ? ` (${row.ruleId})` : ""}` : "";
+  return {
+    context: {
+      id: null,
+      title: cut(`${row.label} forecast at ${row.place} (${row.country}) on ${row.day}`, 300),
+      summary: cut(
+        `GRIDEYE weather forecast (wx-forecast-v1): ${row.pct} % of the ensemble members reach the threshold on ${row.day} (${row.rule}); ${row.severePct} % reach the severe level. ICS ${row.ics}, validation ${row.validation}${level}. ${note}`,
+        2000,
+      ),
+      kind: "threat",
+      categories: ["weather_climate"],
+      evidence_status: null,
+      legal_stage: null,
+      lat: Number(row.lat),
+      lon: Number(row.lon),
+      location_precision: "city",
+    },
+    facts: {
+      id: row.key,
+      hazard: row.label,
+      place: row.place,
+      country: row.country,
+      day: row.day,
+      probability_pct: row.pct,
+      severe_pct: row.severePct,
+      ics: row.ics,
+      validation: row.validation,
+      threshold: row.rule,
+      sop_level: row.level,
+      sop_rule: row.ruleId,
+      forecast_made_at: row.madeAt.toISOString(),
+      note,
+    },
+  };
+}
+
+async function draftWithRules(body: ScenarioDraftBody, place?: DraftPlace, start?: EventContext) {
   const [loaded, projects] = await Promise.all([
     body.eventId ? loadEvent(body.eventId) : null,
     trackedProjects(),
@@ -320,7 +449,7 @@ async function draftWithRules(body: ScenarioDraftBody, place?: DraftPlace) {
   if (body.eventId && !loaded) throw new EventNotFoundError("the event does not exist");
   const request: ScenarioDraftRequest = {
     text: body.text || null,
-    event: loaded?.context ?? (place ? placeContext(place, body.text) : null),
+    event: loaded?.context ?? start ?? (place ? placeContext(place, body.text) : null),
     projects: projects.items,
     limit: DRAFT_LIMIT,
   };
@@ -344,8 +473,9 @@ async function draftWithRules(body: ScenarioDraftBody, place?: DraftPlace) {
 export async function draftScenarios(
   body: ScenarioDraftBody,
   place?: DraftPlace,
+  start?: EventContext,
 ): Promise<ScenarioDraftAnswer> {
-  return (await draftWithRules(body, place)).answer;
+  return (await draftWithRules(body, place, start)).answer;
 }
 
 let scenarioDrafter: ScenarioDrafter | null | undefined;
@@ -503,25 +633,44 @@ function stableJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/**
+ * The hours of a scenario that the market model solves: each hour of its duration, up to one week.
+ * The same rule as the engine (`engine.scenario.market.solved_hours`).
+ */
+function marketHours(spec: Record<string, unknown>): number {
+  const duration = typeof spec.duration_hours === "number" ? spec.duration_hours : 24;
+  return Math.min(168, Math.max(1, Math.ceil(duration)));
+}
+
 export async function runScenario(body: ScenarioRunBody): Promise<ScenarioRunAnswer> {
   const eventId = typeof body.spec.event_id === "string" ? body.spec.event_id : null;
-  const [loaded, projects] = await Promise.all([
+  const [loaded, projects, weather] = await Promise.all([
     // An event that is gone does not stop the run: the result then has no evidence gate.
     eventId && UUID.test(eventId) ? loadEvent(eventId) : null,
     trackedProjects(),
+    // The weather forecast for the hours of the scenario. The market model of the run (a price
+    // shock) and the market model of the panel (each other type) use this one forecast.
+    zoneForecast(marketHours(body.spec)),
   ]);
-  const { grid, loadCountries } = gridContext();
+  const { grid, loadCountries, loadAsOf } = await gridContext();
   const request: ScenarioRunRequest = {
     spec: body.spec as ScenarioSpec,
     event: loaded?.context ?? null,
     grid,
     projects: projects.items,
+    weather,
   };
-  const result = await callEngine<ScenarioRunResponse>(ENGINE_PATHS.scenarioRun, request);
+  // A price shock solves the market model inside the run (scenario-engine-v3): allow its time.
+  const { market, ...result } = await callEngine<ScenarioRunResponse>(
+    ENGINE_PATHS.scenarioRun,
+    request,
+    body.spec.type === "price_policy" ? ZONAL_TIMEOUT_MS : ENGINE_TIMEOUT_MS,
+  );
   const inputs: ScenarioInputs = {
     event: loaded?.note ?? null,
     projects: { count: projects.items.length, origin: projects.origin },
     loadCountries,
+    loadAsOf,
   };
 
   // The same inputs on the same engine version are one row (CLAUDE.md §9, idempotency).
@@ -547,10 +696,12 @@ export async function runScenario(body: ScenarioRunBody): Promise<ScenarioRunAns
     })
     .returning({ id: simRun.id });
   if (!row) throw new Error("the run was not stored");
-  // The PyPSA market model of the same scenario runs after the answer (a few seconds), so the chat
-  // does not wait for it. The scenario panel asks for it with GET /api/scenarios/runs/<id>/zonal. Its
-  // row is stored (`running`) before the answer, so that the first question of the panel finds it:
-  // "none" then means that no solve started, and the panel offers to start one.
+  // The PyPSA market model of the scenario. A price shock has it from the run itself (its price change
+  // and its cost come from it), so the panel shows that same solve. For each other type it runs after
+  // the answer (a few seconds), so the chat does not wait for it. The scenario panel asks for it with
+  // GET /api/scenarios/runs/<id>/zonal. Its row is stored (`running`) before the answer, so that the
+  // first question of the panel finds it: "none" then means that no solve started, and the panel
+  // offers to start one. The scenario row does not keep a second copy of the market model.
   const logZonalFailure = (error: unknown) => {
     console.error(
       JSON.stringify({
@@ -562,7 +713,8 @@ export async function runScenario(body: ScenarioRunBody): Promise<ScenarioRunAns
   };
   try {
     const zonalRunId = await startZonalRow(row.id, request);
-    void solveZonalRow(zonalRunId, request).catch(logZonalFailure);
+    if (market) await finishZonalRow(zonalRunId, market);
+    else void solveZonalRow(zonalRunId, request).catch(logZonalFailure);
   } catch (error) {
     // The scenario run is stored: answer with it, without its market model.
     logZonalFailure(error);
@@ -625,35 +777,38 @@ async function startZonalRow(runId: string, request: ScenarioRunRequest): Promis
   return row.id;
 }
 
+/** Stores the outputs of a started zonal run (startZonalRow) as succeeded. */
+async function finishZonalRow(zonalRunId: string, result: ZonalResponse): Promise<ZonalRunAnswer> {
+  await getDb()
+    .update(simRun)
+    .set({
+      outputs: result,
+      status: "succeeded",
+      engineVersion: result.engine_version ?? "unknown",
+      finishedAt: new Date(),
+    })
+    .where(eq(simRun.id, zonalRunId));
+  return { status: "succeeded", zonalRunId, error: null, result };
+}
+
 /** Solves the zonal model of a started zonal run (startZonalRow) and stores its outputs or its error. */
 async function solveZonalRow(
   zonalRunId: string,
   request: ScenarioRunRequest,
 ): Promise<ZonalRunAnswer> {
-  const db = getDb();
   try {
-    // The weather forecast for the hours of the scenario drives load, wind and solar hour by hour.
-    const spec = request.spec as { duration_hours?: number };
-    const hours = Math.min(168, Math.max(24, Math.round(spec.duration_hours ?? 24)));
-    const weather = await zoneForecast(hours);
+    // The weather forecast for the hours of the scenario drives load, wind and solar hour by hour. A
+    // run stores the forecast that it used; an older run without one gets the forecast of now.
+    const weather = request.weather ?? (await zoneForecast(marketHours(request.spec)));
     const result = await callEngine<ZonalResponse>(
       ENGINE_PATHS.scenarioZonal,
       { ...request, weather } satisfies ScenarioZonalRequest,
       ZONAL_TIMEOUT_MS,
     );
-    await db
-      .update(simRun)
-      .set({
-        outputs: result,
-        status: "succeeded",
-        engineVersion: result.engine_version ?? "unknown",
-        finishedAt: new Date(),
-      })
-      .where(eq(simRun.id, zonalRunId));
-    return { status: "succeeded", zonalRunId, error: null, result };
+    return await finishZonalRow(zonalRunId, result);
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);
-    await db
+    await getDb()
       .update(simRun)
       .set({ status: "failed", error: text, finishedAt: new Date() })
       .where(eq(simRun.id, zonalRunId));

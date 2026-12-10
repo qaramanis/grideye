@@ -773,6 +773,64 @@ export const observation = pgTable(
   (t) => [primaryKey({ columns: [t.seriesId, t.ts] })],
 );
 
+/**
+ * ENTSO-E outages of generation units and grid elements (TASKS.md T3.9). The first rows are a snapshot
+ * of the GridEye app of troullos (`grid_outages`, DE, FR and NL, 2026-12-10): the seed owns them
+ * (`seeds/grid-outages.ts`), with `data_origin` reference. ENTSO-E gives no coordinates, so `location`
+ * comes from the names (`outage-match-v1`): a plant of the map's plant layer, or the line between two
+ * Elia stations. `location_match` says how, or why there is no place.
+ */
+export const gridOutage = pgTable(
+  "grid_outage",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The ENTSO-E document mRID and its time series (`<mRID>:<n>`). */
+    key: text("key").notNull().unique(),
+    revision: integer("revision").notNull(),
+    /** generation or transmission. */
+    kind: text("kind").notNull(),
+    documentType: text("document_type"),
+    /** active or cancelled. */
+    status: text("status").notNull(),
+    /** planned or forced. */
+    outageType: text("outage_type").notNull(),
+    /** The bidding zone as an ISO country code (DE, FR, NL), and the other zone of a line. */
+    zone: text("zone").notNull(),
+    zoneTo: text("zone_to"),
+    assetName: text("asset_name").notNull(),
+    assetEic: text("asset_eic"),
+    psrType: text("psr_type"),
+    /** The fuel group of troullos (coal, gas, nuclear, storage_discharge, link, ...). */
+    fuel: text("fuel"),
+    /** The place text of ENTSO-E: a region, or the two ends of a line. */
+    locationText: text("location_text"),
+    nominalMw: doublePrecision("nominal_mw"),
+    /** The lowest available MW of all periods of the notice. */
+    minAvailableMw: doublePrecision("min_available_mw"),
+    startAt: timestamp("start_at", { withTimezone: true }).notNull(),
+    endAt: timestamp("end_at", { withTimezone: true }).notNull(),
+    /** The available MW of each period: `[{ start, end, available_mw }]`. */
+    periods: jsonb("periods").notNull(),
+    reasonCode: text("reason_code"),
+    reasonText: text("reason_text"),
+    /** The place on the map (`outage-match-v1`): a point or a line. Null: no match. */
+    location: geometry("location", { type: "Geometry" }),
+    /** `{ method, matched, rule }`, or `{ method: "none", reason, rule }`. */
+    locationMatch: jsonb("location_match").notNull(),
+    source: text("source").notNull(),
+    /** When the source last changed the row: the age of the data. */
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+    /** The licence note of the data owner, word for word. */
+    licenceNote: text("licence_note").notNull(),
+    dataOrigin: dataOrigin("data_origin").notNull().default("live"),
+    ...timestamps,
+  },
+  (t) => [
+    index("grid_outage_window_idx").on(t.startAt, t.endAt),
+    index("grid_outage_location_gist_idx").using("gist", t.location),
+  ],
+);
+
 // ─── Engine ─────────────────────────────────────────────────────────────────────────────────────
 
 export const simRun = pgTable(
@@ -882,6 +940,90 @@ export const scenarioReport = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [unique("scenario_report_run_version_uq").on(t.simRunId, t.reportVersion)],
+);
+
+// ─── Weather forecast ───────────────────────────────────────────────────────────────────────────
+
+/**
+ * One run of the extreme-weather forecast (`wx-forecast-v1`, docs/WEATHER_FORECAST.md). The worker job
+ * `weather` gets the Open-Meteo ensembles, and code calculates the items (`weather_item`). The map reads
+ * the newest run that succeeded. `river_levels` keeps the 2-year and 5-year flood of each river point
+ * (from the 1991-2020 record), so that the next run does not get 30 years of history again.
+ */
+export const weatherRun = pgTable(
+  "weather_run",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    version: text("version").notNull(),
+    status: runStatus("status").notNull().default("running"),
+    /** schedule, startup or manual. */
+    trigger: text("trigger").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    /** Which ensembles and river points gave data. */
+    coverage: jsonb("coverage"),
+    /** `{ <river point>: { q2, q5, years, meanFlow } }` in m³/s. */
+    riverLevels: jsonb("river_levels"),
+    /** Items for each `show` value: `{ popup, map, noise, total }`. */
+    counts: jsonb("counts"),
+    /** Parts that failed while the run still succeeded (one ensemble, the flood API). */
+    warnings: jsonb("warnings")
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    /** Why the run failed. */
+    error: text("error"),
+    /** The data sources with their licence notes, word for word. */
+    sources: jsonb("sources").notNull(),
+    dataOrigin: dataOrigin("data_origin").notNull().default("model"),
+  },
+  (t) => [index("weather_run_status_started_idx").on(t.status, t.startedAt)],
+);
+
+/**
+ * One item of a forecast run: the worst day of the next days for one place and hazard. `pct` is the
+ * share of ensemble members over the threshold (a forecast probability, not a damage probability).
+ * `show`, `hours_to_event` and `sop` are the rules heatmap and the SOP rulebook at the time of the run.
+ */
+export const weatherItem = pgTable(
+  "weather_item",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runId: uuid("run_id")
+      .notNull()
+      .references(() => weatherRun.id, { onDelete: "cascade" }),
+    /** `wx-<kind>-<point>-<YYYYMMDD>`. */
+    key: text("key").notNull(),
+    kind: text("kind").notNull(),
+    label: text("label").notNull(),
+    /** The key of the weather or river point. */
+    point: text("point").notNull(),
+    place: text("place").notNull(),
+    country: text("country").notNull(),
+    location: geometry("location", { type: "Point" }).notNull(),
+    day: date("day").notNull(),
+    pct: smallint("pct").notNull(),
+    severePct: smallint("severe_pct").notNull(),
+    ics: smallint("ics").notNull(),
+    unit: text("unit").notNull(),
+    /** The threshold rule in words. */
+    rule: text("rule").notNull(),
+    /** For each ensemble: members, members over, pct, severe pct, median, extreme, p10, p90. */
+    models: jsonb("models").notNull(),
+    agree: boolean("agree").notNull(),
+    persistent: boolean("persistent").notNull(),
+    /** reported, unconfirmed or disputed. */
+    validation: text("validation").notNull(),
+    /** The days over the threshold (at or above 20 %). */
+    daysOver: jsonb("days_over").notNull(),
+    hoursToEvent: real("hours_to_event").notNull(),
+    /** popup, map or noise. */
+    show: text("show").notNull(),
+    noiseReason: text("noise_reason"),
+    /** `{ version, level, steps, threatType, ruleId, rule, fit, who, channel, levelSource, firstActions }`. */
+    sop: jsonb("sop").notNull(),
+    dataOrigin: dataOrigin("data_origin").notNull().default("model"),
+  },
+  (t) => [unique("weather_item_run_key_uq").on(t.runId, t.key)],
 );
 
 // ─── Operations ─────────────────────────────────────────────────────────────────────────────────

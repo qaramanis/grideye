@@ -1,10 +1,12 @@
-"""Recommended actions for a scenario result (`actions-v1`). Fixed rules: no LLM selects or
+"""Recommended actions for a scenario result (`actions-v2`). Fixed rules: no LLM selects or
 ranks them.
 
-Port of the reference project's `scenarios/actions.py` (TASKS.md T5.7).
+Port of the reference project's `scenarios/actions.py` (TASKS.md T5.7). v2: the grid-loss action
+of a price shock is for the period of the shock, not for "the coming year", because the cost
+is for the duration that the person gave (`elia-cost-v3`).
 
 Each action says what to do, which team owns it, how soon, why (the engine numbers that started
-it) and the euros at stake. Euros are only copied from the `elia-cost-v2` breakdown of the same
+it) and the euros at stake. Euros are only copied from the `elia-cost-v3` breakdown of the same
 result. An action with no engine value shows none and says so.
 
 Rules, in this order:
@@ -37,7 +39,7 @@ from engine.scenario.context import EventContext
 from engine.scenario.costs import CostItem
 from engine.scenario.spec import ScenarioSpec
 
-ACTIONS_VERSION = "actions-v1"
+ACTIONS_VERSION = "actions-v2"
 MAX_ACTIONS = 3
 
 Horizon = Literal["now", "24h", "weeks", "months"]
@@ -55,8 +57,8 @@ WEAK_EVIDENCE: tuple[EvidenceStatus, ...] = ("unverified", "disputed")
 NO_FIGURE = "No engine value for this action."
 
 DEFINITION = (
-    "Ranked actions from fixed rules (actions-v1) on the engine outputs of this scenario. Euros "
-    "at stake are copied from the elia-cost-v2 breakdown. An action without an engine value "
+    "Ranked actions from fixed rules (actions-v2) on the engine outputs of this scenario. Euros "
+    "at stake are copied from the elia-cost-v3 breakdown. An action without an engine value "
     "shows none. Screening advice from a model, not an operating instruction."
 )
 
@@ -224,10 +226,13 @@ def _price_policy(spec: ScenarioSpec, inputs: ActionInputs) -> list[_Act]:
     if eur:
         acts.append(
             _Act(
-                "Review the hedge on grid-loss energy purchases for the coming year.",
+                "Review the hedge on grid-loss energy purchases for the period of the price shock.",
                 "Energy Procurement",
                 "weeks",
-                ["Wholesale price change applied to about 500 GWh/yr of loss purchases"],
+                [
+                    "Day-ahead price change of the market model applied to the grid-loss "
+                    "purchases (about 500 GWh/yr) over the duration of the scenario"
+                ],
                 eur,
                 basis,
                 kind="plan",

@@ -6,18 +6,23 @@
 // The page is one column of text. A sentence says how many events need action, the list has one
 // section for each action level, and one note at the end says how the texts and the numbers are made.
 import {
+  EVENT_KIND_LABELS,
+  EVENT_KINDS,
   type EventListItem,
+  type EventListResponse,
+  eventKindSchema,
   GDELT_ATTRIBUTION,
   RISK_CATEGORIES,
   RISK_CATEGORY_KEYS,
   type RiskCategory,
 } from "@grideye/shared";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ChevronDown, CircleAlert } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { CircleAlert } from "lucide-react";
+import { useState } from "react";
+import { FilterSelect, FilterSwitch, type FilterSwitchOption } from "@/components/filter-controls";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { countWord, formatCount } from "@/lib/format";
+import { countWord, formatCount, formatCountry } from "@/lib/format";
 import { EVENT_PAGE_SIZE, type EventFilters, eventQueries } from "@/lib/queries/events";
 import { cn } from "@/lib/utils";
 import {
@@ -37,7 +42,7 @@ const STAGGER_MAX_STEPS = 6;
 
 type EventView = NonNullable<EventFilters["view"]>;
 
-const VIEWS: { value: EventView; label: string; definition: string }[] = [
+const VIEWS: FilterSwitchOption<EventView>[] = [
   {
     value: "important",
     label: "To act on",
@@ -51,103 +56,92 @@ const VIEWS: { value: EventView; label: string; definition: string }[] = [
   },
 ];
 
-function ViewSwitch({
-  value,
-  onChange,
-}: {
-  value: EventView;
-  onChange: (value: EventView) => void;
-}) {
-  return (
-    // Native radio buttons: the arrow keys move between them, and a screen reader names the group.
-    <div
-      role="radiogroup"
-      aria-label="View"
-      className="inline-flex shrink-0 items-center rounded-lg bg-secondary p-0.5"
-    >
-      {VIEWS.map((option) => (
-        <label
-          key={option.value}
-          title={option.definition}
-          className="flex h-7 cursor-pointer items-center rounded-md px-3 text-[0.8125rem] font-medium whitespace-nowrap text-muted-foreground transition-[color,background-color,box-shadow,scale] duration-150 ease-out select-none hover:text-foreground active:scale-[0.97] has-checked:bg-card has-checked:text-foreground has-checked:shadow-xs has-focus-visible:ring-3 has-focus-visible:ring-ring-soft"
-        >
-          <input
-            type="radio"
-            name="view"
-            className="sr-only"
-            checked={value === option.value}
-            onChange={() => onChange(option.value)}
-          />
-          {option.label}
-        </label>
-      ))}
-    </div>
+/** The countries of the Elia Group area: Elia (Belgium) and 50Hertz (Germany). */
+const HOME_COUNTRIES = ["BE", "DE"];
+
+/** Belgium and Germany first (the Elia Group area), then the other countries by name. */
+function orderCountries(codes: string[]): string[] {
+  const rank = (code: string) => {
+    const index = HOME_COUNTRIES.indexOf(code);
+    return index === -1 ? HOME_COUNTRIES.length : index;
+  };
+  return [...codes].sort(
+    (a, b) => rank(a) - rank(b) || formatCountry(a).localeCompare(formatCountry(b)),
   );
 }
 
-/** A native select that looks like a quiet button. It has a blue tint when a filter is set. */
-function FilterSelect({
-  label,
-  value,
-  onChange,
-  children,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  children: ReactNode;
-}) {
-  return (
-    <div className="relative min-w-0 flex-1 sm:w-[11.75rem] sm:flex-none">
-      <select
-        aria-label={label}
-        data-active={value ? "" : undefined}
-        className="h-8 w-full cursor-pointer appearance-none truncate rounded-lg border border-input bg-card pr-7 pl-2.5 text-[0.8125rem] text-foreground-soft outline-none transition-[border-color,box-shadow,background-color] duration-150 ease-out hover:border-input-hover focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring-soft data-active:border-primary-border data-active:bg-primary-subtle data-active:text-foreground"
-        value={value}
-        onChange={(change) => onChange(change.target.value)}
-      >
-        {children}
-      </select>
-      <ChevronDown
-        aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-muted-foreground"
-      />
-    </div>
-  );
-}
+/** The filters, without the view: the view is not a filter, and "Clear" keeps it. */
+const hasFilters = (filters: EventFilters) =>
+  Boolean(filters.minConfidence || filters.category || filters.kind || filters.country);
+
+/** A select of the filter bar of this page: narrower than the default, so that the bar is one row. */
+const SELECT_WIDTH = "sm:w-[9.75rem]";
 
 function Toolbar({
   filters,
+  options,
   onChange,
 }: {
   filters: EventFilters;
+  /** The kinds and the countries of the events of the view. Undefined before the first answer. */
+  options: EventListResponse["options"] | undefined;
   onChange: (filters: EventFilters) => void;
 }) {
+  // A value that is set stays in its list, also when the new view has no event with it.
+  const kinds = EVENT_KINDS.filter(
+    (kind) => kind === filters.kind || options?.kinds.includes(kind),
+  );
+  const countries = orderCountries([
+    ...new Set([...(options?.countries ?? []), ...(filters.country ? [filters.country] : [])]),
+  ]);
+
   return (
     <form
-      className="flex flex-wrap items-center gap-x-2 gap-y-2.5"
+      className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2"
       aria-label="View and filters"
       onSubmit={(submit) => submit.preventDefault()}
     >
-      <ViewSwitch
+      <FilterSwitch
+        name="view"
+        label="View"
+        options={VIEWS}
         value={filters.view ?? "important"}
         onChange={(view) => onChange({ ...filters, view })}
       />
-      {/* On a phone the two filters are one row below the view switch. */}
-      <div className="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
+      {/* On a phone the selects are a grid of two columns below the view switch. */}
+      <div className="grid grid-cols-2 gap-2 sm:contents">
         <FilterSelect
-          label="Confidence"
-          value={filters.minConfidence ? String(filters.minConfidence) : ""}
-          onChange={(value) =>
-            onChange({ ...filters, minConfidence: value ? Number(value) : undefined })
-          }
+          label="Kind of news"
+          className={SELECT_WIDTH}
+          value={filters.kind ?? ""}
+          onChange={(value) => {
+            const kind = eventKindSchema.safeParse(value);
+            onChange({ ...filters, kind: kind.success ? kind.data : undefined });
+          }}
         >
-          <option value="">Any confidence</option>
-          <option value="50">Confidence 50%+</option>
-          <option value="75">Confidence 75%+</option>
+          <option value="">Any kind</option>
+          {kinds.map((kind) => (
+            <option key={kind} value={kind}>
+              {EVENT_KIND_LABELS[kind]}
+            </option>
+          ))}
+        </FilterSelect>
+        <FilterSelect
+          label="Country"
+          className={SELECT_WIDTH}
+          value={filters.country ?? ""}
+          onChange={(value) => onChange({ ...filters, country: value || undefined })}
+        >
+          <option value="">All countries</option>
+          {countries.map((code) => (
+            <option key={code} value={code}>
+              {formatCountry(code)}
+            </option>
+          ))}
         </FilterSelect>
         <FilterSelect
           label="Risk category"
+          className={SELECT_WIDTH}
           value={filters.category ?? ""}
           onChange={(value) =>
             onChange({ ...filters, category: (value || undefined) as RiskCategory | undefined })
@@ -160,19 +154,31 @@ function Toolbar({
             </option>
           ))}
         </FilterSelect>
-        {filters.minConfidence || filters.category ? (
-          // The view is not a filter: it stays.
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="order-first shrink-0 max-sm:order-last"
-            onClick={() => onChange({ view: filters.view })}
-          >
-            Clear
-          </Button>
-        ) : null}
+        <FilterSelect
+          label="Confidence"
+          className={SELECT_WIDTH}
+          value={filters.minConfidence ? String(filters.minConfidence) : ""}
+          onChange={(value) =>
+            onChange({ ...filters, minConfidence: value ? Number(value) : undefined })
+          }
+        >
+          <option value="">Any confidence</option>
+          <option value="50">Confidence 50%+</option>
+          <option value="75">Confidence 75%+</option>
+        </FilterSelect>
       </div>
+      {hasFilters(filters) ? (
+        // The view is not a filter: it stays.
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="self-start sm:self-auto"
+          onClick={() => onChange({ view: filters.view })}
+        >
+          Clear
+        </Button>
+      ) : null}
     </form>
   );
 }
@@ -206,7 +212,7 @@ export function EventList() {
   });
 
   const view = filters.view ?? "important";
-  const hasFilter = Boolean(filters.minConfidence || filters.category);
+  const hasFilter = hasFilters(filters);
   const totals = query.data?.pages[0]?.totals;
   const events = query.data?.pages.flatMap((page) => page.items) ?? [];
   const groups = groupByAction(events);
@@ -224,7 +230,7 @@ export function EventList() {
   if (query.isError && !query.data) {
     return (
       <div className="mt-6 space-y-6">
-        <Toolbar filters={filters} onChange={setFilters} />
+        <Toolbar filters={filters} options={undefined} onChange={setFilters} />
         <Alert variant="destructive">
           <CircleAlert aria-hidden="true" />
           <AlertTitle>The events did not load.</AlertTitle>
@@ -272,7 +278,7 @@ export function EventList() {
       {lead ? <p className="mt-2 text-base leading-normal text-foreground-soft">{lead}</p> : null}
 
       <div className="mt-6 space-y-6">
-        <Toolbar filters={filters} onChange={setFilters} />
+        <Toolbar filters={filters} options={query.data?.pages[0]?.options} onChange={setFilters} />
 
         {query.isError ? (
           <Alert>

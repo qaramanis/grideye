@@ -1,0 +1,35 @@
+CREATE TABLE "grid_outage" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"key" text NOT NULL,
+	"revision" integer NOT NULL,
+	"kind" text NOT NULL,
+	"document_type" text,
+	"status" text NOT NULL,
+	"outage_type" text NOT NULL,
+	"zone" text NOT NULL,
+	"zone_to" text,
+	"asset_name" text NOT NULL,
+	"asset_eic" text,
+	"psr_type" text,
+	"fuel" text,
+	"location_text" text,
+	"nominal_mw" double precision,
+	"min_available_mw" double precision,
+	"start_at" timestamp with time zone NOT NULL,
+	"end_at" timestamp with time zone NOT NULL,
+	"periods" jsonb NOT NULL,
+	"reason_code" text,
+	"reason_text" text,
+	"location" geometry(Geometry,4326),
+	"location_match" jsonb NOT NULL,
+	"source" text NOT NULL,
+	"fetched_at" timestamp with time zone NOT NULL,
+	"licence_note" text NOT NULL,
+	"data_origin" "data_origin" DEFAULT 'live' NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "grid_outage_key_unique" UNIQUE("key")
+);
+--> statement-breakpoint
+CREATE INDEX "grid_outage_window_idx" ON "grid_outage" USING btree ("start_at","end_at");--> statement-breakpoint
+CREATE INDEX "grid_outage_location_gist_idx" ON "grid_outage" USING gist ("location");

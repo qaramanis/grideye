@@ -1,18 +1,12 @@
 "use client";
 
-import {
-  Atom,
-  BatteryCharging,
-  Droplets,
-  Flame,
-  Leaf,
-  Network,
-  Sun,
-  Wind,
-  X,
-  Zap,
-} from "lucide-react";
-import { useEffect, useMemo } from "react";
+// The grid of Belgium on the live map (map-style-v2, palette.ts): the Elia 380 kV and 220 kV lines and
+// the HVDC links (GridKit extract, `/api/grid/belgium`), the 150 kV and 70 kV lines and the substations
+// of OpenStreetMap (OpenInfraMap tiles, only inside Belgium), the plants as squares, and the marks of a
+// scenario result. This file also has the camera moves and the panel of a clicked asset.
+import { X } from "lucide-react";
+import type { ExpressionSpecification } from "maplibre-gl";
+import { type ReactNode, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { Layer, Marker, Source, useMap } from "react-map-gl/maplibre";
 import {
@@ -22,8 +16,12 @@ import {
   type SimulationScenario,
   stagePinSeverity,
 } from "./attack-simulation";
+import { BELGIUM_AREA } from "./belgium-area";
 import { BELGIUM_BOUNDS, CENTRAL_EUROPE_BOUNDS, ELIA_GROUP_BOUNDS } from "./config";
 import { mapMemory } from "./map-memory";
+import { SLOT } from "./layer-order";
+import { plantLayerIds, plantLayers } from "./map-symbols";
+import { DASH, LINE_WIDTH, mapPalette, NODE_RADIUS, NODE_STROKE } from "./palette";
 
 type GeoLineFeature = {
   type: "Feature";
@@ -49,7 +47,8 @@ type GeoPolygonFeature = {
 export type BelgiumPlant = {
   id: string;
   name: string;
-  fuel: "Nuclear" | "Offshore Wind" | "Wind" | "Hydro" | "Gas" | "Solar" | "Biomass" | "BESS" | "Other";
+  fuel:
+    "Nuclear" | "Offshore Wind" | "Wind" | "Hydro" | "Gas" | "Solar" | "Biomass" | "BESS" | "Other";
   capacity_mw: number;
   status: "active" | "under_construction" | "decommissioning";
   lat: number;
@@ -82,20 +81,40 @@ export type BelgiumGridData = {
   plants: BelgiumPlant[];
 };
 
+/**
+ * The layers that a person can turn on and off in the legend (map-legend.tsx). The 380 kV and 220 kV
+ * lines and the HVDC links of Elia Group have no switch: they are the subject of the map.
+ */
 export type LayerToggles = {
-  activeLines: boolean;
-  inactiveLines: boolean;
-  dsoNetwork: boolean;
-  windSolar: boolean;
+  /** The 220-380 kV lines, nodes and plants of the other operators (europe-grid-layers.tsx). */
+  partnerGrid: boolean;
+  /** The 150 kV and 70 kV lines of Belgium, and their substations close up. */
+  lowerVoltage: boolean;
   plants: boolean;
   substations: boolean;
-  /** The 220-380 kV grid of Central Europe around Belgium (europe-grid-layers.tsx). */
-  europeGrid: boolean;
-  /** The active events, as radius circles (europe-grid-layers.tsx). */
+  /** Lines that are planned or in construction (Belgium, and the TYNDP projects). */
+  planned: boolean;
+  /** The active events (europe-grid-layers.tsx, event-radius-v2). */
   events: boolean;
-  /** The extreme-weather forecast icons (weather-layers.tsx, wx-forecast-v1). */
+  /** The extreme-weather forecast (weather-layers.tsx, wx-forecast-v1). */
   weather: boolean;
+  /** The ENTSO-E outages of plants and lines (outage-layers.tsx, outage-layer-v1). */
+  outages: boolean;
 };
+
+/** The ids of the Belgium layers that answer a click (map-view.tsx). */
+export const BELGIUM_LAYER_IDS = {
+  lines380: "be-lines-380",
+  lines220: "be-lines-220",
+  planned: "be-lines-planned",
+  result: "be-lines-result",
+  substations: "be-substations",
+  minor150: "be-minor-150",
+  minor70: "be-minor-70",
+  minorNodes: "be-minor-nodes",
+} as const;
+const PLANT_PREFIX = "be-plants";
+export const BELGIUM_PLANT_LAYER_IDS = plantLayerIds(PLANT_PREFIX);
 
 export type CameraTarget = {
   kind: "belgium" | "elia_group" | "central_europe" | "incident" | "pin";
@@ -105,58 +124,30 @@ export type CameraTarget = {
   zoom?: number;
 };
 
+/** What the panel shows for a clicked mark of the map. */
 export type InspectedAsset = {
-  name: string;
+  /** What the mark is, in a few words: "Substation", "Plant · Gas", "Event · Act now". */
   kind: string;
-  operator: string;
-  metric: string;
-  status: string;
+  name: string;
+  /** A short text under the name: the summary of an event. */
+  text?: string;
+  /** Name and value rows. */
+  facts: { label: string; value: ReactNode }[];
+  /** Where the data comes from. It says so when the data is a model output or a snapshot. */
   source: string;
-  coords?: string;
-  /** A next step for the item, such as the scenario chat of a forecast. */
-  action?: { label: string; href: string };
-  /** The names of the two fact boxes, when they are not a grid asset's. */
-  labels?: { metric: string; operator: string };
+  /** The level of an event, a forecast, a forced outage or a scenario: a red or orange dot. */
+  level?: "critical" | "warning";
+  /** The next steps for the item. */
+  actions?: { label: string; href: string }[];
+  /** The event of the panel: the map shows its area (europe-grid-layers.tsx). */
+  eventId?: string;
 };
 
-function PlantFuelIcon({ fuel, className = "size-3" }: { fuel: BelgiumPlant["fuel"]; className?: string }) {
-  if (fuel === "Nuclear") return <Atom className={className} />;
-  if (fuel === "Offshore Wind" || fuel === "Wind") return <Wind className={className} />;
-  if (fuel === "Hydro") return <Droplets className={className} />;
-  if (fuel === "Gas") return <Flame className={className} />;
-  if (fuel === "Solar") return <Sun className={className} />;
-  if (fuel === "BESS") return <BatteryCharging className={className} />;
-  if (fuel === "Biomass") return <Leaf className={className} />;
-  return <Zap className={className} />;
-}
-
-function plantStyle(plant: BelgiumPlant): { bg: string; label: string } {
-  if (plant.status === "decommissioning") {
-    return { bg: "bg-muted text-muted-foreground border-border-strong", label: "DECOMM." };
-  }
-  if (plant.status === "under_construction") {
-    return { bg: "bg-muted text-foreground border-dashed border-foreground-soft", label: "UNDER CONST." };
-  }
-  switch (plant.fuel) {
-    case "Nuclear":
-      return { bg: "bg-[#6d28d9] text-white border-white", label: "NUCLEAR" };
-    case "Offshore Wind":
-      return { bg: "bg-[#0284c7] text-white border-white", label: "OFFSHORE WIND" };
-    case "Wind":
-      return { bg: "bg-[#0d9488] text-white border-white", label: "WIND" };
-    case "Hydro":
-      return { bg: "bg-[#1d4ed8] text-white border-white", label: "HYDRO" };
-    case "Gas":
-      return { bg: "bg-[#c2410c] text-white border-white", label: "GAS CCGT" };
-    case "Solar":
-      return { bg: "bg-[#ca8a04] text-white border-white", label: "SOLAR" };
-    case "BESS":
-      return { bg: "bg-[#15803d] text-white border-white", label: "BESS" };
-    case "Biomass":
-      return { bg: "bg-[#4d7c0f] text-white border-white", label: "BIOMASS" };
-    default:
-      return { bg: "bg-foreground text-card border-white", label: "PLANT" };
-  }
+/** The status of a plant in words. */
+export function plantStatusLabel(status: BelgiumPlant["status"] | string): string {
+  if (status === "under_construction") return "In construction";
+  if (status === "decommissioning") return "Being closed";
+  return "In operation";
 }
 
 /** Smoothly zooms MapLibre camera to Belgium, Elia Group, active scenario region, or a specific pin. */
@@ -185,15 +176,21 @@ export function MapCameraController({
 
     const rightPad = hasDrawer ? 336 : 32;
     const bottomPad = hasDrawer ? 128 : 36;
+    // The legend is in the bottom left corner when no scenario runs (not on a phone). Belgium is at
+    // the west edge of the two wide views, so they keep the width of the legend free.
+    const legendPad = !hasDrawer && map.getContainer().clientWidth >= 640 ? 280 : 32;
     if (cameraTarget.kind === "belgium") {
-      map.fitBounds(
-        [BELGIUM_BOUNDS[0], BELGIUM_BOUNDS[1], BELGIUM_BOUNDS[2], BELGIUM_BOUNDS[3]],
-        { padding: { top: 72, bottom: bottomPad, left: 32, right: rightPad }, duration: 900 },
-      );
+      map.fitBounds([BELGIUM_BOUNDS[0], BELGIUM_BOUNDS[1], BELGIUM_BOUNDS[2], BELGIUM_BOUNDS[3]], {
+        padding: { top: 72, bottom: bottomPad, left: 32, right: rightPad },
+        duration: 900,
+      });
     } else if (cameraTarget.kind === "elia_group") {
       map.fitBounds(
         [ELIA_GROUP_BOUNDS[0], ELIA_GROUP_BOUNDS[1], ELIA_GROUP_BOUNDS[2], ELIA_GROUP_BOUNDS[3]],
-        { padding: { top: 72, bottom: bottomPad, left: 32, right: rightPad }, duration: 900 },
+        {
+          padding: { top: 72, bottom: bottomPad, left: legendPad, right: rightPad },
+          duration: 900,
+        },
       );
     } else if (cameraTarget.kind === "central_europe") {
       map.fitBounds(
@@ -203,7 +200,10 @@ export function MapCameraController({
           CENTRAL_EUROPE_BOUNDS[2],
           CENTRAL_EUROPE_BOUNDS[3],
         ],
-        { padding: { top: 72, bottom: bottomPad, left: 32, right: rightPad }, duration: 900 },
+        {
+          padding: { top: 72, bottom: bottomPad, left: legendPad, right: rightPad },
+          duration: 900,
+        },
       );
     } else if (cameraTarget.kind === "incident" && zoomCenter && zoomLevel !== null) {
       map.flyTo({
@@ -213,7 +213,11 @@ export function MapCameraController({
         duration: 1200,
         essential: true,
       });
-    } else if (cameraTarget.kind === "pin" && cameraTarget.lon != null && cameraTarget.lat != null) {
+    } else if (
+      cameraTarget.kind === "pin" &&
+      cameraTarget.lon != null &&
+      cameraTarget.lat != null
+    ) {
       map.flyTo({
         center: [cameraTarget.lon, cameraTarget.lat],
         zoom: cameraTarget.zoom ?? 11.8,
@@ -227,81 +231,82 @@ export function MapCameraController({
   return null;
 }
 
-/** Compact bottom-left Asset Inspector Card when clicking any plant, substation, windmill, or grid line. */
+/**
+ * The panel of a clicked mark: what it is, its name, its facts as rows, and the source of the data.
+ * Plain text, no badges. map-shell.tsx puts it in the bottom left corner, next to the legend.
+ */
 export function AssetInspectorCard({
   asset,
-  cover,
-  hasTimeline,
   onClose,
 }: {
   asset: InspectedAsset | null;
-  cover: string;
-  hasTimeline?: boolean;
   onClose: () => void;
 }) {
   if (!asset) return null;
   return (
-    <div
-      style={{ left: `calc(${cover} + 0.75rem)` }}
-      className={`absolute ${hasTimeline ? "bottom-32" : "bottom-4"} z-20 w-[300px] max-w-[calc(100%-1.5rem)] rounded-lg border border-border-strong bg-card p-3 text-xs text-card-foreground shadow-sm max-md:left-3`}
+    <section
+      aria-label={asset.name}
+      className="pointer-events-auto max-h-[calc(100cqh-5.5rem)] w-[304px] max-w-full overflow-y-auto rounded-lg border border-border-strong bg-card p-3.5 text-card-foreground shadow-sm"
     >
-      <div className="flex items-start justify-between gap-2">
+      <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
-            <span className="rounded bg-primary-subtle px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase text-primary">
-              {asset.kind}
-            </span>
-            <span
-              className={`rounded px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase ${
-                asset.status.toLowerCase().includes("active")
-                  ? "bg-balanced-subtle text-balanced"
-                  : "bg-muted text-muted-foreground"
-              }`}
-            >
-              {asset.status}
-            </span>
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            {asset.level ? (
+              <span
+                aria-hidden="true"
+                className={`size-2 shrink-0 rounded-full ${asset.level === "critical" ? "bg-critical" : "bg-warning"}`}
+              />
+            ) : null}
+            <span>{asset.kind}</span>
           </div>
-          <div className="mt-1 truncate text-sm font-bold text-foreground">{asset.name}</div>
+          <h2 className="mt-0.5 line-clamp-3 text-sm leading-snug font-semibold text-pretty text-foreground">
+            {asset.name}
+          </h2>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-          aria-label="Close asset inspector"
+          className="-mt-1 -mr-1 cursor-pointer rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+          aria-label="Close"
         >
           <X className="size-3.5" />
         </button>
       </div>
 
-      <div className="mt-2 grid grid-cols-2 gap-1.5 font-mono text-[10.5px]">
-        <div className="rounded border border-border bg-background px-2 py-1">
-          <div className="text-[8.5px] uppercase text-muted-foreground">
-            {asset.labels?.metric ?? "Capacity / kV"}
-          </div>
-          <div className="font-bold text-foreground">{asset.metric}</div>
-        </div>
-        <div className="rounded border border-border bg-background px-2 py-1">
-          <div className="text-[8.5px] uppercase text-muted-foreground">
-            {asset.labels?.operator ?? "Operator"}
-          </div>
-          <div className="truncate font-bold text-foreground">{asset.operator}</div>
-        </div>
-      </div>
-
-      <div className="mt-2 flex items-center justify-between font-mono text-[9.5px] text-muted-foreground">
-        <span className="truncate">{asset.source}</span>
-        {asset.coords ? <span className="shrink-0">{asset.coords}</span> : null}
-      </div>
-      {asset.action ? (
-        <Link
-          href={asset.action.href}
-          prefetch={false}
-          className="mt-2 inline-block text-[11px] font-medium text-primary hover:text-primary-hover hover:underline"
-        >
-          {asset.action.label}
-        </Link>
+      {asset.text ? (
+        <p className="mt-1.5 line-clamp-4 text-xs leading-relaxed text-pretty text-foreground-soft">
+          {asset.text}
+        </p>
       ) : null}
-    </div>
+
+      {asset.facts.length > 0 ? (
+        <dl className="mt-2.5 divide-y divide-border border-y border-border text-xs">
+          {asset.facts.map((fact) => (
+            <div key={fact.label} className="flex justify-between gap-4 py-1.5">
+              <dt className="shrink-0 text-muted-foreground">{fact.label}</dt>
+              <dd className="min-w-0 text-right text-foreground tabular-nums">{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+
+      <p className="mt-2 text-[11px] leading-snug text-muted-foreground">{asset.source}</p>
+
+      {asset.actions && asset.actions.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+          {asset.actions.map((action) => (
+            <Link
+              key={action.href}
+              href={action.href}
+              prefetch={false}
+              className="text-xs font-medium text-primary hover:text-primary-hover hover:underline"
+            >
+              {action.label}
+            </Link>
+          ))}
+        </div>
+      ) : null}
+    </section>
   );
 }
 
@@ -322,14 +327,22 @@ export function BelgiumGridLayers({
   selectedPinId: string | null;
   onInspectAsset: (asset: InspectedAsset) => void;
 }) {
+  const color = useMemo(() => mapPalette(), []);
   const target = scenario?.target ?? null;
+  // A scenario result is on the map: the grid goes to the light blue, so that the result stands out.
+  const behind = simStage >= 2;
+  const gridColor = behind ? color.gridMinor : color.grid;
 
   // The state of each line from the engine result (map-scenario-v1): stage 2 marks every line of the
   // result as a line to watch; stages 3 and 4 show the risk case (the engine has no state after an
   // action, so stage 4 keeps the risk case).
-  const styledLines = useMemo<{ type: "FeatureCollection"; features: GeoLineFeature[] } | null>(() => {
+  const styledLines = useMemo<{
+    type: "FeatureCollection";
+    features: GeoLineFeature[];
+  } | null>(() => {
     if (!grid) return null;
-    const ids = (lines: ScenarioLine[] | undefined) => new Set((lines ?? []).map((line) => line.id));
+    const ids = (lines: ScenarioLine[] | undefined) =>
+      new Set((lines ?? []).map((line) => line.id));
     const tripped = ids(scenario?.trippedLines);
     const stressed = ids(scenario?.stressedLines);
     const overloaded = ids(scenario?.overloadedLines);
@@ -338,16 +351,17 @@ export function BelgiumGridLayers({
     for (const f of grid.lines.features) {
       const p = f.properties ?? {};
       const id = Number(p.id);
-      const baseStatus = String(p.base_status ?? "active");
-      const isBaseInactive = baseStatus !== "active";
-
-      let visualState = isBaseInactive
-        ? "inactive"
-        : p.kind === "hvdc"
-          ? "active_hvdc"
-          : p.kind === "ac_380"
-            ? "active_380"
-            : "active_220";
+      // A line in construction is a planned line. Every other line is part of the grid: the outage
+      // layer (ENTSO-E) says which lines are out, not this static list. The HVDC links are drawn by
+      // the Europe layers (one source for all links), so a link is here only in a scenario result.
+      let visualState =
+        p.base_status === "under_construction"
+          ? "planned"
+          : p.kind === "hvdc"
+            ? "hvdc"
+            : p.kind === "ac_380"
+              ? "380"
+              : "220";
 
       if (simStage === 2 && (tripped.has(id) || overloaded.has(id) || stressed.has(id))) {
         visualState = "stressed";
@@ -357,21 +371,40 @@ export function BelgiumGridLayers({
         else if (stressed.has(id)) visualState = "stressed";
       }
 
-      const isInactiveKind = visualState === "inactive";
-      if (isInactiveKind && !toggles.inactiveLines) continue;
-      if (!isInactiveKind && !toggles.activeLines && visualState.startsWith("active_")) continue;
-
-      features.push({
-        ...f,
-        properties: { ...p, visual_state: visualState },
-      });
+      if (visualState === "hvdc") continue;
+      if (visualState === "planned" && !toggles.planned) continue;
+      features.push({ ...f, properties: { ...p, visual_state: visualState } });
     }
     return { type: "FeatureCollection", features };
-  }, [grid, toggles.activeLines, toggles.inactiveLines, simStage, scenario]);
+  }, [grid, toggles.planned, simStage, scenario]);
+
+  const plants = useMemo<{ type: "FeatureCollection"; features: GeoPointFeature[] } | null>(() => {
+    if (!grid) return null;
+    return {
+      type: "FeatureCollection",
+      features: grid.plants.map((plant) => ({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [plant.lon, plant.lat] },
+        properties: {
+          id: plant.id,
+          name: plant.name,
+          fuel: plant.fuel,
+          mw: plant.capacity_mw,
+          status: plant.status,
+          operator: plant.operator,
+          gridLevel: plant.grid_level,
+          tone: plant.status === "active" ? "group" : "idle",
+        },
+      })),
+    };
+  }, [grid]);
 
   const pinSev = stagePinSeverity(simStage);
 
-  const simPinsGeoJson = useMemo<{ type: "FeatureCollection"; features: GeoPointFeature[] } | null>(() => {
+  const simPinsGeoJson = useMemo<{
+    type: "FeatureCollection";
+    features: GeoPointFeature[];
+  } | null>(() => {
     if (simPins.length === 0) return null;
     return {
       type: "FeatureCollection",
@@ -399,405 +432,211 @@ export function BelgiumGridLayers({
   const outLine = scenario?.trippedLines[0] ?? null;
   const hotLine = scenario?.overloadedLines[0] ?? null;
 
-  const pinHex =
+  const pinColor =
     pinSev === "red"
-      ? "#c92a28"
+      ? color.critical
       : pinSev === "orange"
-        ? "#d97706"
+        ? color.warning
         : pinSev === "resolved"
-          ? "#15803d"
-          : "#1660ca";
+          ? color.balanced
+          : color.grid;
+
+  const lower = toggles.lowerVoltage && !behind ? "visible" : "none";
+  const inBelgium: ExpressionSpecification = ["within", BELGIUM_AREA];
+  const inUse: ExpressionSpecification = [
+    "all",
+    ["!=", ["get", "construction"], true],
+    ["!=", ["get", "disused"], true],
+  ];
+  const kv: ExpressionSpecification = ["coalesce", ["get", "voltage"], 0];
+  const state = (...states: string[]): ExpressionSpecification => [
+    "in",
+    ["get", "visual_state"],
+    ["literal", states],
+  ];
 
   return (
     <>
-      {/* 1. Belgian DSO Regional Footprints (Fluvius, Sibelga, ORES, RESA, AIEG) */}
-      {grid && toggles.dsoNetwork && simStage === 0 ? (
-        <Source id="belgium-dso-zones" type="geojson" data={grid.dsoZones}>
-          <Layer
-            id="be-dso-fill"
-            type="fill"
-            paint={{
-              "fill-color": ["get", "color"],
-              "fill-opacity": 0.06,
-            }}
-          />
-          <Layer
-            id="be-dso-outline"
-            type="line"
-            paint={{
-              "line-color": ["get", "color"],
-              "line-width": 1.4,
-              "line-dasharray": [3, 2],
-              "line-opacity": 0.55,
-            }}
-          />
-        </Source>
-      ) : null}
-
-      {/* DSO Region Labels (idle overview) */}
-      {grid && toggles.dsoNetwork && simStage === 0
-        ? grid.dsoZones.features.map((z) => {
-            const p = z.properties ?? {};
-            const lon = Number(p.label_lon);
-            const lat = Number(p.label_lat);
-            const name = String(p.name ?? "DSO");
-            const region = String(p.region ?? "");
-            const voltages = String(p.voltages ?? "");
-            const customers = String(p.customers ?? "");
-            if (Number.isNaN(lon) || Number.isNaN(lat)) return null;
-            return (
-              <Marker key={String(z.id)} longitude={lon} latitude={lat} anchor="center">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onInspectAsset({
-                      name: `${name} DSO Network`,
-                      kind: "DSO",
-                      operator: `${name} (${region})`,
-                      metric: voltages,
-                      status: "ACTIVE",
-                      source: customers,
-                    });
-                  }}
-                  title={`DSO · ${name}`}
-                  aria-label={`DSO ${name}`}
-                  className="cursor-pointer rounded-full border border-border-strong bg-card p-1 text-foreground-soft shadow-xs hover:border-primary hover:text-primary"
-                >
-                  <Network className="size-3" />
-                </button>
-              </Marker>
-            );
-          })
-        : null}
-
-      {/* 2. REAL OpenStreetMap / OpenInfraMap Live Vector Tiles (150 kV, 70 kV, DSO <70 kV, Windmills, Solar, Substations) */}
+      {/* 1. The 150 kV and 70 kV lines of Belgium (OpenStreetMap, OpenInfraMap tiles). The tiles hold
+          the lines of every country, so the Belgium area is the filter. Hidden behind a scenario result. */}
       <Source
         id="oim-power"
         type="vector"
         tiles={["https://openinframap.org/map/power/{z}/{x}/{y}.pbf"]}
         maxzoom={17}
       >
-        {/* Real Elia 150 kV Sub-Transmission Lines */}
         <Layer
-          id="oim-sub-150"
+          id={BELGIUM_LAYER_IDS.minor70}
           source-layer="power_line"
           type="line"
-          minzoom={6}
-          filter={[
-            "all",
-            ["!=", ["get", "construction"], true],
-            ["!=", ["get", "disused"], true],
-            [">=", ["coalesce", ["get", "voltage"], 0], 110],
-            ["<", ["coalesce", ["get", "voltage"], 0], 200],
-          ]}
-          layout={{
-            visibility: toggles.dsoNetwork ? "visible" : "none",
-            "line-cap": "round",
-            "line-join": "round",
-          }}
-          paint={{
-            "line-color": "#0d9488",
-            "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.8, 11, 2],
-            "line-opacity": simStage >= 2 ? 0.35 : 0.72,
-          }}
+          beforeId={SLOT.minor}
+          minzoom={8.5}
+          filter={["all", inUse, [">=", kv, 50], ["<", kv, 110], inBelgium]}
+          layout={{ visibility: lower, "line-cap": "round", "line-join": "round" }}
+          paint={{ "line-color": color.gridMinor, "line-width": LINE_WIDTH.minor70 }}
         />
-
-        {/* Real 70 kV Sub-Transmission & DSO Feeder Lines */}
         <Layer
-          id="oim-sub-70"
+          id={BELGIUM_LAYER_IDS.minor150}
           source-layer="power_line"
           type="line"
+          beforeId={SLOT.minor}
           minzoom={7}
-          filter={[
-            "all",
-            ["!=", ["get", "construction"], true],
-            ["!=", ["get", "disused"], true],
-            [">=", ["coalesce", ["get", "voltage"], 0], 50],
-            ["<", ["coalesce", ["get", "voltage"], 0], 110],
-          ]}
-          layout={{
-            visibility: toggles.dsoNetwork ? "visible" : "none",
-            "line-cap": "round",
-            "line-join": "round",
-          }}
-          paint={{
-            "line-color": "#0284c7",
-            "line-width": ["interpolate", ["linear"], ["zoom"], 7, 0.6, 12, 1.8],
-            "line-opacity": simStage >= 2 ? 0.25 : 0.6,
-          }}
+          filter={["all", inUse, [">=", kv, 110], ["<", kv, 200], inBelgium]}
+          layout={{ visibility: lower, "line-cap": "round", "line-join": "round" }}
+          paint={{ "line-color": color.gridMinor, "line-width": LINE_WIDTH.minor150 }}
         />
-
-        {/* Real Belgian DSO Distribution Lines (<50 kV: 36 kV / 15 kV / 11 kV — Fluvius, Sibelga, ORES, RESA) */}
         <Layer
-          id="oim-dso-dist"
-          source-layer="power_line"
-          type="line"
-          minzoom={9}
-          filter={[
-            "all",
-            ["!=", ["get", "construction"], true],
-            ["!=", ["get", "disused"], true],
-            ["<", ["coalesce", ["get", "voltage"], 0], 50],
-          ]}
-          layout={{
-            visibility: toggles.dsoNetwork ? "visible" : "none",
-            "line-cap": "round",
-            "line-join": "round",
-          }}
-          paint={{
-            "line-color": "#10b981",
-            "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.7, 13, 1.8],
-            "line-opacity": simStage >= 2 ? 0.25 : 0.65,
-          }}
-        />
-
-        {/* Real Under-Construction & Disused OSM Lines (dashed grey) */}
-        <Layer
-          id="oim-inactive"
-          source-layer="power_line"
-          type="line"
-          minzoom={7}
-          filter={["any", ["==", ["get", "construction"], true], ["==", ["get", "disused"], true]]}
-          layout={{
-            visibility: toggles.inactiveLines ? "visible" : "none",
-            "line-cap": "butt",
-            "line-join": "round",
-          }}
-          paint={{
-            "line-color": "#7b8491",
-            "line-width": ["interpolate", ["linear"], ["zoom"], 7, 1.2, 12, 2.4],
-            "line-dasharray": [2, 2],
-            "line-opacity": 0.85,
-          }}
-        />
-
-        {/* Real Individual Wind Turbines / Windmills across Belgium & North Sea */}
-        <Layer
-          id="oim-wind-turbines"
-          source-layer="power_generator"
-          type="circle"
-          minzoom={7}
-          filter={["==", ["get", "source"], "wind"]}
-          layout={{ visibility: toggles.windSolar ? "visible" : "none" }}
-          paint={{
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 7, 2, 12, 4.5],
-            "circle-color": "#06b6d4",
-            "circle-stroke-color": "#ffffff",
-            "circle-stroke-width": 1,
-            "circle-opacity": simStage >= 2 ? 0.4 : 0.9,
-          }}
-        />
-
-        {/* Real Solar Farms / Arrays */}
-        <Layer
-          id="oim-solar-farms"
-          source-layer="power_generator"
-          type="circle"
-          minzoom={8}
-          filter={["==", ["get", "source"], "solar"]}
-          layout={{ visibility: toggles.windSolar ? "visible" : "none" }}
-          paint={{
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 2, 12, 4],
-            "circle-color": "#eab308",
-            "circle-stroke-color": "#ffffff",
-            "circle-stroke-width": 0.8,
-            "circle-opacity": simStage >= 2 ? 0.35 : 0.85,
-          }}
-        />
-
-        {/* Real TSO + DSO Substations (hundreds across Belgium as you zoom in) */}
-        <Layer
-          id="oim-substations"
+          id={BELGIUM_LAYER_IDS.minorNodes}
           source-layer="power_substation_point"
           type="circle"
-          minzoom={9}
-          layout={{ visibility: toggles.substations ? "visible" : "none" }}
+          beforeId={SLOT.nodes}
+          minzoom={9.5}
+          filter={["all", inUse, inBelgium]}
+          layout={{
+            visibility: toggles.lowerVoltage && toggles.substations && !behind ? "visible" : "none",
+          }}
           paint={{
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 2.5, 13, 5],
-            "circle-color": [
-              "case",
-              ["any", ["==", ["get", "construction"], true], ["==", ["get", "disused"], true]],
-              "#9aa3af",
-              "#f8fafc",
-            ],
-            "circle-stroke-color": "#334155",
-            "circle-stroke-width": 1.2,
-            "circle-opacity": 0.9,
+            "circle-radius": NODE_RADIUS.minor,
+            "circle-color": color.card,
+            "circle-stroke-color": color.gridMinor,
+            "circle-stroke-width": NODE_STROKE.minor,
           }}
         />
       </Source>
 
-      {/* 3. Elia Belgium 380 / 220 kV & HVDC Transmission Backbone (with Live Attack Simulation States) */}
+      {/* 2. The Elia 380 kV and 220 kV lines, and the lines of a scenario result */}
       {styledLines ? (
         <Source id="belgium-elia-grid" type="geojson" data={styledLines}>
           <Layer
-            id="be-lines-sim-halo"
+            id={BELGIUM_LAYER_IDS.planned}
             type="line"
-            filter={[
-              "in",
-              ["get", "visual_state"],
-              ["literal", ["stressed", "tripped", "overloaded", "rerouted"]],
-            ]}
+            beforeId={SLOT.partner}
+            filter={state("planned")}
+            layout={{ "line-cap": "butt", "line-join": "round" }}
+            paint={{
+              "line-color": color.partner,
+              "line-width": LINE_WIDTH.grid220,
+              "line-dasharray": DASH.planned,
+            }}
+          />
+          <Layer
+            id="be-lines-casing"
+            type="line"
+            beforeId={SLOT.grid}
+            filter={state("380", "220", "stressed", "tripped", "overloaded")}
+            layout={{ "line-cap": "round", "line-join": "round" }}
+            paint={{ "line-color": color.card, "line-width": LINE_WIDTH.casing }}
+          />
+          <Layer
+            id={BELGIUM_LAYER_IDS.lines220}
+            type="line"
+            beforeId={SLOT.grid}
+            filter={state("220")}
+            layout={{ "line-cap": "round", "line-join": "round" }}
+            paint={{ "line-color": gridColor, "line-width": LINE_WIDTH.grid220 }}
+          />
+          <Layer
+            id={BELGIUM_LAYER_IDS.lines380}
+            type="line"
+            beforeId={SLOT.grid}
+            filter={state("380")}
+            layout={{ "line-cap": "round", "line-join": "round" }}
+            paint={{ "line-color": gridColor, "line-width": LINE_WIDTH.grid380 }}
+          />
+
+          {/* A scenario result: a line to watch (orange), a new overload (red), a line out (red, dashed) */}
+          <Layer
+            id={BELGIUM_LAYER_IDS.result}
+            type="line"
+            beforeId={SLOT.grid}
+            filter={state("stressed", "overloaded")}
             layout={{ "line-cap": "round", "line-join": "round" }}
             paint={{
               "line-color": [
                 "match",
                 ["get", "visual_state"],
                 "stressed",
-                "#f59e0b",
-                "tripped",
-                "#ef4444",
-                "overloaded",
-                "#ef4444",
-                "rerouted",
-                "#22c55e",
-                "#1660ca",
+                color.warning,
+                color.critical,
               ],
-              "line-width": 12,
-              "line-opacity": 0.28,
+              "line-width": 4.5,
             }}
           />
-
-          <Layer
-            id="be-lines-active-380"
-            type="line"
-            filter={["==", ["get", "visual_state"], "active_380"]}
-            layout={{ "line-cap": "round", "line-join": "round" }}
-            paint={{
-              "line-color": "#1660ca",
-              "line-width": ["interpolate", ["linear"], ["zoom"], 6, 2.4, 11, 3.8],
-              "line-opacity": simStage >= 2 ? 0.55 : 0.92,
-            }}
-          />
-
-          <Layer
-            id="be-lines-active-220"
-            type="line"
-            filter={["==", ["get", "visual_state"], "active_220"]}
-            layout={{ "line-cap": "round", "line-join": "round" }}
-            paint={{
-              "line-color": "#3d7bd9",
-              "line-width": ["interpolate", ["linear"], ["zoom"], 6, 1.5, 11, 2.5],
-              "line-opacity": simStage >= 2 ? 0.45 : 0.82,
-            }}
-          />
-
-          <Layer
-            id="be-lines-hvdc"
-            type="line"
-            filter={["==", ["get", "visual_state"], "active_hvdc"]}
-            layout={{ "line-cap": "butt", "line-join": "round" }}
-            paint={{
-              "line-color": "#694daf",
-              "line-width": ["interpolate", ["linear"], ["zoom"], 6, 2.5, 11, 3.8],
-              "line-dasharray": [4, 2, 1, 2],
-              "line-opacity": 0.95,
-            }}
-          />
-
-          <Layer
-            id="be-lines-inactive"
-            type="line"
-            filter={["==", ["get", "visual_state"], "inactive"]}
-            layout={{ "line-cap": "butt", "line-join": "round" }}
-            paint={{
-              "line-color": "#7b8491",
-              "line-width": ["interpolate", ["linear"], ["zoom"], 6, 2.2, 11, 3.5],
-              "line-dasharray": [2.2, 2.2],
-              "line-opacity": 0.95,
-            }}
-          />
-
-          <Layer
-            id="be-lines-stressed"
-            type="line"
-            filter={["==", ["get", "visual_state"], "stressed"]}
-            layout={{ "line-cap": "round", "line-join": "round" }}
-            paint={{ "line-color": "#d97706", "line-width": 4.5, "line-opacity": 1 }}
-          />
-
           <Layer
             id="be-lines-tripped"
             type="line"
-            filter={["==", ["get", "visual_state"], "tripped"]}
+            beforeId={SLOT.grid}
+            filter={state("tripped")}
             layout={{ "line-cap": "butt", "line-join": "round" }}
             paint={{
-              "line-color": "#c92a28",
-              "line-width": 5,
-              "line-dasharray": [2, 2],
-              "line-opacity": 1,
+              "line-color": color.critical,
+              "line-width": 4.5,
+              "line-dasharray": [1.4, 1.2],
             }}
-          />
-
-          <Layer
-            id="be-lines-overloaded"
-            type="line"
-            filter={["==", ["get", "visual_state"], "overloaded"]}
-            layout={{ "line-cap": "round", "line-join": "round" }}
-            paint={{ "line-color": "#c92a28", "line-width": 4.5, "line-opacity": 0.95 }}
           />
         </Source>
       ) : null}
 
-      {/* 4. Official Elia High-Voltage Substations (GridKit + Elia ods121) */}
-      {grid && toggles.substations ? (
+      {/* 3. The Elia substations: hollow dots on the lines. The asset of a scenario is filled. */}
+      {grid ? (
         <Source id="belgium-substations" type="geojson" data={grid.substations}>
           <Layer
-            id="be-substations-dots"
+            id={BELGIUM_LAYER_IDS.substations}
             type="circle"
+            beforeId={SLOT.nodes}
+            minzoom={6.5}
+            layout={{ visibility: toggles.substations ? "visible" : "none" }}
             paint={{
-              "circle-radius": ["interpolate", ["linear"], ["zoom"], 6, 3.2, 11, 5.2],
+              "circle-radius": NODE_RADIUS.grid,
               "circle-color": [
                 "case",
                 ["==", ["get", "id"], target?.substationId ?? -1],
-                simStage === 3 ? "#d92d20" : simStage === 2 ? "#d9680b" : "#0051c3",
-                ["==", ["get", "status"], "inactive"],
-                "#9aa3af",
-                "#ffffff",
+                simStage === 3 ? color.critical : simStage === 2 ? color.warning : color.grid,
+                color.card,
               ],
-              "circle-stroke-color": "#131b27",
-              "circle-stroke-width": 1.6,
+              "circle-stroke-color": gridColor,
+              "circle-stroke-width": NODE_STROKE.grid,
             }}
           />
         </Source>
       ) : null}
 
-      {/* 5. 34–72 Geo-Located Signal Pins (WebGL) */}
+      {/* 4. The plants of Belgium: squares, the size is the capacity class (map-symbols.tsx) */}
+      {plants ? (
+        <Source id="belgium-plants" type="geojson" data={plants}>
+          {plantLayers({
+            prefix: PLANT_PREFIX,
+            tone: ["get", "tone"],
+            visible: toggles.plants && simStage === 0,
+          })}
+        </Source>
+      ) : null}
+
+      {/* 5. The posts of a scenario story (synthetic) */}
       {simPinsGeoJson ? (
         <Source id="sim-signal-pins" type="geojson" data={simPinsGeoJson}>
           <Layer
-            id="sim-pins-glow"
-            type="circle"
-            paint={{
-              "circle-radius": ["interpolate", ["linear"], ["zoom"], 7, 9, 12, 16],
-              "circle-color": pinHex,
-              "circle-opacity": simStage === 3 ? 0.24 : 0.16,
-              "circle-blur": 0.75,
-            }}
-          />
-          <Layer
             id="sim-pins-core"
             type="circle"
+            beforeId={SLOT.marks}
             paint={{
               "circle-radius": [
                 "case",
                 ["==", ["get", "selected"], 1],
-                8.5,
+                8,
                 ["!=", ["get", "sourceType"], "social"],
-                6.5,
-                5,
+                6,
+                4.5,
               ],
-              "circle-color": pinHex,
-              "circle-stroke-color": "#ffffff",
+              "circle-color": pinColor,
+              "circle-stroke-color": color.card,
               "circle-stroke-width": ["case", ["==", ["get", "selected"], 1], 2.5, 1.5],
-              "circle-opacity": 0.96,
             }}
           />
         </Source>
       ) : null}
 
-      {/* Selected Signal Reticle Callout */}
+      {/* The label of the selected post */}
       {selectedPin ? (
         <Marker longitude={selectedPin.lon} latitude={selectedPin.lat} anchor="bottom">
           <div className="pointer-events-none flex flex-col items-center">
@@ -831,20 +670,14 @@ export function BelgiumGridLayers({
             onClick={(e) => {
               e.stopPropagation();
               onInspectAsset({
+                kind: `Scenario · ${target.kind}`,
                 name: target.name,
-                kind: target.kind,
-                operator: "Elia / Belgian Grid",
-                metric: `${target.impactLabel} · engine model output`,
-                status:
-                  simStage === 4
-                    ? "ACTION SET"
-                    : simStage === 3
-                      ? "EVENT"
-                      : simStage === 2
-                        ? "ALERT"
-                        : "MONITOR",
-                source: `Scenario: ${scenario.shortTitle}`,
-                coords: `${target.lat.toFixed(3)}°N, ${target.lon.toFixed(3)}°E`,
+                level: simStage === 3 ? "critical" : simStage === 2 ? "warning" : undefined,
+                facts: [
+                  { label: "Impact", value: target.impactLabel },
+                  { label: "Scenario", value: scenario.shortTitle },
+                ],
+                source: "Engine result · model output, not a measurement",
               });
             }}
             className="relative flex cursor-pointer items-center"
@@ -867,7 +700,6 @@ export function BelgiumGridLayers({
                       : "border-card bg-primary text-primary-foreground"
               }`}
             >
-              <Zap className="size-3 shrink-0" />
               <span>{target.shortName}</span>
               <span className="font-mono text-[9.5px] tabular-nums">
                 {simStage >= 3 ? target.impactLabel : simStage === 2 ? "ALERT" : "WATCH"}
@@ -880,13 +712,11 @@ export function BelgiumGridLayers({
       {scenario && simStage >= 3 ? (
         <>
           {outLine ? (
-            <Marker
-              longitude={outLine.midpoint[0]}
-              latitude={outLine.midpoint[1]}
-              anchor="center"
-            >
+            <Marker longitude={outLine.midpoint[0]} latitude={outLine.midpoint[1]} anchor="center">
               <div className="pointer-events-none rounded border-2 border-card bg-critical px-1.5 py-0.5 font-mono text-[10px] font-bold text-critical-foreground shadow-sm">
-                ✕ {scenario.trippedLines.length === 1 ? "LINE" : `${scenario.trippedLines.length} LINES`}{" "}
+                {scenario.trippedLines.length === 1
+                  ? "LINE"
+                  : `${scenario.trippedLines.length} LINES`}{" "}
                 OUT
               </div>
             </Marker>
@@ -894,58 +724,12 @@ export function BelgiumGridLayers({
           {hotLine && hotLine.riskLoadingPct !== null ? (
             <Marker longitude={hotLine.midpoint[0]} latitude={hotLine.midpoint[1]} anchor="center">
               <div className="pointer-events-none rounded border-2 border-card bg-critical px-1.5 py-0.5 font-mono text-[10px] font-bold text-critical-foreground shadow-sm">
-                ▲ {Math.round(hotLine.riskLoadingPct)}% LOAD
+                {Math.round(hotLine.riskLoadingPct)}% LOAD
               </div>
             </Marker>
           ) : null}
         </>
       ) : null}
-
-      {/* 6. Fuel-Typed Clickable Belgian Power Plants (shown cleanly on overview) */}
-      {grid && toggles.plants && simStage === 0
-        ? grid.plants.map((p) => {
-            const style = plantStyle(p);
-            const isFlagship =
-              p.fuel === "Nuclear" ||
-              p.fuel === "Hydro" ||
-              p.id === "be-offshore-pe-island" ||
-              p.id === "be-offshore-seamade" ||
-              p.name.toUpperCase().includes("DROGENBOS");
-
-            return (
-              <Marker key={p.id} longitude={p.lon} latitude={p.lat} anchor="center">
-                <button
-                  type="button"
-                  title={`${p.name} · ${p.capacity_mw} MW (${p.fuel})`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onInspectAsset({
-                      name: p.name,
-                      kind: style.label,
-                      operator: p.operator,
-                      metric: `${p.capacity_mw} MW · ${p.grid_level}`,
-                      status:
-                        p.status === "under_construction"
-                          ? "UNDER CONST."
-                          : p.status === "decommissioning"
-                            ? "DECOMM."
-                            : "ACTIVE",
-                      source: "2026 BE Generation Fleet",
-                      coords: `${p.lat.toFixed(3)}°N, ${p.lon.toFixed(3)}°E`,
-                    });
-                  }}
-                  aria-label={`${p.name}, ${p.capacity_mw} MW`}
-                  className={`group flex cursor-pointer items-center rounded-full border shadow-xs transition-transform hover:scale-115 ${
-                    isFlagship ? "p-1.5" : "p-1"
-                  } ${style.bg}`}
-                >
-                  {/* Icon only (user request, 2026-12-10): the name and MW are in the tooltip and the inspector. */}
-                  <PlantFuelIcon fuel={p.fuel} className="size-3 shrink-0" />
-                </button>
-              </Marker>
-            );
-          })
-        : null}
     </>
   );
 }
