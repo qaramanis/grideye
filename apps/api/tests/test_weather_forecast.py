@@ -53,6 +53,13 @@ def test_build_agreement_and_sop_split():
     assert res["data_origin"] == "model"
 
 
+def _cold(n_cold: int, n: int = 10, base: str = "2026-12-11T00:00") -> dict:
+    b = _block([5] * n, base=base)
+    for i in range(n_cold):
+        b["hourly"]["temperature_2m" + ("" if i == 0 else f"_member{i:02d}")] = [-11.0] * 48
+    return b
+
+
 def test_single_model_weak_signal_is_noise():
     pts = len(wf.POINTS)
     calm = _block([5] * 10)
@@ -62,7 +69,12 @@ def test_single_model_weak_signal_is_noise():
     assert not [i for i in res["items"] if i["kind"] == "storm"]
     res = wf.build({"ecmwf_ifs025": [weak] + [calm] * (pts - 1)}, None, None, NOW)
     s = next(i for i in res["items"] if i["kind"] == "storm")
-    assert s["validation"] == "unconfirmed" and s["show"] == "noise" and s["noise_reason"]
+    # heatmap B: < 40, ICS 2, unconfirmed, 1-3 days -> Prepare (on the map, no pop-up)
+    assert s["validation"] == "unconfirmed" and s["sop"]["level"] == "Prepare" and s["show"] == "map"
+    res = wf.build({"ecmwf_ifs025": [_cold(3)] + [calm] * (pts - 1)}, None, None, NOW)
+    c = next(i for i in res["items"] if i["kind"] == "cold")
+    # heatmap B: < 40, ICS 1 -> Watch = noise
+    assert c["pct"] == 30 and c["ics"] == 1 and c["show"] == "noise" and c["noise_reason"].startswith("SOP level Watch")
 
 
 def test_persistence_from_previous_run_counts_as_reported():
@@ -107,9 +119,9 @@ def test_forecast_item_becomes_event_alert_and_report(db, client, as_user, monke
     now = utcnow()
     day = (now + timedelta(days=1)).strftime("%Y-%m-%dT00:00")
     pts = len(wf.POINTS)
-    calm, weak = _block([5] * 10, base=day), _block([26] * 3 + [10] * 7, base=day)
+    calm, weak = _block([5] * 10, base=day), _cold(3, base=day)
     stormy = _block([26] * 8 + [10] * 2, base=day)
-    res = wf.build({"ecmwf_ifs025": [stormy, weak] + [calm] * (pts - 2)}, None, None, now)
+    res = wf.build({"ecmwf_ifs025": [stormy, weak] + [calm] * (pts - 2), "icon_seamless": [stormy, weak] + [calm] * (pts - 2)}, None, None, now)
     monkeypatch.setattr(wf, "latest", lambda db=None: res)
     monkeypatch.setattr(hz, "fetch_forecast", lambda timeout=8.0: [{} for _ in hz.REGIONS])
     monkeypatch.setattr(ea, "fetch_weather", lambda lat, lon, timeout=6.0: {"hourly": {"time": []}})

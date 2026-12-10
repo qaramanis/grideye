@@ -32,9 +32,10 @@ Consistency ("show only what is consistent enough"):
     one ensemble below 5 % while the mean passes 20 %  -> "disputed": noise, whatever the SOP level
     official warnings (MeteoAlarm) would give "confirmed"; the feed is off until its terms are checked.
 
-What pops up and what is noise follows the SOP rulebook (``reports/sop.py``, sheet "SOP rules", escalation logic):
+What pops up and what is noise follows the user's rules heatmap (GridEye_Rules_Heatmap.xlsx, part B, exported to
+``data/escalation_heatmap.json``) and the SOP rulebook (``reports/sop.py``, sheet "SOP rules") for the matching rule:
 
-    level = escalation(probability, ICS, validation, hours to the event)
+    level = heatmap[likelihood band, ICS, confirmed-or-reported / unconfirmed, time band]
     Act or Emergency -> pop-up (and an event alert with grid impact, actions, SOP and the incident report)
     Prepare          -> on the map and in the event alerts
     Watch            -> noise: listed with its reason, off the map unless "show noise" is ticked
@@ -413,16 +414,37 @@ def ics_for(kind: str, severe_pct: int) -> int:
     return min(3, base + (1 if severe_pct >= 30 else 0))
 
 
+HEATMAP = Path(__file__).with_name("data") / "escalation_heatmap.json"
+_HEAT: dict = {}
+
+
+def heatmap_level(pct: int, ics: int, validation: str, hours: float) -> dict:
+    """Level and channel from part B of GridEye_Rules_Heatmap.xlsx (likelihood x ICS x validation x time), exported by
+    ``scripts/export_escalation_heatmap.py``. Re-export when the sheet changes."""
+    if not _HEAT:
+        d = json.loads(HEATMAP.read_text(encoding="utf-8"))
+        _HEAT.update({(c["likelihood"], c["ics"], c["validation"], c["time"]): c for c in d["cells"]})
+        _HEAT["_origin"] = d["origin"]
+    lk = "< 40" if pct < 40 else "40-69" if pct < 70 else ">= 70"
+    val = "confirmed_or_reported" if validation in ("confirmed", "reported") else "unconfirmed"
+    band = {"<24h": "<24h", "1-3d": "1-3d", "3-7d": "3-7d", ">7d": ">7d"}[sop.time_band(hours) or ">7d"]
+    c = _HEAT[(lk, min(3, max(0, ics)), val, band)]
+    return {"level": c["level"], "channel": c["channel"], "source": f"{_HEAT['_origin']}, part B",
+            "steps": [{"rule": f"Rules heatmap B: likelihood {pct} ({lk}), ICS {ics}, {val.replace('_', ' ')}, {sop.TIME_LABEL[band]}",
+                       "effect": c["level"], "level": c["level"]}]}
+
+
 def classify(item: dict, now: datetime) -> dict:
-    """SOP rulebook: escalation level and rule, then pop-up / map / noise."""
+    """Rules heatmap part B gives the level (pop-up / map / noise); the SOP rulebook gives the matching rule and its actions."""
     day = datetime.fromisoformat(item["day"]).replace(tzinfo=UTC)
     hours = max(0.0, (day - now).total_seconds() / 3600)
     text = f"{item['label']} {item['kind'].replace('_', ' ')}"
     disputed = item["validation"] == "disputed"
-    esc = sop.escalation(item["pct"], item["ics"], "unconfirmed" if disputed else item["validation"], hours, text)
+    esc = heatmap_level(item["pct"], item["ics"], "unconfirmed" if disputed else item["validation"], hours)
     threat, _ = sop.threat_type(text, "flood" if item["kind"] in ("river_flood", "rain") else item["kind"])
     threat = threat or "Extreme weather"
-    m = sop.match(threat, hours=hours, likelihood=item["pct"], ics=item["ics"], validation=item["validation"], level=esc["level"], text=text)
+    m = sop.match(threat, hours=hours, likelihood=item["pct"], ics=item["ics"], validation=item["validation"], level=esc["level"], text=text,
+                  prefer=sop.HAZARD_RULE.get(item["kind"]))
     rule = (m or {}).get("rule") or {}
     show = "popup" if esc["level"] in ("Act", "Emergency") else "map" if esc["level"] == "Prepare" else "noise"
     why = "; ".join(f"{s['rule']}: {s['effect']}" for s in esc["steps"])
@@ -430,7 +452,7 @@ def classify(item: dict, now: datetime) -> dict:
         show, why = "noise", "the ensembles disagree (one is below 5 %)"
     return {**item, "hours_to_event": round(hours, 1), "sop": {"version": sop.VERSION, "level": esc["level"], "steps": esc["steps"], "threat_type": threat,
                                                               "rule_id": rule.get("id"), "rule": rule.get("situation"), "fit": (m or {}).get("fit"),
-                                                              "who": sop.matrix_row(esc["level"]).get("who"), "channel": sop.matrix_row(esc["level"]).get("channel"),
+                                                              "who": sop.matrix_row(esc["level"]).get("who"), "channel": esc["channel"], "level_source": esc["source"],
                                                               "first_actions": [sop.clean(a) for a in rule.get("immediate_actions", [])[:3]]},
             "show": show, "noise_reason": None if show != "noise" else (f"Inconsistent: {why}" if disputed else f"SOP level Watch ({why})")}
 
@@ -497,7 +519,8 @@ def build(ens: dict[str, list[dict]], floods: list[dict] | None, previous: dict 
                         {"name": "DWD ICON-EPS via Open-Meteo ensemble API", "licence": "CC BY 4.0 (Open-Meteo); DWD open data"},
                         {"name": "GloFAS v4 (Copernicus Emergency Management Service) via Open-Meteo flood API", "licence": "CC BY 4.0, Copernicus EMS attribution"}],
             "policy": {"min_pct": MIN_PCT, "agree_pct": AGREE_PCT,
-                       "show": "SOP rulebook escalation (sop-v1): Act/Emergency = pop-up, Prepare = map, Watch = noise",
+                       "show": "Rules heatmap part B (likelihood x ICS x validation x time): Act/Emergency = pop-up, Prepare = map, Watch = noise; "
+                               "SOP rulebook (sop-v1) gives the matching rule and actions",
                        "validation": "reported = both ensembles >= 20 % or the previous daily run had it; unconfirmed otherwise; "
                                      "confirmed needs an official warning (MeteoAlarm, off until its terms are checked)",
                        "probability": "share of ensemble members over the threshold, averaged over the ensembles; a forecast probability, not a damage probability"}}
