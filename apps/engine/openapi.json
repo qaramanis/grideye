@@ -6112,6 +6112,84 @@
         "title": "ScenarioRunResponse",
         "type": "object"
       },
+      "ScenarioZonalRequest": {
+        "additionalProperties": false,
+        "description": "Input of POST /v1/scenario/zonal: the body of /v1/scenario/run, and an optional forecast.",
+        "properties": {
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventContext"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The event that started the scenario, if any."
+          },
+          "grid": {
+            "$ref": "#/components/schemas/GridContext"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/TrackedProject"
+            },
+            "maxItems": 100,
+            "title": "Projects",
+            "type": "array"
+          },
+          "spec": {
+            "discriminator": {
+              "mapping": {
+                "large_load": "#/components/schemas/LargeLoadSpec",
+                "outage": "#/components/schemas/OutageSpec",
+                "price_policy": "#/components/schemas/PricePolicySpec",
+                "project_delay": "#/components/schemas/ProjectDelaySpec",
+                "solar_surplus": "#/components/schemas/SolarSurplusSpec",
+                "winter_stress": "#/components/schemas/WinterStressSpec"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OutageSpec"
+              },
+              {
+                "$ref": "#/components/schemas/LargeLoadSpec"
+              },
+              {
+                "$ref": "#/components/schemas/PricePolicySpec"
+              },
+              {
+                "$ref": "#/components/schemas/ProjectDelaySpec"
+              },
+              {
+                "$ref": "#/components/schemas/WinterStressSpec"
+              },
+              {
+                "$ref": "#/components/schemas/SolarSurplusSpec"
+              }
+            ],
+            "title": "Spec"
+          },
+          "weather": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeatherForecast"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hourly weather forecast for the hours of the scenario (weather-drive-v1)."
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "title": "ScenarioZonalRequest",
+        "type": "object"
+      },
       "ScreeningEstimates": {
         "additionalProperties": false,
         "properties": {
@@ -7621,6 +7699,41 @@
         "title": "ValuationResponse",
         "type": "object"
       },
+      "WeatherForecast": {
+        "additionalProperties": false,
+        "description": "A weather forecast that drives load, wind and solar hour by hour (`weather-drive-v1`).",
+        "properties": {
+          "source": {
+            "description": "Provider and model run.",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "start": {
+            "description": "UTC time of the first hour.",
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/ZoneWeather"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "title": "Zones",
+            "type": "array"
+          }
+        },
+        "required": [
+          "start",
+          "source",
+          "zones"
+        ],
+        "title": "WeatherForecast",
+        "type": "object"
+      },
       "WeightedCaseInput": {
         "additionalProperties": false,
         "description": "One user-weighted scenario case for expected financial exposure.",
@@ -8103,6 +8216,17 @@
           },
           "risk": {
             "$ref": "#/components/schemas/ZonalCaseInput"
+          },
+          "weather": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WeatherForecast"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hourly forecast. When set, the model runs over its hours: temperature moves the load, wind speed and sunshine give the wind and solar output. Else typical shapes."
           }
         },
         "title": "ZonalRequest",
@@ -8203,6 +8327,15 @@
             "title": "Headline",
             "type": "string"
           },
+          "hourly_time": {
+            "description": "UTC start of each hour of the hourly series.",
+            "items": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "title": "Hourly Time",
+            "type": "array"
+          },
           "hours": {
             "title": "Hours",
             "type": "integer"
@@ -8238,6 +8371,18 @@
           "unserved_mwh": {
             "title": "Unserved Mwh",
             "type": "number"
+          },
+          "weather": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The forecast that drove load, wind and solar (weather-drive-v1), if any.",
+            "title": "Weather"
           }
         },
         "required": [
@@ -8330,11 +8475,39 @@
             "title": "Generation Mwh",
             "type": "number"
           },
+          "hourly_load_mw": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Hourly Load Mw",
+            "type": "array"
+          },
           "hourly_price_eur_mwh": {
             "items": {
               "type": "number"
             },
             "title": "Hourly Price Eur Mwh",
+            "type": "array"
+          },
+          "hourly_solar_mw": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Hourly Solar Mw",
+            "type": "array"
+          },
+          "hourly_unserved_mw": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Hourly Unserved Mw",
+            "type": "array"
+          },
+          "hourly_wind_mw": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Hourly Wind Mw",
             "type": "array"
           },
           "load_mwh": {
@@ -8378,6 +8551,53 @@
           "hourly_price_eur_mwh"
         ],
         "title": "ZoneResult",
+        "type": "object"
+      },
+      "ZoneWeather": {
+        "additionalProperties": false,
+        "description": "Hourly weather forecast of one zone, from the start hour on (one value for each hour).",
+        "properties": {
+          "shortwave_radiation_wm2": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 168,
+            "minItems": 1,
+            "title": "Shortwave Radiation Wm2",
+            "type": "array"
+          },
+          "temperature_c": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 168,
+            "minItems": 1,
+            "title": "Temperature C",
+            "type": "array"
+          },
+          "wind_speed_100m_ms": {
+            "items": {
+              "type": "number"
+            },
+            "maxItems": 168,
+            "minItems": 1,
+            "title": "Wind Speed 100M Ms",
+            "type": "array"
+          },
+          "zone": {
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone",
+          "temperature_c",
+          "wind_speed_100m_ms",
+          "shortwave_radiation_wm2"
+        ],
+        "title": "ZoneWeather",
         "type": "object"
       }
     }
@@ -9073,7 +9293,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ScenarioRunRequest"
+                "$ref": "#/components/schemas/ScenarioZonalRequest"
               }
             }
           },

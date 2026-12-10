@@ -35,6 +35,7 @@ import {
   type ScenarioRunResponse,
   type ScenarioSpec,
   type TrackedProject,
+  type ScenarioZonalRequest,
   type ZonalResponse,
 } from "@grideye/engine-client";
 import {
@@ -57,6 +58,7 @@ import type { ScenarioDraftAnswer, ScenarioRunAnswer } from "@/lib/queries/scena
 import { getDb } from "./db";
 import { getEnv } from "./env";
 import { webLlmStore } from "./llm-store";
+import { zoneForecast } from "./weather";
 
 const ENGINE_TIMEOUT_MS = 20_000;
 const DRAFT_LIMIT = 3;
@@ -607,9 +609,13 @@ export async function runZonalForRun(
     .returning({ id: simRun.id });
   if (!row) throw new Error("the zonal run was not stored");
   try {
+    // The weather forecast for the hours of the scenario drives load, wind and solar hour by hour.
+    const spec = request.spec as { duration_hours?: number };
+    const hours = Math.min(168, Math.max(24, Math.round(spec.duration_hours ?? 24)));
+    const weather = await zoneForecast(hours);
     const result = await callEngine<ZonalResponse>(
       ENGINE_PATHS.scenarioZonal,
-      request,
+      { ...request, weather } satisfies ScenarioZonalRequest,
       ZONAL_TIMEOUT_MS,
     );
     await db

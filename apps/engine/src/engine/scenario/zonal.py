@@ -6,8 +6,20 @@ scenario that it just ran with the DC load flow.
 
 from __future__ import annotations
 
+from pydantic import Field
+
 from engine.grid import zonal
 from engine.scenario.run import ScenarioRunRequest
+
+
+class ScenarioZonalRequest(ScenarioRunRequest):
+    """Input of POST /v1/scenario/zonal: the body of /v1/scenario/run, and an optional forecast."""
+
+    weather: zonal.WeatherForecast | None = Field(
+        default=None,
+        description="Hourly weather forecast for the hours of the scenario (weather-drive-v1).",
+    )
+
 
 NO_EFFECT = {
     "project_delay": "A project delay changes no plant, load or border in the modelled week.",
@@ -16,7 +28,9 @@ NO_EFFECT = {
 }
 
 
-def to_request(body: ScenarioRunRequest) -> tuple[zonal.ZonalRequest | None, str | None]:
+def to_request(
+    body: ScenarioRunRequest | ScenarioZonalRequest,
+) -> tuple[zonal.ZonalRequest | None, str | None]:
     """The zonal inputs of a spec, or (None, reason) when the spec does not change the market."""
     spec = body.spec
     hours = int(min(168, max(24, round(spec.duration_hours))))
@@ -80,12 +94,13 @@ def to_request(body: ScenarioRunRequest) -> tuple[zonal.ZonalRequest | None, str
             conditions=spec.conditions,
             live_load_mw=live,
             risk=risk,
+            weather=getattr(body, "weather", None),
         ),
         None,
     )
 
 
-def run(body: ScenarioRunRequest) -> zonal.ZonalResponse:
+def run(body: ScenarioZonalRequest) -> zonal.ZonalResponse:
     req, reason = to_request(body)
     if req is None:
         return zonal.ZonalResponse(result=None, assumptions=[], note=reason)

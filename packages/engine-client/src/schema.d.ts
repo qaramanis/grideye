@@ -2557,6 +2557,21 @@ export interface components {
             /** Type Label */
             type_label: string;
         };
+        /**
+         * ScenarioZonalRequest
+         * @description Input of POST /v1/scenario/zonal: the body of /v1/scenario/run, and an optional forecast.
+         */
+        ScenarioZonalRequest: {
+            /** @description The event that started the scenario, if any. */
+            event?: components["schemas"]["EventContext"] | null;
+            grid?: components["schemas"]["GridContext"];
+            /** Projects */
+            projects?: components["schemas"]["TrackedProject"][];
+            /** Spec */
+            spec: components["schemas"]["OutageSpec"] | components["schemas"]["LargeLoadSpec"] | components["schemas"]["PricePolicySpec"] | components["schemas"]["ProjectDelaySpec"] | components["schemas"]["WinterStressSpec"] | components["schemas"]["SolarSurplusSpec"];
+            /** @description Hourly weather forecast for the hours of the scenario (weather-drive-v1). */
+            weather?: components["schemas"]["WeatherForecast"] | null;
+        };
         /** ScreeningEstimates */
         ScreeningEstimates: {
             /** Assumptions */
@@ -3088,6 +3103,25 @@ export interface components {
             valuation_perspective: string;
         };
         /**
+         * WeatherForecast
+         * @description A weather forecast that drives load, wind and solar hour by hour (`weather-drive-v1`).
+         */
+        WeatherForecast: {
+            /**
+             * Source
+             * @description Provider and model run.
+             */
+            source: string;
+            /**
+             * Start
+             * Format: date-time
+             * @description UTC time of the first hour.
+             */
+            start: string;
+            /** Zones */
+            zones: components["schemas"]["ZoneWeather"][];
+        };
+        /**
          * WeightedCaseInput
          * @description One user-weighted scenario case for expected financial exposure.
          */
@@ -3298,6 +3332,8 @@ export interface components {
                 [key: string]: number;
             };
             risk?: components["schemas"]["ZonalCaseInput"];
+            /** @description Hourly forecast. When set, the model runs over its hours: temperature moves the load, wind speed and sunshine give the wind and solar output. Else typical shapes. */
+            weather?: components["schemas"]["WeatherForecast"] | null;
         };
         /**
          * ZonalResponse
@@ -3343,6 +3379,11 @@ export interface components {
             co2_change_t: number;
             /** Headline */
             headline: string;
+            /**
+             * Hourly Time
+             * @description UTC start of each hour of the hourly series.
+             */
+            hourly_time?: string[];
             /** Hours */
             hours: number;
             /** Limitations */
@@ -3364,6 +3405,11 @@ export interface components {
             system_cost_change_eur: number;
             /** Unserved Mwh */
             unserved_mwh: number;
+            /**
+             * Weather
+             * @description The forecast that drove load, wind and solar (weather-drive-v1), if any.
+             */
+            weather?: string | null;
         };
         /** ZonalTrip */
         ZonalTrip: {
@@ -3397,8 +3443,16 @@ export interface components {
             co2_t: number;
             /** Generation Mwh */
             generation_mwh: number;
+            /** Hourly Load Mw */
+            hourly_load_mw?: number[];
             /** Hourly Price Eur Mwh */
             hourly_price_eur_mwh: number[];
+            /** Hourly Solar Mw */
+            hourly_solar_mw?: number[];
+            /** Hourly Unserved Mw */
+            hourly_unserved_mw?: number[];
+            /** Hourly Wind Mw */
+            hourly_wind_mw?: number[];
             /** Load Mwh */
             load_mwh: number;
             /** Max Price Eur Mwh */
@@ -3411,6 +3465,20 @@ export interface components {
             net_import_mwh: number;
             /** Unserved Mwh */
             unserved_mwh: number;
+            /** Zone */
+            zone: string;
+        };
+        /**
+         * ZoneWeather
+         * @description Hourly weather forecast of one zone, from the start hour on (one value for each hour).
+         */
+        ZoneWeather: {
+            /** Shortwave Radiation Wm2 */
+            shortwave_radiation_wm2: number[];
+            /** Temperature C */
+            temperature_c: number[];
+            /** Wind Speed 100M Ms */
+            wind_speed_100m_ms: number[];
             /** Zone */
             zone: string;
         };
@@ -3980,7 +4048,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ScenarioRunRequest"];
+                "application/json": components["schemas"]["ScenarioZonalRequest"];
             };
         };
         responses: {
