@@ -310,6 +310,26 @@ function detailsForClaude(scenario: GeneratedScenario) {
             ? `${formatNumber(flow.generation_trip.mw)} MW in ${flow.generation_trip.country}`
             : null,
           lines_over_rating_before_the_scenario: flow.baseline_overloaded_lines,
+          frequency: flow.frequency
+            ? `lowest ${flow.frequency.nadir_hz.toFixed(3)} Hz after ${formatNumber(flow.frequency.nadir_at_s)} s for ${formatNumber(flow.frequency.loss_mw)} MW lost (${flow.frequency.cause}); load shedding: ${flow.frequency.load_shedding ? "yes" : "no"}`
+            : null,
+          unserved_load_range: flow.unserved_range
+            ? `${formatNumber(flow.unserved_range.low_mw)} MW with backfeed to ${formatNumber(flow.unserved_range.high_mw)} MW without`
+            : null,
+          redispatch_by_tso: (flow.redispatch_by_tso ?? []).map(
+            (item) => `${item.tso}: ${formatNumber(item.mwh)} MWh, ${formatEur(item.eur)}`,
+          ),
+          interconnector: flow.interconnector_outage
+            ? `${flow.interconnector_outage.name}: ${formatNumber(flow.interconnector_outage.lost_import_mw)} MW`
+            : null,
+          n1_watch: flow.n1_watch
+            ? `${flow.n1_watch.lines_above} lines at 70% or more (${flow.n1_watch.baseline_lines_above} before); new: ${
+                flow.n1_watch.new_lines
+                  .slice(0, 5)
+                  .map((line) => named(line))
+                  .join("; ") || "none"
+              }`
+            : null,
           largest_flow_changes: flow.largest_flow_changes
             .slice(0, 5)
             .map((line) =>

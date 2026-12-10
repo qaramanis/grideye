@@ -41,7 +41,12 @@ TYPE_LABELS: dict[ScenarioType, str] = {
 }
 LegalStage = Literal["draft_proposal", "consultation", "adopted", "in_force"]
 OutageDisruption = Literal[
-    "line_outage", "line_derate", "substation_outage", "plant_outage", "generation_trip"
+    "line_outage",
+    "line_derate",
+    "substation_outage",
+    "plant_outage",
+    "generation_trip",
+    "interconnector_outage",
 ]
 
 
@@ -63,7 +68,20 @@ class OutageParams(_Strict):
         default=None, ge=0, lt=100, description="For line_derate. 100 % is a line outage."
     )
     country: str | None = Field(default=None, max_length=2, description="For generation_trip.")
-    mw: float | None = Field(default=None, gt=0, le=50000, description="For generation_trip.")
+    mw: float | None = Field(
+        default=None,
+        gt=0,
+        le=50000,
+        description="For generation_trip; for interconnector_outage, the import lost (optional).",
+    )
+    interconnector: str | None = Field(
+        default=None,
+        max_length=40,
+        description=(
+            "For interconnector_outage: BE-GB (Nemo), BE-DE (ALEGrO), NL-GB (BritNed), FR-GB (IFA) "
+            "or an AC border (BE-NL, BE-FR, BE-LU, DE-NL, DE-FR, DE-PL, DE-CZ)."
+        ),
+    )
 
 
 class LoadSite(_Strict):

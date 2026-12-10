@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from engine.grid import zonal
+from engine.grid import physics, zonal
 from engine.scenario.run import ScenarioRunRequest
 
 
@@ -50,6 +50,14 @@ def to_request(
                     "local loss of load is in the DC load flow."
                 )
             risk = zonal.ZonalCaseInput(plants_out=plants)
+        elif p.disruption == "interconnector_outage" and p.interconnector:
+            key = physics.interconnector_key(p.interconnector)
+            if key is None or key not in {k[0] for k in zonal.LINKS}:
+                return None, (
+                    "The zonal model has no link for this interconnector; the DC load flow "
+                    "has its effect."
+                )
+            risk = zonal.ZonalCaseInput(interconnectors_out=[key])
         elif p.disruption == "generation_trip" and p.country and p.mw:
             if p.country.upper() not in zonal.ZONES:
                 return None, f"The zonal model has no zone {p.country.upper()}."

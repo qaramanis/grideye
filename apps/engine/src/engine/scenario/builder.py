@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel, ConfigDict
 
+from engine.grid import physics
 from engine.grid.dcflow import Conditions
 from engine.grid.network import BranchRef, km, network
 from engine.grid.plants import Plant, attached_plants
@@ -213,6 +214,10 @@ def exposure(
 
 _KIND_WORDS: list[tuple[OutageDisruption, str]] = [
     (
+        "interconnector_outage",
+        r"interconnect|\bnemo\b|alegro|britned|\bifa2?\b|eleclink|border (line|link|flow)",
+    ),
+    (
         "generation_trip",
         r"inverter|\b\d+(?:[.,]\d+)?\s?gw\b"
         r"|(solar|pv|wind|der|rooftop)\b.*\b(trip|hack|attack|disconnect|shut)"
@@ -271,6 +276,7 @@ _NEEDS: dict[OutageDisruption, str] = {
     "line_outage": "line_id",
     "line_derate": "line_id",
     "plant_outage": "plant_name",
+    "interconnector_outage": "interconnector",
 }
 
 
@@ -369,6 +375,7 @@ class ParsedOutage:
     capacity_reduction_pct: float | None = None
     country: str | None = None
     mw: float | None = None
+    interconnector: str | None = None
     why: dict[str, str] = field(default_factory=dict)
     missing: str | None = None
 
@@ -381,6 +388,7 @@ class ParsedOutage:
             capacity_reduction_pct=self.capacity_reduction_pct,
             country=self.country,
             mw=self.mw,
+            interconnector=self.interconnector,
         )
 
 
@@ -427,6 +435,18 @@ def parse(text: str) -> ParsedOutage:
         if plant:
             out.plant_name = plant
             out.why["plant_name"] = "plant named in the text"
+    elif kind == "interconnector_outage":
+        named = next(
+            (
+                key
+                for word in re.findall(r"[a-z0-9-]+", low)
+                if (key := physics.interconnector_key(word))
+            ),
+            None,
+        )
+        if named:
+            out.interconnector = named
+            out.why["interconnector"] = "interconnector named in the text"
     else:  # generation_trip
         m = re.search(r"(\d+(?:[.,]\d+)?)\s?(gw|mw)\b", low)
         if m:

@@ -142,6 +142,7 @@ export function InterventionDrawer({
   const result = scenario.result;
   const cost = result.outputs.elia_cost_eur;
   const unserved = result.outputs.unserved_mwh;
+  const flow = result.load_flow;
   const activeAction = approvedAction ?? previewAction;
 
   const tone: "primary" | "warning" | "critical" | "balanced" =
@@ -324,7 +325,60 @@ export function InterventionDrawer({
                     : `${whole.format(unserved.value)} ${unserved.unit}`}
                 </dd>
               </div>
+              {flow?.unserved_range ? (
+                <div title="Unserved load with and without the 150/70 kV backfeed (backfeed-v1)">
+                  <dt className="text-muted-foreground">Unserved range</dt>
+                  <dd className="font-bold text-foreground">
+                    {whole.format(flow.unserved_range.low_mw)}-
+                    {whole.format(flow.unserved_range.high_mw)} MW
+                  </dd>
+                </div>
+              ) : null}
+              {flow?.frequency ? (
+                <div
+                  title={`Frequency of Continental Europe after ${whole.format(flow.frequency.loss_mw)} MW lost (${flow.frequency.cause}); freq-timeline-v1`}
+                >
+                  <dt className="text-muted-foreground">Frequency low</dt>
+                  <dd
+                    className={`font-bold ${flow.frequency.load_shedding ? "text-critical" : "text-foreground"}`}
+                  >
+                    {flow.frequency.nadir_hz.toFixed(3)} Hz
+                    <span className="font-normal text-muted-foreground">
+                      {" "}
+                      @ {whole.format(flow.frequency.nadir_at_s)} s
+                    </span>
+                  </dd>
+                </div>
+              ) : null}
+              {flow?.interconnector_outage ? (
+                <div title={flow.interconnector_outage.name}>
+                  <dt className="text-muted-foreground">Import lost</dt>
+                  <dd className="font-bold text-foreground">
+                    {whole.format(Math.abs(flow.interconnector_outage.lost_import_mw))} MW
+                  </dd>
+                </div>
+              ) : null}
+              {flow?.n1_watch ? (
+                <div title="Lines at 70 % or more of their rating in the risk case (N-1 proxy, grid-risk-v1)">
+                  <dt className="text-muted-foreground">N-1 watch</dt>
+                  <dd className="font-bold text-foreground">
+                    +{whole.format(flow.n1_watch.new_lines.length)} lines
+                    <span className="font-normal text-muted-foreground">
+                      {" "}
+                      / {whole.format(flow.n1_watch.lines_above)} at 70%+
+                    </span>
+                  </dd>
+                </div>
+              ) : null}
             </dl>
+            {(flow?.redispatch_by_tso ?? []).length > 0 ? (
+              <p className="font-mono text-[10px] leading-4 text-foreground-soft">
+                Redispatch:{" "}
+                {(flow?.redispatch_by_tso ?? [])
+                  .map((item) => `${item.tso} ${whole.format(item.mwh)} MWh ${meur(item.eur)}`)
+                  .join(" · ")}
+              </p>
+            ) : null}
           </section>
         ) : null}
 

@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from engine.grid import load_allocation, physics
 from engine.grid.network import (
@@ -67,7 +67,13 @@ DCFLOW_VERSION = "dcflow-gridkit-v3"
 
 Conditions = Literal["normal", "low_wind", "high_wind", "high_solar", "high_demand", "low_demand"]
 Disruption = Literal[
-    "none", "line_outage", "line_derate", "substation_outage", "plant_outage", "generation_trip"
+    "none",
+    "line_outage",
+    "line_derate",
+    "substation_outage",
+    "plant_outage",
+    "generation_trip",
+    "interconnector_outage",
 ]
 
 #: Typical share of the installed capacity that produces in an average hour: rounded annual
@@ -180,6 +186,8 @@ class FlowCase:
     #: Move the load of a lost or islanded substation to live substations nearby
     #: (`backfeed-v1`). False gives the upper bound of the unserved load.
     backfeed: bool = True
+    #: For interconnector_outage: an HVDC link or AC border by key ("BE-GB") or name ("Nemo").
+    interconnector: str | None = None
 
 
 class LineFlow(BranchRef):
@@ -247,6 +255,101 @@ class LostLoadValue(BaseModel):
     url: str
 
 
+class FrequencyPoint(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    t_s: float
+    hz: float
+
+
+class FrequencyResult(BaseModel):
+    """Frequency of Continental Europe after a sudden loss of infeed (`freq-timeline-v1`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    model_version: str = physics.FREQUENCY_VERSION
+    loss_mw: float = Field(description="Infeed lost at once (MW).")
+    cause: str
+    nadir_hz: float = Field(description="Lowest frequency (Hz).")
+    nadir_at_s: float = Field(description="Seconds after the loss.")
+    rocof_hz_s: float = Field(description="Initial rate of change of frequency (Hz/s).")
+    system_inertia_h_s: float = Field(description="Inertia constant of the system (s).")
+    load_shedding: bool = Field(
+        description=f"True when the nadir reaches {physics.UFLS_HZ} Hz (automatic load shedding)."
+    )
+    timeline: list[FrequencyPoint] = Field(description="Frequency over the first 15 minutes.")
+
+
+class UnservedRange(BaseModel):
+    """Unserved load with and without the 150/70 kV (110 kV) backfeed (`backfeed-v1`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    low_mw: float = Field(description="With backfeed to substations within 30 km.")
+    high_mw: float = Field(description="Without backfeed: all load of the cut-off substations.")
+    low_mwh: float
+    high_mwh: float
+    moved_by_backfeed_mw: float
+
+
+class TsoRedispatch(BaseModel):
+    """Redispatch to remove the new overloads, in the control area of one TSO."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tso: str
+    lines: int
+    mw: float = Field(description="Flow above rating on its newly overloaded lines (MW).")
+    mwh: float
+    eur: float
+    eur_mwh: float = Field(description="Average redispatch cost used (EUR/MWh).")
+
+
+class N1Line(BranchRef):
+    base_loading_pct: float
+    risk_loading_pct: float
+
+
+class N1Watch(BaseModel):
+    """Lines at 70 % or more of their rating in the risk case (N-1 proxy, `grid-risk-v1`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    threshold_pct: float = physics.N1_WATCH_PCT
+    lines_above: int = Field(description="Lines at or above the threshold in the risk case.")
+    baseline_lines_above: int
+    new_lines: list[N1Line] = Field(
+        description="Lines that cross the threshold in the risk case (rise of 5 points or more)."
+    )
+
+
+class InterconnectorOutage(BaseModel):
+    """The loss of an HVDC link or an AC border (`interconnector-outage-v1`)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    model_version: str = physics.INTERCONNECTOR_VERSION
+    key: str
+    name: str
+    kind: Literal["HVDC", "AC"]
+    countries: list[str]
+    capacity_mw: float | None
+    lost_import_mw: float = Field(
+        description=(
+            "Import into the first country that stops (HVDC) or must reroute (AC); "
+            "negative: export."
+        )
+    )
+    import_source: str
+    landing_substation: str | None
+    replaced_in_country_mw: float
+    replaced_from_abroad_mw: float
+    opened_lines: int
+    frequency_event: bool = Field(
+        description="True when the link connects another synchronous area (Great Britain)."
+    )
+
+
 class LoadFlowResult(BaseModel):
     """Result of `dcflow-gridkit-v3`: the baseline against the risk case."""
 
@@ -274,6 +377,12 @@ class LoadFlowResult(BaseModel):
     headline: str
     method: str = METHOD
     limitations: list[str]
+    # grid-risk-v1 (additive since engine-0.6.0)
+    frequency: FrequencyResult | None = None
+    unserved_range: UnservedRange | None = None
+    redispatch_by_tso: list[TsoRedispatch] = Field(default_factory=list)
+    n1_watch: N1Watch | None = None
+    interconnector_outage: InterconnectorOutage | None = None
 
 
 def _modifiers(case: FlowCase) -> tuple[dict[str, float], float]:
@@ -552,8 +661,33 @@ def _targets(case: FlowCase) -> tuple[set[int], set[str], set[int], dict[int, fl
             msg = "Unknown plant, or it is not attached to the modelled network."
             raise ValueError(msg)
         lost_plants.add(case.plant_name)
+    elif case.disruption == "interconnector_outage":
+        key = physics.interconnector_key(case.interconnector)
+        if key is None:
+            raise ValueError(INTERCONNECTOR_NEEDS)
+        if key in physics.AC_BORDERS:
+            pair = set(physics.AC_BORDERS[key][1:])
+            opened |= set(_border_lines(pair))
+            if not opened:
+                msg = f"The grid model has no line on the {physics.AC_BORDERS[key][0]}."
+                raise ValueError(msg)
     lost_plants |= {name for name in case.lost_plant_names if name in names}
     return opened, lost_plants, lost_buses, derate
+
+
+INTERCONNECTOR_NEEDS = (
+    "An interconnector outage needs a link or border: "
+    + ", ".join([*physics.HVDC_LINKS, *physics.AC_BORDERS])
+    + " (or Nemo, ALEGrO, BritNed, IFA)."
+)
+
+
+def _border_lines(pair: set[str]) -> list[int]:
+    """Positions of the lines between the two countries."""
+    net = network()
+    return [
+        k for k in np.flatnonzero(net.is_line).tolist() if set(net.branch_ref(k).countries) == pair
+    ]
 
 
 GENERATION_TRIP_NEEDS = (
@@ -637,6 +771,95 @@ def run(case: FlowCase, top: int = 15) -> LoadFlowResult:
         )
     else:
         trip_inj = np.zeros(len(net.bus_ids))
+
+    # interconnector-outage-v1: an HVDC link stops its import at the landing substation; the
+    # landing country replaces it in merit order. An AC border only opens its lines (above).
+    link: InterconnectorOutage | None = None
+    freq_loss, freq_cause = 0.0, ""
+    if case.disruption == "interconnector_outage":
+        key = physics.interconnector_key(case.interconnector) or ""
+        if key in physics.HVDC_LINKS:
+            name, cc, lat, lon, far_cc, flat, flon, cap = physics.HVDC_LINKS[key]
+            mw = case.mw if case.mw else cap * physics.HVDC_TYPICAL_IMPORT_SHARE
+            land = net.nearest_bus(lat, lon, min_kv=220)
+            before = d1.imports.get(cc, 0.0)
+            d1.supply(mw, cc)
+            abroad = d1.imports.get(cc, 0.0) - before
+            if land is not None:
+                trip_inj[net.idx[land]] -= mw
+            if flat is not None and flon is not None:
+                # The far end is in the model: its country no longer exports, its units go down.
+                far = net.nearest_bus(flat, flon, min_kv=220)
+                if far is not None:
+                    trip_inj[net.idx[far]] += mw
+                    d1.reduce(mw, [i for i, p in enumerate(d1.plants) if p.country == far_cc])
+            else:
+                freq_loss, freq_cause = mw, f"loss of the import over {name}"
+            link = InterconnectorOutage(
+                key=key,
+                name=name,
+                kind="HVDC",
+                countries=[cc, far_cc],
+                capacity_mw=cap,
+                lost_import_mw=round(mw, 1),
+                import_source="request" if case.mw else physics.INTERCONNECTOR_SOURCE,
+                landing_substation=net.buses[land]["name"] if land is not None else None,
+                replaced_in_country_mw=round(mw - abroad, 1),
+                replaced_from_abroad_mw=round(abroad, 1),
+                opened_lines=0,
+                frequency_event=flat is None,
+            )
+        else:
+            name, cc, other = physics.AC_BORDERS[key]
+            into = 0.0
+            for k in opened:
+                br = net.branches[k]
+                sign = 1.0 if net.buses[br.b1]["country"] == cc else -1.0
+                into += sign * float(f0[k])
+            link = InterconnectorOutage(
+                key=key,
+                name=name,
+                kind="AC",
+                countries=[cc, other],
+                capacity_mw=None,
+                lost_import_mw=round(into, 1),
+                import_source="baseline flow on the border lines of the model",
+                landing_substation=None,
+                replaced_in_country_mw=0.0,
+                replaced_from_abroad_mw=0.0,
+                opened_lines=len(opened),
+                frequency_event=False,
+            )
+    elif trip is not None:
+        freq_loss, freq_cause = trip.mw, f"generation trip in {trip.country}"
+    else:
+        lost_idx = [
+            i for i, p in enumerate(d0.plants) if p.name in lost_plants or p.bus in lost_buses
+        ]
+        freq_loss = float(d0.out[lost_idx].sum()) if lost_idx else 0.0
+        freq_cause = (
+            "trip of " + ", ".join(sorted({d0.plants[i].name for i in lost_idx})[:3])
+            if lost_idx
+            else ""
+        )
+    frequency_result: FrequencyResult | None = None
+    if freq_loss >= 1.0:
+        ek = physics.kinetic_energy_mws([p.fuel for p in d0.plants], d0.out)
+        model_load = float(d0.load.sum())
+        fq = physics.frequency(freq_loss, ek, model_load)
+        frequency_result = FrequencyResult(
+            loss_mw=round(freq_loss, 1),
+            cause=freq_cause,
+            nadir_hz=round(fq["nadir_hz"], 4),
+            nadir_at_s=fq["nadir_at_s"],
+            rocof_hz_s=round(fq["rocof_hz_s"], 5),
+            system_inertia_h_s=round(fq["system_inertia_h_s"], 2),
+            load_shedding=fq["nadir_hz"] <= physics.UFLS_HZ,
+            timeline=[
+                FrequencyPoint(t_s=t, hz=hz)
+                for t, hz in physics.frequency_timeline(freq_loss, ek, model_load)
+            ],
+        )
     # New large loads: taken at their substation, supplied in merit order by the units of their
     # country with free capacity, then by imports.
     for bus_id, mw in case.extra_loads:
@@ -723,6 +946,71 @@ def run(case: FlowCase, top: int = 15) -> LoadFlowResult:
     if trip is not None:
         scale = "above" if trip.exceeds_reference_incident else "within"
         headline = f"{trip_text}: {scale} the reserve sizing. {headline}"
+    if link is not None:
+        headline = (
+            f"{link.name} out: {abs(link.lost_import_mw):,.0f} MW of "
+            + ("import lost. " if link.kind == "HVDC" else "border flow rerouted. ")
+            + headline
+        )
+
+    # grid-risk-v1: redispatch by TSO for the new overloads (same MW as elia-cost-v2).
+    by_tso: dict[str, list[float]] = {}
+    for k in new_over:
+        over = abs(float(f1[k])) - float(rating1[k])
+        if over <= 0:
+            continue
+        br = net.branches[k]
+        ba, bb = net.buses[br.b0], net.buses[br.b1]
+        lat, lon = (ba["lat"] + bb["lat"]) / 2, (ba["lon"] + bb["lon"]) / 2
+        tso = physics.tso_of(ba["country"] or bb["country"], lat, lon)
+        acc = by_tso.setdefault(tso, [0.0, 0.0])
+        acc[0] += 1
+        acc[1] += over
+    redispatch_by_tso = [
+        TsoRedispatch(
+            tso=tso,
+            lines=int(n),
+            mw=round(mw, 1),
+            mwh=round(mw * hours, 1),
+            eur=round(mw * hours * physics.REDISPATCH_EUR_MWH),
+            eur_mwh=round(physics.REDISPATCH_EUR_MWH, 2),
+        )
+        for tso, (n, mw) in sorted(by_tso.items(), key=lambda kv: -kv[1][1])
+    ]
+    live = [k for k in lines.tolist() if k not in opened]
+    above1 = [k for k in live if load1[k] >= physics.N1_WATCH_PCT]
+    new_watch = sorted(
+        (
+            k
+            for k in above1
+            if load0[k] < physics.N1_WATCH_PCT
+            and load1[k] - load0[k] >= physics.N1_WATCH_MIN_RISE_PTS
+        ),
+        key=lambda k: -float(load1[k]),
+    )
+    n1 = N1Watch(
+        lines_above=len(above1),
+        baseline_lines_above=sum(1 for k in lines.tolist() if load0[k] >= physics.N1_WATCH_PCT),
+        new_lines=[
+            N1Line(
+                **net.branch_ref(k).model_dump(),
+                base_loading_pct=round(float(load0[k]), 1),
+                risk_loading_pct=round(float(load1[k]), 1),
+            )
+            for k in new_watch[:20]
+        ],
+    )
+    unserved_range = (
+        UnservedRange(
+            low_mw=round(unserved, 1),
+            high_mw=round(cut_mw, 1),
+            low_mwh=round(unserved * hours, 1),
+            high_mwh=round(cut_mw * hours, 1),
+            moved_by_backfeed_mw=round(moved_mw, 1),
+        )
+        if cut_mw > 0
+        else None
+    )
     return LoadFlowResult(
         duration_hours=hours,
         conditions=case.conditions,
@@ -760,6 +1048,11 @@ def run(case: FlowCase, top: int = 15) -> LoadFlowResult:
         },
         headline=headline,
         limitations=FLOW_LIMITATIONS,
+        frequency=frequency_result,
+        unserved_range=unserved_range,
+        redispatch_by_tso=redispatch_by_tso,
+        n1_watch=n1,
+        interconnector_outage=link,
     )
 
 

@@ -320,7 +320,7 @@ describe("echoContent", () => {
 
 describe("the tools of scenario-chat-v4", () => {
   it("has the six tools in a fixed order", () => {
-    expect(SCENARIO_CHAT_PROMPT_VERSION).toBe("scenario-chat-v4");
+    expect(SCENARIO_CHAT_PROMPT_VERSION).toBe("scenario-chat-v5");
     expect(SCENARIO_CHAT_TOOLS.map((tool) => tool.name)).toEqual([
       "find_events",
       "draft_scenarios",

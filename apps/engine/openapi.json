@@ -234,7 +234,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.5.0",
+            "default": "engine-0.6.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -479,7 +479,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.5.0",
+            "default": "engine-0.6.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -745,7 +745,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.5.0",
+            "default": "engine-0.6.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -936,7 +936,7 @@
             "type": "array"
           },
           "engine_version": {
-            "default": "engine-0.5.0",
+            "default": "engine-0.6.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -1865,7 +1865,7 @@
             "$ref": "#/components/schemas/RiskDelta"
           },
           "engine_version": {
-            "default": "engine-0.5.0",
+            "default": "engine-0.6.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -1928,6 +1928,90 @@
         "title": "FinanceCompareResponse",
         "type": "object"
       },
+      "FrequencyPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "hz": {
+            "title": "Hz",
+            "type": "number"
+          },
+          "t_s": {
+            "title": "T S",
+            "type": "number"
+          }
+        },
+        "required": [
+          "t_s",
+          "hz"
+        ],
+        "title": "FrequencyPoint",
+        "type": "object"
+      },
+      "FrequencyResult": {
+        "additionalProperties": false,
+        "description": "Frequency of Continental Europe after a sudden loss of infeed (`freq-timeline-v1`).",
+        "properties": {
+          "cause": {
+            "title": "Cause",
+            "type": "string"
+          },
+          "load_shedding": {
+            "description": "True when the nadir reaches 49.0 Hz (automatic load shedding).",
+            "title": "Load Shedding",
+            "type": "boolean"
+          },
+          "loss_mw": {
+            "description": "Infeed lost at once (MW).",
+            "title": "Loss Mw",
+            "type": "number"
+          },
+          "model_version": {
+            "default": "freq-timeline-v1",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "nadir_at_s": {
+            "description": "Seconds after the loss.",
+            "title": "Nadir At S",
+            "type": "number"
+          },
+          "nadir_hz": {
+            "description": "Lowest frequency (Hz).",
+            "title": "Nadir Hz",
+            "type": "number"
+          },
+          "rocof_hz_s": {
+            "description": "Initial rate of change of frequency (Hz/s).",
+            "title": "Rocof Hz S",
+            "type": "number"
+          },
+          "system_inertia_h_s": {
+            "description": "Inertia constant of the system (s).",
+            "title": "System Inertia H S",
+            "type": "number"
+          },
+          "timeline": {
+            "description": "Frequency over the first 15 minutes.",
+            "items": {
+              "$ref": "#/components/schemas/FrequencyPoint"
+            },
+            "title": "Timeline",
+            "type": "array"
+          }
+        },
+        "required": [
+          "loss_mw",
+          "cause",
+          "nadir_hz",
+          "nadir_at_s",
+          "rocof_hz_s",
+          "system_inertia_h_s",
+          "load_shedding",
+          "timeline"
+        ],
+        "title": "FrequencyResult",
+        "type": "object"
+      },
       "FundingRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1985,7 +2069,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.5.0",
+            "default": "engine-0.6.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -2272,6 +2356,104 @@
         "title": "InputProvenance",
         "type": "object"
       },
+      "InterconnectorOutage": {
+        "additionalProperties": false,
+        "description": "The loss of an HVDC link or an AC border (`interconnector-outage-v1`).",
+        "properties": {
+          "capacity_mw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capacity Mw"
+          },
+          "countries": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Countries",
+            "type": "array"
+          },
+          "frequency_event": {
+            "description": "True when the link connects another synchronous area (Great Britain).",
+            "title": "Frequency Event",
+            "type": "boolean"
+          },
+          "import_source": {
+            "title": "Import Source",
+            "type": "string"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "HVDC",
+              "AC"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "landing_substation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Landing Substation"
+          },
+          "lost_import_mw": {
+            "description": "Import into the first country that stops (HVDC) or must reroute (AC); negative: export.",
+            "title": "Lost Import Mw",
+            "type": "number"
+          },
+          "model_version": {
+            "default": "interconnector-outage-v1",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "opened_lines": {
+            "title": "Opened Lines",
+            "type": "integer"
+          },
+          "replaced_from_abroad_mw": {
+            "title": "Replaced From Abroad Mw",
+            "type": "number"
+          },
+          "replaced_in_country_mw": {
+            "title": "Replaced In Country Mw",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "kind",
+          "countries",
+          "capacity_mw",
+          "lost_import_mw",
+          "import_source",
+          "landing_substation",
+          "replaced_in_country_mw",
+          "replaced_from_abroad_mw",
+          "opened_lines",
+          "frequency_event"
+        ],
+        "title": "InterconnectorOutage",
+        "type": "object"
+      },
       "InterestExposureRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2370,7 +2552,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.5.0",
+            "default": "engine-0.6.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -2742,6 +2924,16 @@
             "title": "Flow Change By Country Mw",
             "type": "object"
           },
+          "frequency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FrequencyResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "generation_trip": {
             "anyOf": [
               {
@@ -2755,6 +2947,16 @@
           "headline": {
             "title": "Headline",
             "type": "string"
+          },
+          "interconnector_outage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InterconnectorOutage"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "islanded_substations": {
             "title": "Islanded Substations",
@@ -2798,6 +3000,16 @@
             "title": "Model Version",
             "type": "string"
           },
+          "n1_watch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/N1Watch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "new_overloads": {
             "items": {
               "$ref": "#/components/schemas/LineFlow"
@@ -2812,6 +3024,13 @@
             "title": "Open Branches",
             "type": "array"
           },
+          "redispatch_by_tso": {
+            "items": {
+              "$ref": "#/components/schemas/TsoRedispatch"
+            },
+            "title": "Redispatch By Tso",
+            "type": "array"
+          },
           "risk_overloaded_lines": {
             "title": "Risk Overloaded Lines",
             "type": "integer"
@@ -2823,6 +3042,16 @@
           "unserved_mwh": {
             "title": "Unserved Mwh",
             "type": "number"
+          },
+          "unserved_range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UnservedRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "value_of_lost_load": {
             "items": {
@@ -3170,7 +3399,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.5.0",
+            "default": "engine-0.6.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -3326,6 +3555,121 @@
           "note"
         ],
         "title": "MonteCarloDelay",
+        "type": "object"
+      },
+      "N1Line": {
+        "additionalProperties": false,
+        "properties": {
+          "base_loading_pct": {
+            "title": "Base Loading Pct",
+            "type": "number"
+          },
+          "countries": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Countries",
+            "type": "array"
+          },
+          "from_bus": {
+            "title": "From Bus",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "line",
+              "trafo"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "kv": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kv"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rating_mw": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating Mw"
+          },
+          "risk_loading_pct": {
+            "title": "Risk Loading Pct",
+            "type": "number"
+          },
+          "to_bus": {
+            "title": "To Bus",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "kv",
+          "rating_mw",
+          "countries",
+          "from_bus",
+          "to_bus",
+          "base_loading_pct",
+          "risk_loading_pct"
+        ],
+        "title": "N1Line",
+        "type": "object"
+      },
+      "N1Watch": {
+        "additionalProperties": false,
+        "description": "Lines at 70 % or more of their rating in the risk case (N-1 proxy, `grid-risk-v1`).",
+        "properties": {
+          "baseline_lines_above": {
+            "title": "Baseline Lines Above",
+            "type": "integer"
+          },
+          "lines_above": {
+            "description": "Lines at or above the threshold in the risk case.",
+            "title": "Lines Above",
+            "type": "integer"
+          },
+          "new_lines": {
+            "description": "Lines that cross the threshold in the risk case (rise of 5 points or more).",
+            "items": {
+              "$ref": "#/components/schemas/N1Line"
+            },
+            "title": "New Lines",
+            "type": "array"
+          },
+          "threshold_pct": {
+            "default": 70.0,
+            "title": "Threshold Pct",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lines_above",
+          "baseline_lines_above",
+          "new_lines"
+        ],
+        "title": "N1Watch",
         "type": "object"
       },
       "NearbyLine": {
@@ -3699,10 +4043,24 @@
               "line_derate",
               "substation_outage",
               "plant_outage",
-              "generation_trip"
+              "generation_trip",
+              "interconnector_outage"
             ],
             "title": "Disruption",
             "type": "string"
+          },
+          "interconnector": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For interconnector_outage: BE-GB (Nemo), BE-DE (ALEGrO), NL-GB (BritNed), FR-GB (IFA) or an AC border (BE-NL, BE-FR, BE-LU, DE-NL, DE-FR, DE-PL, DE-CZ).",
+            "title": "Interconnector"
           },
           "line_id": {
             "anyOf": [
@@ -3727,7 +4085,7 @@
                 "type": "null"
               }
             ],
-            "description": "For generation_trip.",
+            "description": "For generation_trip; for interconnector_outage, the import lost (optional).",
             "title": "Mw"
           },
           "plant_name": {
@@ -5470,7 +5828,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.5.0",
+            "default": "engine-0.6.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -5715,7 +6073,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.5.0",
+            "default": "engine-0.6.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -5834,7 +6192,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.5.0",
+            "default": "engine-0.6.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -5961,7 +6319,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.5.0",
+            "default": "engine-0.6.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -6178,7 +6536,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.5.0",
+            "default": "engine-0.6.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -6355,7 +6713,7 @@
             ]
           },
           "engine_version": {
-            "default": "engine-0.5.0",
+            "default": "engine-0.6.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -7188,7 +7546,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.5.0",
+            "default": "engine-0.6.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -7518,6 +7876,48 @@
         "title": "TrackedProject",
         "type": "object"
       },
+      "TsoRedispatch": {
+        "additionalProperties": false,
+        "description": "Redispatch to remove the new overloads, in the control area of one TSO.",
+        "properties": {
+          "eur": {
+            "title": "Eur",
+            "type": "number"
+          },
+          "eur_mwh": {
+            "description": "Average redispatch cost used (EUR/MWh).",
+            "title": "Eur Mwh",
+            "type": "number"
+          },
+          "lines": {
+            "title": "Lines",
+            "type": "integer"
+          },
+          "mw": {
+            "description": "Flow above rating on its newly overloaded lines (MW).",
+            "title": "Mw",
+            "type": "number"
+          },
+          "mwh": {
+            "title": "Mwh",
+            "type": "number"
+          },
+          "tso": {
+            "title": "Tso",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tso",
+          "lines",
+          "mw",
+          "mwh",
+          "eur",
+          "eur_mwh"
+        ],
+        "title": "TsoRedispatch",
+        "type": "object"
+      },
       "TwoWayCell": {
         "additionalProperties": false,
         "properties": {
@@ -7675,6 +8075,43 @@
           "cells"
         ],
         "title": "TwoWayResult",
+        "type": "object"
+      },
+      "UnservedRange": {
+        "additionalProperties": false,
+        "description": "Unserved load with and without the 150/70 kV (110 kV) backfeed (`backfeed-v1`).",
+        "properties": {
+          "high_mw": {
+            "description": "Without backfeed: all load of the cut-off substations.",
+            "title": "High Mw",
+            "type": "number"
+          },
+          "high_mwh": {
+            "title": "High Mwh",
+            "type": "number"
+          },
+          "low_mw": {
+            "description": "With backfeed to substations within 30 km.",
+            "title": "Low Mw",
+            "type": "number"
+          },
+          "low_mwh": {
+            "title": "Low Mwh",
+            "type": "number"
+          },
+          "moved_by_backfeed_mw": {
+            "title": "Moved By Backfeed Mw",
+            "type": "number"
+          }
+        },
+        "required": [
+          "low_mw",
+          "high_mw",
+          "low_mwh",
+          "high_mwh",
+          "moved_by_backfeed_mw"
+        ],
+        "title": "UnservedRange",
         "type": "object"
       },
       "ValidationError": {
@@ -7982,7 +8419,7 @@
             "type": "object"
           },
           "engine_version": {
-            "default": "engine-0.5.0",
+            "default": "engine-0.6.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -8626,7 +9063,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.5.0",
+            "default": "engine-0.6.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -8979,7 +9416,7 @@
   "info": {
     "description": "Stateless simulations over HTTP: delay, finance, grid screening, scenarios and scenario reports. Results are model output (data_origin: model).",
     "title": "GRIDEYE engine",
-    "version": "engine-0.5.0"
+    "version": "engine-0.6.0"
   },
   "openapi": "3.1.0",
   "paths": {
