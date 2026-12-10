@@ -334,7 +334,8 @@ export type ScenarioChatEvent = z.infer<typeof scenarioChatEventSchema>;
 
 // ─── Map scenarios (TASKS.md T7.15) ──────────────────────────────────────────────────────────────
 // The live map plays a stored engine scenario. A demo scenario also has a story: synthetic posts that
-// appear stage by stage around the asset. The engine gives every grid number; the story gives none.
+// appear step by step on its timeline around the asset. The engine gives every grid number; the story
+// gives none.
 
 /** One synthetic post of a story (social, local news or a police alert). Never real data. */
 export const mapStoryPinSchema = z.object({
@@ -349,15 +350,43 @@ export const mapStoryPinSchema = z.object({
   context: z.string().min(1),
   neighborhood: z.string(),
   distanceKm: z.number().nonnegative(),
+  /** The step of the story timeline in which the post appears (0 to `maxStep`). */
+  step: z.number().int().nonnegative(),
+  /** The clock time of the step, CET (for example "18:40", or "D-1 21:00" in a story of two days). */
   timestampOffset: z.string(),
   lat: z.number().min(-90).max(90),
   lon: z.number().min(-180).max(180),
 });
 export type MapStoryPin = z.infer<typeof mapStoryPinSchema>;
 
-/** The content of a story: stage names, the asset and its area, and the posts. */
+/**
+ * The time window of a story: the clock time of step 0, the length of a step, and the steps where the
+ * escalation and the event start. Synthetic, as the posts.
+ */
+export const mapStoryTimelineSchema = z
+  .object({
+    /** Clock time of step 0, minutes after midnight CET. */
+    startMinutesFromMidnight: z.number().int().min(0).max(1439),
+    stepMinutes: z.number().int().positive(),
+    maxStep: z.number().int().positive(),
+    escalationStep: z.number().int().positive(),
+    interventionStep: z.number().int().positive(),
+    /** For example "4h window". */
+    windowLabel: z.string().min(1),
+    /** For example "3h 20m lead time". */
+    leadTimeLabel: z.string().min(1),
+    /** True: the window starts on the day before the event (clock labels "D-1" and "D0"). */
+    multiDay: z.boolean().optional(),
+  })
+  .refine((t) => t.escalationStep < t.interventionStep && t.interventionStep <= t.maxStep, {
+    message: "the steps must be escalationStep < interventionStep <= maxStep",
+  });
+export type MapStoryTimeline = z.infer<typeof mapStoryTimelineSchema>;
+
+/** The content of a story: stage names, the timeline, the asset and its area, and the posts. */
 export const mapStoryContentSchema = z.object({
   stepLabels: z.tuple([z.string(), z.string(), z.string(), z.string()]),
+  timeline: mapStoryTimelineSchema,
   asset: z.object({
     name: z.string().min(1),
     shortName: z.string().min(1),

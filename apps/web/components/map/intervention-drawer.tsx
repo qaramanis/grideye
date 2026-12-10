@@ -23,7 +23,6 @@ import {
   type SimSourceType,
   type SimStage,
   type SimulationScenario,
-  visibleScenarioPins,
 } from "./attack-simulation";
 
 function PinSourceIcon({ type }: { type: SimSourceType }) {
@@ -79,6 +78,7 @@ export function InterventionDrawer({
   status,
   error,
   stage,
+  pins,
   selectedPinId,
   previewAction,
   approvedAction,
@@ -93,6 +93,7 @@ export function InterventionDrawer({
   status: "pending" | "error" | "success";
   error: Error | null;
   stage: SimStage;
+  pins: SimNewsPin[];
   selectedPinId: string | null;
   previewAction: ScenarioAction | null;
   approvedAction: ScenarioAction | null;
@@ -103,7 +104,6 @@ export function InterventionDrawer({
   onApproveAction: (action: ScenarioAction) => void;
   onReset: () => void;
 }) {
-  const pins = useMemo(() => visibleScenarioPins(scenario, stage), [scenario, stage]);
   const newestPins = useMemo(() => [...pins].reverse().slice(0, 6), [pins]);
 
   const inspectedPin = useMemo(

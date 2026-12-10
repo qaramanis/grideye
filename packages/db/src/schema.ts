@@ -814,7 +814,7 @@ export const scenarioStory = pgTable("scenario_story", {
   category: text("category").notNull(),
   /** The `scenario-spec-v3` document that the engine runs for this story. */
   spec: jsonb("spec").notNull(),
-  /** Stage names, the asset and its area, and the synthetic posts (`mapStoryContentSchema`). */
+  /** Stage names, the timeline, the asset and its area, and the synthetic posts (`mapStoryContentSchema`). */
   content: jsonb("content").notNull(),
   dataOrigin: dataOrigin("data_origin").notNull().default("synthetic"),
   /** Where the story comes from. */

@@ -1,4 +1,4 @@
-// Live-map scenarios (TASKS.md T7.15, `map-scenario-v1`). The map plays one stored engine run
+// Live-map scenarios (TASKS.md T7.15, `map-scenario-v2`). The map plays one stored engine run
 // (`sim_run`). This module turns the run, and its story if it has one, into what the map draws: the lines
 // out of service, the new overloads and the stressed lines, the asset, the engine numbers and actions,
 // and the synthetic posts of the story. Every grid number comes from the engine (`dcflow-gridkit-v2`,
@@ -8,10 +8,12 @@
 // The first version of this file had three scripted demos with hand-written numbers (map demo of the
 // team). Their stories are in the database now (`scenario_story`). The engine numbers replace their
 // numbers (user decision, 2026-12-10).
+// v2: a story has a timeline (the 4 h, 12 h and 24 h windows of the team's timeline scrubber), and its
+// posts appear step by step on it. The timeline is synthetic, as the posts.
 import type { components, LineFlow, ScenarioRunResponse } from "@grideye/engine-client";
-import type { MapScenarioDetail, MapStoryPin } from "@grideye/shared";
+import type { MapScenarioDetail, MapStoryPin, MapStoryTimeline } from "@grideye/shared";
 
-export const MAP_SCENARIO_VERSION = "map-scenario-v1";
+export const MAP_SCENARIO_VERSION = "map-scenario-v2";
 
 /** A line is stressed when the engine gives it at least this loading in the risk case (% of rating). */
 export const STRESSED_LOADING_PCT = 80;
@@ -22,6 +24,8 @@ export type SimPinSeverity = "info" | "orange" | "red" | "resolved";
 export type SimSourceType = MapStoryPin["sourceType"];
 /** A synthetic post of a story. Never real data. */
 export type SimNewsPin = MapStoryPin;
+/** The time window of a story: clock of step 0, step length, and the steps of the stages. */
+export type ScenarioTimeline = MapStoryTimeline;
 
 /** One line of the engine result, with the point for its label on the map. */
 export type ScenarioLine = {
@@ -89,6 +93,11 @@ export type SimulationScenario = {
   headline: string;
   finishedAt: string;
   stepLabels: [string, string, string, string];
+  /**
+   * The timeline of the story. A run without a story gets `STAGE_TIMELINE`: it only sets the pace of
+   * the stages, and the map does not show it.
+   */
+  timeline: ScenarioTimeline;
   target: ScenarioTarget;
   trippedLines: ScenarioLine[];
   overloadedLines: ScenarioLine[];
@@ -109,6 +118,20 @@ const GENERIC_STEPS: [string, string, string, string] = [
   "EVENT",
   "ACTION",
 ];
+
+/**
+ * The playback steps of a run that has no story. It has no posts and no clock, so the map does not show
+ * a timeline for it: the steps only move the stages forward.
+ */
+const STAGE_TIMELINE: ScenarioTimeline = {
+  startMinutesFromMidnight: 0,
+  stepMinutes: 10,
+  maxStep: 24,
+  escalationStep: 13,
+  interventionStep: 20,
+  windowLabel: "4h window",
+  leadTimeLabel: "no story",
+};
 
 const BELGIUM_CENTRE: [number, number] = [4.47, 50.5];
 
@@ -266,6 +289,7 @@ export function toSimulationScenario(detail: MapScenarioDetail): SimulationScena
     headline: result.headline,
     finishedAt: run.finishedAt,
     stepLabels: story?.content.stepLabels ?? GENERIC_STEPS,
+    timeline: story?.content.timeline ?? STAGE_TIMELINE,
     target: {
       name: point.name,
       shortName: asset?.shortName ?? point.name,
@@ -313,11 +337,48 @@ export function stagePinSeverity(stage: SimStage): SimPinSeverity {
   return "resolved";
 }
 
-export function visibleScenarioPins(
+/** The clock time of a step, CET ("18:40"; "D-1 21:00" or "D0 09:00" in a story of two days). */
+export function formatScenarioStepClock(timeline: ScenarioTimeline, step: number): string {
+  const totalMins = timeline.startMinutesFromMidnight + step * timeline.stepMinutes;
+  const dayOffset = Math.floor(totalMins / 1440);
+  const minsInDay = ((totalMins % 1440) + 1440) % 1440;
+  const hh = String(Math.floor(minsInDay / 60)).padStart(2, "0");
+  const mm = String(minsInDay % 60).padStart(2, "0");
+  if (timeline.multiDay) {
+    return `${dayOffset === 0 ? "D-1" : "D0"} ${hh}:${mm}`;
+  }
+  return `${hh}:${mm}`;
+}
+
+/** The time from step 0 to a step ("+2h 10m"). */
+export function formatScenarioElapsed(timeline: ScenarioTimeline, step: number): string {
+  const mins = step * timeline.stepMinutes;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (h === 0) return `+${m}m`;
+  if (m === 0) return `+${h}h`;
+  return `+${h}h ${String(m).padStart(2, "0")}m`;
+}
+
+/** The stage of a timeline step. */
+export function stageForStep(
+  scenario: SimulationScenario,
+  step: number,
+  isBalanced: boolean,
+): SimStage {
+  if (isBalanced) return 4;
+  if (step >= scenario.timeline.interventionStep) return 3;
+  if (step >= scenario.timeline.escalationStep) return 2;
+  return 1;
+}
+
+/** The posts that have appeared up to a step. After an action (stage 4), all posts. */
+export function visibleScenarioPinsAtStep(
   scenario: SimulationScenario | null,
   stage: SimStage,
+  elapsedStep: number,
 ): SimNewsPin[] {
   if (!scenario || stage === 0) return [];
-  const cap = stage >= 3 ? 3 : stage;
-  return scenario.pins.filter((p) => p.stageAdded <= cap);
+  const cap = stage === 4 ? scenario.timeline.maxStep : elapsedStep;
+  return scenario.pins.filter((p) => p.step <= cap);
 }

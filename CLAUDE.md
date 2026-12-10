@@ -327,7 +327,7 @@ Initial sources. Check the terms of each one before you enable it.
   - alert bot until T4.3 and T6.1 are done (TASKS.md T6.2): the interim alert rule (`alert-v0`) and the daily digest (`digest-v1`), sent to Slack and Microsoft Teams (decision D1, 2026-12-10);
   - scenario builder in the engine: spec (`scenario-spec-v3`), rule drafter (`scenario-drafter-v1`, `scenario-builder-v1`), result (`scenario-engine-v2`), grid model (`ptdf-gridkit-v1`, `load-allocation-v1`), DC load flow (`dcflow-gridkit-v2`), cost rules (`elia-cost-v2`, `unit-costs-v1`), price rule (`merit-order-rule-v1`);
   - scenario prompts of the web (`packages/ai`): the chat of `/operations/scenario-builder` with its tools (`scenario-chat-v1`), the Claude draft of `/operations/scenarios` (`scenario-draft-v1`);
-  - live map scenarios (TASKS.md T7.15): the map view of a stored engine run and its story (`map-scenario-v1`: lines out, new overloads, stressed lines at 80 % or more, the asset, the stage numbers);
+  - live map scenarios (TASKS.md T7.15): the map view of a stored engine run and its story (`map-scenario-v2`: lines out, new overloads, stressed lines at 80 % or more, the asset, the stage numbers; since v2 a story has a synthetic timeline of 4 h, 12 h or 24 h, and its posts appear step by step on the timeline scrubber of the map);
   - prompts and engine models.
   - Each score stores its explanation JSON next to its value.
   - When you change the logic, increase the version and update this file.

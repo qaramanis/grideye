@@ -94,6 +94,7 @@ export default function MapView({
   toggles,
   scenario,
   simStage,
+  simPins,
   selectedPinId,
   onSelectPin,
   cameraTarget,
@@ -108,6 +109,7 @@ export default function MapView({
   toggles: LayerToggles;
   scenario: SimulationScenario | null;
   simStage: SimStage;
+  simPins: SimNewsPin[];
   selectedPinId: string | null;
   onSelectPin: (pin: SimNewsPin) => void;
   cameraTarget: CameraTarget | null;
@@ -227,6 +229,7 @@ export default function MapView({
         toggles={toggles}
         scenario={scenario}
         simStage={simStage}
+        simPins={simPins}
         selectedPinId={selectedPinId}
         onInspectAsset={(a) => onInspectAsset(a)}
       />

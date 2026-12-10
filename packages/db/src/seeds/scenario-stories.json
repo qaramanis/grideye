@@ -23,6 +23,15 @@
     },
     "content": {
       "stepLabels": ["SOCIAL", "BREACH", "TRIP", "ACTION"],
+      "timeline": {
+        "startMinutesFromMidnight": 1080,
+        "stepMinutes": 10,
+        "maxStep": 24,
+        "escalationStep": 13,
+        "interventionStep": 20,
+        "windowLabel": "4h window",
+        "leadTimeLabel": "3h 20m lead time"
+      },
       "asset": {
         "name": "DROGENBOS TGV",
         "shortName": "DROGENBOS",
@@ -45,7 +54,8 @@
           "context": "Anonymous channel post shares map pin of Drogenbos gas plant gate & urges 'lights out South Brussels tonight'.",
           "neighborhood": "Drogenbos",
           "distanceKm": 0.45,
-          "timestampOffset": "T+00m",
+          "step": 0,
+          "timestampOffset": "18:00",
           "lat": 50.79843,
           "lon": 4.29707
         },
@@ -60,7 +70,8 @@
           "context": "Coordinated repost wave using #Drogenbos #hoogspanning #blackoutBXL crosses 6.4x baseline volume.",
           "neighborhood": "Ruisbroek",
           "distanceKm": 2.52,
-          "timestampOffset": "T+00m",
+          "step": 1,
+          "timestampOffset": "18:10",
           "lat": 50.79818,
           "lon": 4.2636
         },
@@ -75,7 +86,8 @@
           "context": "Commuter past Ruisbroek canal notes 3 dark vans parked beside the 380 kV substation access lane.",
           "neighborhood": "Lot",
           "distanceKm": 3.17,
-          "timestampOffset": "T+00m",
+          "step": 2,
+          "timestampOffset": "18:20",
           "lat": 50.8249,
           "lon": 4.32669
         },
@@ -90,7 +102,8 @@
           "context": "Forwarded close-up of Drogenbos 380 kV gantry insulators with arrow pointing to north perimeter fence.",
           "neighborhood": "Sint-Pieters-Leeuw",
           "distanceKm": 1.95,
-          "timestampOffset": "T+00m",
+          "step": 3,
+          "timestampOffset": "18:30",
           "lat": 50.80224,
           "lon": 4.32686
         },
@@ -105,7 +118,8 @@
           "context": "Vertical clip filmed from R0 overpass showing Drogenbos cooling towers with caption 'watch 22:15'.",
           "neighborhood": "Beersel",
           "distanceKm": 3.16,
-          "timestampOffset": "T+00m",
+          "step": 3,
+          "timestampOffset": "18:30",
           "lat": 50.82558,
           "lon": 4.27302
         },
@@ -120,7 +134,8 @@
           "context": "Open regional server message asks participants to split between Ruisbroek bridge and Paul Gilsonlaan.",
           "neighborhood": "Sint-Pieters-Leeuw",
           "distanceKm": 3.72,
-          "timestampOffset": "T+01m",
+          "step": 4,
+          "timestampOffset": "18:40",
           "lat": 50.8358,
           "lon": 4.29746
         },
@@ -135,7 +150,8 @@
           "context": "Cluster of newly created accounts reposts identical FR/NL threat graphic targeting Brussels power supply.",
           "neighborhood": "Anderlecht",
           "distanceKm": 3.97,
-          "timestampOffset": "T+01m",
+          "step": 4,
+          "timestampOffset": "18:40",
           "lat": 50.76661,
           "lon": 4.29531
         },
@@ -150,7 +166,8 @@
           "context": "Public group chat discusses commercial quadcopter flight range from the canal towpath.",
           "neighborhood": "Ruisbroek",
           "distanceKm": 4.4,
-          "timestampOffset": "T+01m",
+          "step": 5,
+          "timestampOffset": "18:50",
           "lat": 50.79905,
           "lon": 4.23635
         },
@@ -165,7 +182,8 @@
           "context": "Anonymous channel post shares map pin of Drogenbos gas plant gate & urges 'lights out South Brussels tonight'.",
           "neighborhood": "Drogenbos",
           "distanceKm": 3.99,
-          "timestampOffset": "T+01m",
+          "step": 5,
+          "timestampOffset": "18:50",
           "lat": 50.79042,
           "lon": 4.2452
         },
@@ -180,7 +198,8 @@
           "context": "Coordinated repost wave using #Drogenbos #hoogspanning #blackoutBXL crosses 6.4x baseline volume.",
           "neighborhood": "Uccle",
           "distanceKm": 4.05,
-          "timestampOffset": "T+02m",
+          "step": 5,
+          "timestampOffset": "18:50",
           "lat": 50.77355,
           "lon": 4.33462
         },
@@ -195,7 +214,8 @@
           "context": "Commuter past Ruisbroek canal notes 3 dark vans parked beside the 380 kV substation access lane.",
           "neighborhood": "Beersel",
           "distanceKm": 0.85,
-          "timestampOffset": "T+02m",
+          "step": 6,
+          "timestampOffset": "19:00",
           "lat": 50.79594,
           "lon": 4.29224
         },
@@ -210,7 +230,8 @@
           "context": "Forwarded close-up of Drogenbos 380 kV gantry insulators with arrow pointing to north perimeter fence.",
           "neighborhood": "Drogenbos",
           "distanceKm": 0.57,
-          "timestampOffset": "T+02m",
+          "step": 6,
+          "timestampOffset": "19:00",
           "lat": 50.79941,
           "lon": 4.30573
         },
@@ -225,7 +246,8 @@
           "context": "Vertical clip filmed from R0 overpass showing Drogenbos cooling towers with caption 'watch 22:15'.",
           "neighborhood": "Forest",
           "distanceKm": 3.87,
-          "timestampOffset": "T+02m",
+          "step": 6,
+          "timestampOffset": "19:00",
           "lat": 50.82894,
           "lon": 4.26333
         },
@@ -240,7 +262,8 @@
           "context": "Open regional server message asks participants to split between Ruisbroek bridge and Paul Gilsonlaan.",
           "neighborhood": "Anderlecht",
           "distanceKm": 2.73,
-          "timestampOffset": "T+03m",
+          "step": 7,
+          "timestampOffset": "19:10",
           "lat": 50.80356,
           "lon": 4.26005
         },
@@ -255,7 +278,8 @@
           "context": "Cluster of newly created accounts reposts identical FR/NL threat graphic targeting Brussels power supply.",
           "neighborhood": "Lot",
           "distanceKm": 2.53,
-          "timestampOffset": "T+03m",
+          "step": 7,
+          "timestampOffset": "19:10",
           "lat": 50.78501,
           "lon": 4.27545
         },
@@ -270,7 +294,8 @@
           "context": "Public group chat discusses commercial quadcopter flight range from the canal towpath.",
           "neighborhood": "Sint-Pieters-Leeuw",
           "distanceKm": 3.04,
-          "timestampOffset": "T+03m",
+          "step": 7,
+          "timestampOffset": "19:10",
           "lat": 50.77925,
           "lon": 4.32245
         },
@@ -285,7 +310,8 @@
           "context": "Anonymous channel post shares map pin of Drogenbos gas plant gate & urges 'lights out South Brussels tonight'.",
           "neighborhood": "Beersel",
           "distanceKm": 3.72,
-          "timestampOffset": "T+03m",
+          "step": 8,
+          "timestampOffset": "19:20",
           "lat": 50.80854,
           "lon": 4.24679
         },
@@ -300,7 +326,8 @@
           "context": "Coordinated repost wave using #Drogenbos #hoogspanning #blackoutBXL crosses 6.4x baseline volume.",
           "neighborhood": "Drogenbos",
           "distanceKm": 2.64,
-          "timestampOffset": "T+04m",
+          "step": 8,
+          "timestampOffset": "19:20",
           "lat": 50.7956,
           "lon": 4.33519
         },
@@ -315,7 +342,8 @@
           "context": "Commuter past Ruisbroek canal notes 3 dark vans parked beside the 380 kV substation access lane.",
           "neighborhood": "Sint-Pieters-Leeuw",
           "distanceKm": 2.59,
-          "timestampOffset": "T+04m",
+          "step": 8,
+          "timestampOffset": "19:20",
           "lat": 50.77989,
           "lon": 4.30929
         },
@@ -330,7 +358,8 @@
           "context": "Forwarded close-up of Drogenbos 380 kV gantry insulators with arrow pointing to north perimeter fence.",
           "neighborhood": "Drogenbos",
           "distanceKm": 1.27,
-          "timestampOffset": "T+04m",
+          "step": 9,
+          "timestampOffset": "19:30",
           "lat": 50.79087,
           "lon": 4.29831
         },
@@ -345,7 +374,8 @@
           "context": "Vertical clip filmed from R0 overpass showing Drogenbos cooling towers with caption 'watch 22:15'.",
           "neighborhood": "Lot",
           "distanceKm": 2.31,
-          "timestampOffset": "T+04m",
+          "step": 9,
+          "timestampOffset": "19:30",
           "lat": 50.81631,
           "lon": 4.3234
         },
@@ -360,7 +390,8 @@
           "context": "Open regional server message asks participants to split between Ruisbroek bridge and Paul Gilsonlaan.",
           "neighborhood": "Ruisbroek",
           "distanceKm": 4.49,
-          "timestampOffset": "T+04m",
+          "step": 9,
+          "timestampOffset": "19:30",
           "lat": 50.77698,
           "lon": 4.34902
         },
@@ -375,7 +406,8 @@
           "context": "Cluster of newly created accounts reposts identical FR/NL threat graphic targeting Brussels power supply.",
           "neighborhood": "Forest",
           "distanceKm": 3.08,
-          "timestampOffset": "T+05m",
+          "step": 9,
+          "timestampOffset": "19:30",
           "lat": 50.82018,
           "lon": 4.33265
         },
@@ -390,7 +422,8 @@
           "context": "Public group chat discusses commercial quadcopter flight range from the canal towpath.",
           "neighborhood": "Uccle",
           "distanceKm": 4.69,
-          "timestampOffset": "T+05m",
+          "step": 10,
+          "timestampOffset": "19:40",
           "lat": 50.84225,
           "lon": 4.27717
         },
@@ -405,7 +438,8 @@
           "context": "Anonymous channel post shares map pin of Drogenbos gas plant gate & urges 'lights out South Brussels tonight'.",
           "neighborhood": "Beersel",
           "distanceKm": 4.2,
-          "timestampOffset": "T+05m",
+          "step": 10,
+          "timestampOffset": "19:40",
           "lat": 50.82922,
           "lon": 4.34116
         },
@@ -420,7 +454,8 @@
           "context": "Coordinated repost wave using #Drogenbos #hoogspanning #blackoutBXL crosses 6.4x baseline volume.",
           "neighborhood": "Lot",
           "distanceKm": 1.23,
-          "timestampOffset": "T+05m",
+          "step": 10,
+          "timestampOffset": "19:40",
           "lat": 50.81136,
           "lon": 4.30911
         },
@@ -435,7 +470,8 @@
           "context": "Commuter past Ruisbroek canal notes 3 dark vans parked beside the 380 kV substation access lane.",
           "neighborhood": "Uccle",
           "distanceKm": 2.94,
-          "timestampOffset": "T+06m",
+          "step": 10,
+          "timestampOffset": "19:40",
           "lat": 50.80525,
           "lon": 4.34074
         },
@@ -450,7 +486,8 @@
           "context": "Forwarded close-up of Drogenbos 380 kV gantry insulators with arrow pointing to north perimeter fence.",
           "neighborhood": "Drogenbos",
           "distanceKm": 0.48,
-          "timestampOffset": "T+06m",
+          "step": 11,
+          "timestampOffset": "19:50",
           "lat": 50.80635,
           "lon": 4.29661
         },
@@ -465,7 +502,8 @@
           "context": "Vertical clip filmed from R0 overpass showing Drogenbos cooling towers with caption 'watch 22:15'.",
           "neighborhood": "Lot",
           "distanceKm": 3.03,
-          "timestampOffset": "T+06m",
+          "step": 11,
+          "timestampOffset": "19:50",
           "lat": 50.80344,
           "lon": 4.34225
         },
@@ -480,7 +518,8 @@
           "context": "Open regional server message asks participants to split between Ruisbroek bridge and Paul Gilsonlaan.",
           "neighborhood": "Drogenbos",
           "distanceKm": 2.58,
-          "timestampOffset": "T+06m",
+          "step": 11,
+          "timestampOffset": "19:50",
           "lat": 50.81404,
           "lon": 4.26719
         },
@@ -495,7 +534,8 @@
           "context": "Cluster of newly created accounts reposts identical FR/NL threat graphic targeting Brussels power supply.",
           "neighborhood": "Sint-Pieters-Leeuw",
           "distanceKm": 4.14,
-          "timestampOffset": "T+07m",
+          "step": 11,
+          "timestampOffset": "19:50",
           "lat": 50.76563,
           "lon": 4.30984
         },
@@ -510,7 +550,8 @@
           "context": "Public group chat discusses commercial quadcopter flight range from the canal towpath.",
           "neighborhood": "Anderlecht",
           "distanceKm": 1.94,
-          "timestampOffset": "T+07m",
+          "step": 12,
+          "timestampOffset": "20:00",
           "lat": 50.78521,
           "lon": 4.30483
         },
@@ -525,7 +566,8 @@
           "context": "Anonymous channel post shares map pin of Drogenbos gas plant gate & urges 'lights out South Brussels tonight'.",
           "neighborhood": "Anderlecht",
           "distanceKm": 3.1,
-          "timestampOffset": "T+07m",
+          "step": 12,
+          "timestampOffset": "20:00",
           "lat": 50.7975,
           "lon": 4.34263
         },
@@ -540,7 +582,8 @@
           "context": "Coordinated repost wave using #Drogenbos #hoogspanning #blackoutBXL crosses 6.4x baseline volume.",
           "neighborhood": "Sint-Pieters-Leeuw",
           "distanceKm": 1.77,
-          "timestampOffset": "T+07m",
+          "step": 12,
+          "timestampOffset": "20:00",
           "lat": 50.80227,
           "lon": 4.32429
         },
@@ -555,7 +598,8 @@
           "context": "Regional newsroom flash: two unauthorized drones sighted hovering above Drogenbos TGV transformer yard.",
           "neighborhood": "Drogenbos",
           "distanceKm": 0.65,
-          "timestampOffset": "T+09m",
+          "step": 13,
+          "timestampOffset": "20:10",
           "lat": 50.79665,
           "lon": 4.29657
         },
@@ -570,7 +614,8 @@
           "context": "PolBru Zuid / Zennevallei units establish security cordon on Drogenbos–Beersel substation access road.",
           "neighborhood": "Drogenbos",
           "distanceKm": 1.5,
-          "timestampOffset": "T+09m",
+          "step": 14,
+          "timestampOffset": "20:20",
           "lat": 50.80569,
           "lon": 4.27826
         },
@@ -585,7 +630,8 @@
           "context": "Eyewitness clip shows breached outer perimeter fence near the Ruisbroek canal service gate.",
           "neighborhood": "Drogenbos",
           "distanceKm": 0.5,
-          "timestampOffset": "T+09m",
+          "step": 14,
+          "timestampOffset": "20:20",
           "lat": 50.79783,
           "lon": 4.29816
         },
@@ -600,7 +646,8 @@
           "context": "Site security confirms perimeter intrusion alarm triggered on the north-west high-voltage compound.",
           "neighborhood": "Ruisbroek",
           "distanceKm": 2.44,
-          "timestampOffset": "T+09m",
+          "step": 14,
+          "timestampOffset": "20:20",
           "lat": 50.80433,
           "lon": 4.33371
         },
@@ -615,7 +662,8 @@
           "context": "Brussels Fire Brigade & Beersel zone dispatch precautionary foam tender to Drogenbos industrial corridor.",
           "neighborhood": "Uccle",
           "distanceKm": 1.49,
-          "timestampOffset": "T+10m",
+          "step": 15,
+          "timestampOffset": "20:30",
           "lat": 50.81191,
           "lon": 4.31387
         },
@@ -630,7 +678,8 @@
           "context": "Driver on Ring R0 posts photo of bluish-orange arc reflection near Drogenbos 380 kV gantry.",
           "neighborhood": "Beersel",
           "distanceKm": 2.04,
-          "timestampOffset": "T+10m",
+          "step": 15,
+          "timestampOffset": "20:30",
           "lat": 50.82052,
           "lon": 4.30279
         },
@@ -645,7 +694,8 @@
           "context": "Regional newsroom flash: two unauthorized drones sighted hovering above Drogenbos TGV transformer yard.",
           "neighborhood": "Sint-Pieters-Leeuw",
           "distanceKm": 1.07,
-          "timestampOffset": "T+10m",
+          "step": 15,
+          "timestampOffset": "20:30",
           "lat": 50.81105,
           "lon": 4.30541
         },
@@ -660,7 +710,8 @@
           "context": "PolBru Zuid / Zennevallei units establish security cordon on Drogenbos–Beersel substation access road.",
           "neighborhood": "Drogenbos",
           "distanceKm": 0.47,
-          "timestampOffset": "T+11m",
+          "step": 15,
+          "timestampOffset": "20:30",
           "lat": 50.80453,
           "lon": 4.29329
         },
@@ -675,7 +726,8 @@
           "context": "Eyewitness clip shows breached outer perimeter fence near the Ruisbroek canal service gate.",
           "neighborhood": "Sint-Pieters-Leeuw",
           "distanceKm": 1.62,
-          "timestampOffset": "T+11m",
+          "step": 16,
+          "timestampOffset": "20:40",
           "lat": 50.79937,
           "lon": 4.32167
         },
@@ -690,7 +742,8 @@
           "context": "Site security confirms perimeter intrusion alarm triggered on the north-west high-voltage compound.",
           "neighborhood": "Drogenbos",
           "distanceKm": 0.3,
-          "timestampOffset": "T+11m",
+          "step": 16,
+          "timestampOffset": "20:40",
           "lat": 50.80116,
           "lon": 4.30289
         },
@@ -705,7 +758,8 @@
           "context": "Brussels Fire Brigade & Beersel zone dispatch precautionary foam tender to Drogenbos industrial corridor.",
           "neighborhood": "Drogenbos",
           "distanceKm": 2.33,
-          "timestampOffset": "T+11m",
+          "step": 16,
+          "timestampOffset": "20:40",
           "lat": 50.78247,
           "lon": 4.28806
         },
@@ -720,7 +774,8 @@
           "context": "Driver on Ring R0 posts photo of bluish-orange arc reflection near Drogenbos 380 kV gantry.",
           "neighborhood": "Drogenbos",
           "distanceKm": 0.69,
-          "timestampOffset": "T+12m",
+          "step": 16,
+          "timestampOffset": "20:40",
           "lat": 50.80845,
           "lon": 4.30046
         },
@@ -735,7 +790,8 @@
           "context": "Regional newsroom flash: two unauthorized drones sighted hovering above Drogenbos TGV transformer yard.",
           "neighborhood": "Drogenbos",
           "distanceKm": 0.38,
-          "timestampOffset": "T+12m",
+          "step": 17,
+          "timestampOffset": "20:50",
           "lat": 50.80164,
           "lon": 4.30433
         },
@@ -750,7 +806,8 @@
           "context": "PolBru Zuid / Zennevallei units establish security cordon on Drogenbos–Beersel substation access road.",
           "neighborhood": "Forest",
           "distanceKm": 2.52,
-          "timestampOffset": "T+12m",
+          "step": 17,
+          "timestampOffset": "20:50",
           "lat": 50.78194,
           "lon": 4.28306
         },
@@ -765,7 +822,8 @@
           "context": "Eyewitness clip shows breached outer perimeter fence near the Ruisbroek canal service gate.",
           "neighborhood": "Uccle",
           "distanceKm": 1.18,
-          "timestampOffset": "T+13m",
+          "step": 17,
+          "timestampOffset": "20:50",
           "lat": 50.81276,
           "lon": 4.296
         },
@@ -780,7 +838,8 @@
           "context": "Site security confirms perimeter intrusion alarm triggered on the north-west high-voltage compound.",
           "neighborhood": "Drogenbos",
           "distanceKm": 0.55,
-          "timestampOffset": "T+13m",
+          "step": 17,
+          "timestampOffset": "20:50",
           "lat": 50.80716,
           "lon": 4.29747
         },
@@ -795,7 +854,8 @@
           "context": "Brussels Fire Brigade & Beersel zone dispatch precautionary foam tender to Drogenbos industrial corridor.",
           "neighborhood": "Beersel",
           "distanceKm": 2.03,
-          "timestampOffset": "T+13m",
+          "step": 18,
+          "timestampOffset": "21:00",
           "lat": 50.80874,
           "lon": 4.32614
         },
@@ -810,7 +870,8 @@
           "context": "Driver on Ring R0 posts photo of bluish-orange arc reflection near Drogenbos 380 kV gantry.",
           "neighborhood": "Beersel",
           "distanceKm": 0.88,
-          "timestampOffset": "T+13m",
+          "step": 18,
+          "timestampOffset": "21:00",
           "lat": 50.79646,
           "lon": 4.30751
         },
@@ -825,7 +886,8 @@
           "context": "Regional newsroom flash: two unauthorized drones sighted hovering above Drogenbos TGV transformer yard.",
           "neighborhood": "Sint-Pieters-Leeuw",
           "distanceKm": 2.4,
-          "timestampOffset": "T+14m",
+          "step": 18,
+          "timestampOffset": "21:00",
           "lat": 50.7921,
           "lon": 4.26877
         },
@@ -840,7 +902,8 @@
           "context": "PolBru Zuid / Zennevallei units establish security cordon on Drogenbos–Beersel substation access road.",
           "neighborhood": "Drogenbos",
           "distanceKm": 0.29,
-          "timestampOffset": "T+14m",
+          "step": 18,
+          "timestampOffset": "21:00",
           "lat": 50.80421,
           "lon": 4.29617
         },
@@ -855,7 +918,8 @@
           "context": "Eyewitness clip shows breached outer perimeter fence near the Ruisbroek canal service gate.",
           "neighborhood": "Anderlecht",
           "distanceKm": 1.11,
-          "timestampOffset": "T+14m",
+          "step": 18,
+          "timestampOffset": "21:00",
           "lat": 50.80695,
           "lon": 4.28496
         },
@@ -870,7 +934,8 @@
           "context": "Site security confirms perimeter intrusion alarm triggered on the north-west high-voltage compound.",
           "neighborhood": "Anderlecht",
           "distanceKm": 2.03,
-          "timestampOffset": "T+15m",
+          "step": 19,
+          "timestampOffset": "21:10",
           "lat": 50.78421,
           "lon": 4.29472
         },
@@ -885,7 +950,8 @@
           "context": "Brussels Fire Brigade & Beersel zone dispatch precautionary foam tender to Drogenbos industrial corridor.",
           "neighborhood": "Uccle",
           "distanceKm": 2.4,
-          "timestampOffset": "T+15m",
+          "step": 19,
+          "timestampOffset": "21:10",
           "lat": 50.82386,
           "lon": 4.29639
         },
@@ -900,7 +966,8 @@
           "context": "Driver on Ring R0 posts photo of bluish-orange arc reflection near Drogenbos 380 kV gantry.",
           "neighborhood": "Drogenbos",
           "distanceKm": 0.32,
-          "timestampOffset": "T+15m",
+          "step": 19,
+          "timestampOffset": "21:10",
           "lat": 50.79952,
           "lon": 4.29779
         },
@@ -915,7 +982,8 @@
           "context": "Emergency command confirms localized fire in auxiliary transformer bay; high-voltage isolation requested.",
           "neighborhood": "Anderlecht",
           "distanceKm": 0.91,
-          "timestampOffset": "T+17m",
+          "step": 21,
+          "timestampOffset": "21:30",
           "lat": 50.80618,
           "lon": 4.28755
         },
@@ -930,7 +998,8 @@
           "context": "Breaking: Explosion & smoke at Drogenbos gas power station; Elia activates emergency balancing cell.",
           "neighborhood": "Drogenbos",
           "distanceKm": 0.26,
-          "timestampOffset": "T+18m",
+          "step": 21,
+          "timestampOffset": "21:30",
           "lat": 50.80337,
           "lon": 4.3023
         },
@@ -945,7 +1014,8 @@
           "context": "Dozens of posts from Uccle, Forest & Drogenbos report deep transformer boom followed by voltage dip.",
           "neighborhood": "Sint-Pieters-Leeuw",
           "distanceKm": 0.87,
-          "timestampOffset": "T+18m",
+          "step": 21,
+          "timestampOffset": "21:30",
           "lat": 50.80986,
           "lon": 4.29573
         },
@@ -960,7 +1030,8 @@
           "context": "Residents in Anderlecht & Sint-Pieters-Leeuw report momentary dimming and UPS alarms triggering.",
           "neighborhood": "Sint-Pieters-Leeuw",
           "distanceKm": 0.86,
-          "timestampOffset": "T+18m",
+          "step": 22,
+          "timestampOffset": "21:40",
           "lat": 50.80745,
           "lon": 4.30818
         },
@@ -975,7 +1046,8 @@
           "context": "Live motorway cameras show dark smoke plume rising from Drogenbos industrial plant perimeter.",
           "neighborhood": "Beersel",
           "distanceKm": 1.31,
-          "timestampOffset": "T+19m",
+          "step": 22,
+          "timestampOffset": "21:40",
           "lat": 50.80013,
           "lon": 4.2806
         },
@@ -990,7 +1062,8 @@
           "context": "Channel that circulated coordinates claims responsibility for transformer bay arson; posts archived.",
           "neighborhood": "Drogenbos",
           "distanceKm": 1.25,
-          "timestampOffset": "T+19m",
+          "step": 22,
+          "timestampOffset": "21:40",
           "lat": 50.81093,
           "lon": 4.28753
         },
@@ -1005,7 +1078,8 @@
           "context": "National Crisis Centre enforces 500 m perimeter around Drogenbos 380 kV substation.",
           "neighborhood": "Drogenbos",
           "distanceKm": 0.67,
-          "timestampOffset": "T+19m",
+          "step": 23,
+          "timestampOffset": "21:50",
           "lat": 50.79949,
           "lon": 4.30747
         },
@@ -1020,7 +1094,8 @@
           "context": "Commuter photo from Ruisbroek bridge shows orange glow inside transformer compound.",
           "neighborhood": "Drogenbos",
           "distanceKm": 0.57,
-          "timestampOffset": "T+19m",
+          "step": 23,
+          "timestampOffset": "21:50",
           "lat": 50.80176,
           "lon": 4.2909
         },
@@ -1035,7 +1110,8 @@
           "context": "Belgian transmission system enters N-1 alert state; operators evaluating hydro & HVDC rebalancing.",
           "neighborhood": "Anderlecht",
           "distanceKm": 1.18,
-          "timestampOffset": "T+20m",
+          "step": 23,
+          "timestampOffset": "21:50",
           "lat": 50.81203,
           "lon": 4.30578
         },
@@ -1050,7 +1126,8 @@
           "context": "Video from nearby industrial road shows floodlights switching to backup generators while sirens blare.",
           "neighborhood": "Beersel",
           "distanceKm": 0.88,
-          "timestampOffset": "T+20m",
+          "step": 24,
+          "timestampOffset": "22:00",
           "lat": 50.80154,
           "lon": 4.28649
         },
@@ -1065,7 +1142,8 @@
           "context": "Shift staff evacuated safely; Brussels-South stability depends on TSO corridor balancing.",
           "neighborhood": "Ruisbroek",
           "distanceKm": 1.46,
-          "timestampOffset": "T+20m",
+          "step": 24,
+          "timestampOffset": "22:00",
           "lat": 50.81047,
           "lon": 4.28266
         }
@@ -1098,6 +1176,15 @@
     },
     "content": {
       "stepLabels": ["AIS / OSINT", "ANCHOR DRAG", "HVDC TRIP", "ACTION"],
+      "timeline": {
+        "startMinutesFromMidnight": 120,
+        "stepMinutes": 30,
+        "maxStep": 24,
+        "escalationStep": 13,
+        "interventionStep": 20,
+        "windowLabel": "12h window",
+        "leadTimeLabel": "10h lead time"
+      },
       "asset": {
         "name": "NEMO LINK HVDC (HERDERSBRUG)",
         "shortName": "NEMO HVDC",
@@ -1120,7 +1207,8 @@
           "context": "Open-source maritime tracker flags dark-fleet bulk carrier slowing to 2.1 kn directly above Nemo Link cable route.",
           "neighborhood": "Ostend",
           "distanceKm": 2.67,
-          "timestampOffset": "T+00m",
+          "step": 0,
+          "timestampOffset": "02:00",
           "lat": 51.27333,
           "lon": 3.13249
         },
@@ -1135,7 +1223,8 @@
           "context": "AIS signal jumped 14 nm west then vanished near Belgian EEZ cable protection zone off Zeebrugge.",
           "neighborhood": "Blankenberge",
           "distanceKm": 2.03,
-          "timestampOffset": "T+00m",
+          "step": 1,
+          "timestampOffset": "02:30",
           "lat": 51.27964,
           "lon": 3.1361
         },
@@ -1150,7 +1239,8 @@
           "context": "Naval watchers note unusual zigzag track crossing both Nemo Link HVDC and Thorntonbank export cables.",
           "neighborhood": "Zeebrugge",
           "distanceKm": 0.55,
-          "timestampOffset": "T+00m",
+          "step": 2,
+          "timestampOffset": "03:00",
           "lat": 51.28634,
           "lon": 3.1653
         },
@@ -1165,7 +1255,8 @@
           "context": "Zeebrugge port spotters see Belgian Navy patrol vessel P901 Castor accelerating toward offshore corridor.",
           "neighborhood": "Herdersbrug",
           "distanceKm": 9.2,
-          "timestampOffset": "T+00m",
+          "step": 3,
+          "timestampOffset": "03:30",
           "lat": 51.29113,
           "lon": 3.29142
         },
@@ -1180,7 +1271,8 @@
           "context": "Fringe maritime channel shares bathymetry overlay of Belgian North Sea HVDC landings at Zeebrugge.",
           "neighborhood": "Herdersbrug",
           "distanceKm": 2.51,
-          "timestampOffset": "T+01m",
+          "step": 3,
+          "timestampOffset": "03:30",
           "lat": 51.28009,
           "lon": 3.19223
         },
@@ -1195,7 +1287,8 @@
           "context": "Offshore service vessel near Norther wind farm reports unmarked cargo hull drifting inside restricted zone.",
           "neighborhood": "Stevin Corridor",
           "distanceKm": 9.26,
-          "timestampOffset": "T+01m",
+          "step": 4,
+          "timestampOffset": "04:00",
           "lat": 51.33491,
           "lon": 3.27148
         },
@@ -1210,7 +1303,8 @@
           "context": "Open-source maritime tracker flags dark-fleet bulk carrier slowing to 2.1 kn directly above Nemo Link cable route.",
           "neighborhood": "Zeebrugge",
           "distanceKm": 5.61,
-          "timestampOffset": "T+01m",
+          "step": 4,
+          "timestampOffset": "04:00",
           "lat": 51.26847,
           "lon": 3.08749
         },
@@ -1225,7 +1319,8 @@
           "context": "AIS signal jumped 14 nm west then vanished near Belgian EEZ cable protection zone off Zeebrugge.",
           "neighborhood": "Bruges N",
           "distanceKm": 3.21,
-          "timestampOffset": "T+01m",
+          "step": 5,
+          "timestampOffset": "04:30",
           "lat": 51.29179,
           "lon": 3.20577
         },
@@ -1240,7 +1335,8 @@
           "context": "Naval watchers note unusual zigzag track crossing both Nemo Link HVDC and Thorntonbank export cables.",
           "neighborhood": "Herdersbrug",
           "distanceKm": 4.78,
-          "timestampOffset": "T+02m",
+          "step": 5,
+          "timestampOffset": "04:30",
           "lat": 51.33277,
           "lon": 3.16791
         },
@@ -1255,7 +1351,8 @@
           "context": "Zeebrugge port spotters see Belgian Navy patrol vessel P901 Castor accelerating toward offshore corridor.",
           "neighborhood": "Herdersbrug",
           "distanceKm": 2.3,
-          "timestampOffset": "T+02m",
+          "step": 6,
+          "timestampOffset": "05:00",
           "lat": 51.29785,
           "lon": 3.19041
         },
@@ -1270,7 +1367,8 @@
           "context": "Fringe maritime channel shares bathymetry overlay of Belgian North Sea HVDC landings at Zeebrugge.",
           "neighborhood": "Bruges N",
           "distanceKm": 3.36,
-          "timestampOffset": "T+02m",
+          "step": 6,
+          "timestampOffset": "05:00",
           "lat": 51.30006,
           "lon": 3.20527
         },
@@ -1285,7 +1383,8 @@
           "context": "Offshore service vessel near Norther wind farm reports unmarked cargo hull drifting inside restricted zone.",
           "neighborhood": "Knokke-Heist",
           "distanceKm": 2.23,
-          "timestampOffset": "T+02m",
+          "step": 6,
+          "timestampOffset": "05:00",
           "lat": 51.29398,
           "lon": 3.19122
         },
@@ -1300,7 +1399,8 @@
           "context": "Open-source maritime tracker flags dark-fleet bulk carrier slowing to 2.1 kn directly above Nemo Link cable route.",
           "neighborhood": "Herdersbrug",
           "distanceKm": 1.36,
-          "timestampOffset": "T+03m",
+          "step": 7,
+          "timestampOffset": "05:30",
           "lat": 51.30195,
           "lon": 3.15572
         },
@@ -1315,7 +1415,8 @@
           "context": "AIS signal jumped 14 nm west then vanished near Belgian EEZ cable protection zone off Zeebrugge.",
           "neighborhood": "Blankenberge",
           "distanceKm": 7.32,
-          "timestampOffset": "T+03m",
+          "step": 7,
+          "timestampOffset": "05:30",
           "lat": 51.34798,
           "lon": 3.11017
         },
@@ -1330,7 +1431,8 @@
           "context": "Naval watchers note unusual zigzag track crossing both Nemo Link HVDC and Thorntonbank export cables.",
           "neighborhood": "Stevin Corridor",
           "distanceKm": 5.77,
-          "timestampOffset": "T+03m",
+          "step": 7,
+          "timestampOffset": "05:30",
           "lat": 51.27282,
           "lon": 3.0822
         },
@@ -1345,7 +1447,8 @@
           "context": "Zeebrugge port spotters see Belgian Navy patrol vessel P901 Castor accelerating toward offshore corridor.",
           "neighborhood": "Blankenberge",
           "distanceKm": 3.3,
-          "timestampOffset": "T+03m",
+          "step": 8,
+          "timestampOffset": "06:00",
           "lat": 51.2652,
           "lon": 3.13399
         },
@@ -1360,7 +1463,8 @@
           "context": "Fringe maritime channel shares bathymetry overlay of Belgian North Sea HVDC landings at Zeebrugge.",
           "neighborhood": "Zeebrugge",
           "distanceKm": 7.73,
-          "timestampOffset": "T+04m",
+          "step": 8,
+          "timestampOffset": "06:00",
           "lat": 51.22179,
           "lon": 3.18229
         },
@@ -1375,7 +1479,8 @@
           "context": "Offshore service vessel near Norther wind farm reports unmarked cargo hull drifting inside restricted zone.",
           "neighborhood": "Stevin Corridor",
           "distanceKm": 6.57,
-          "timestampOffset": "T+04m",
+          "step": 8,
+          "timestampOffset": "06:00",
           "lat": 51.3451,
           "lon": 3.1257
         },
@@ -1390,7 +1495,8 @@
           "context": "Open-source maritime tracker flags dark-fleet bulk carrier slowing to 2.1 kn directly above Nemo Link cable route.",
           "neighborhood": "Blankenberge",
           "distanceKm": 4.55,
-          "timestampOffset": "T+04m",
+          "step": 9,
+          "timestampOffset": "06:30",
           "lat": 51.25769,
           "lon": 3.12001
         },
@@ -1405,7 +1511,8 @@
           "context": "AIS signal jumped 14 nm west then vanished near Belgian EEZ cable protection zone off Zeebrugge.",
           "neighborhood": "Herdersbrug",
           "distanceKm": 7,
-          "timestampOffset": "T+04m",
+          "step": 9,
+          "timestampOffset": "06:30",
           "lat": 51.31096,
           "lon": 3.06569
         },
@@ -1420,7 +1527,8 @@
           "context": "Naval watchers note unusual zigzag track crossing both Nemo Link HVDC and Thorntonbank export cables.",
           "neighborhood": "Zeebrugge",
           "distanceKm": 6.8,
-          "timestampOffset": "T+05m",
+          "step": 9,
+          "timestampOffset": "06:30",
           "lat": 51.27027,
           "lon": 3.25197
         },
@@ -1435,7 +1543,8 @@
           "context": "Zeebrugge port spotters see Belgian Navy patrol vessel P901 Castor accelerating toward offshore corridor.",
           "neighborhood": "Zeebrugge",
           "distanceKm": 5.95,
-          "timestampOffset": "T+05m",
+          "step": 9,
+          "timestampOffset": "06:30",
           "lat": 51.25932,
           "lon": 3.2297
         },
@@ -1450,7 +1559,8 @@
           "context": "Fringe maritime channel shares bathymetry overlay of Belgian North Sea HVDC landings at Zeebrugge.",
           "neighborhood": "Knokke-Heist",
           "distanceKm": 6.97,
-          "timestampOffset": "T+05m",
+          "step": 10,
+          "timestampOffset": "07:00",
           "lat": 51.24731,
           "lon": 3.08698
         },
@@ -1465,7 +1575,8 @@
           "context": "Offshore service vessel near Norther wind farm reports unmarked cargo hull drifting inside restricted zone.",
           "neighborhood": "Ostend",
           "distanceKm": 1.4,
-          "timestampOffset": "T+05m",
+          "step": 10,
+          "timestampOffset": "07:00",
           "lat": 51.30182,
           "lon": 3.16697
         },
@@ -1480,7 +1591,8 @@
           "context": "Open-source maritime tracker flags dark-fleet bulk carrier slowing to 2.1 kn directly above Nemo Link cable route.",
           "neighborhood": "Zeebrugge",
           "distanceKm": 9.48,
-          "timestampOffset": "T+06m",
+          "step": 10,
+          "timestampOffset": "07:00",
           "lat": 51.37485,
           "lon": 3.17536
         },
@@ -1495,7 +1607,8 @@
           "context": "AIS signal jumped 14 nm west then vanished near Belgian EEZ cable protection zone off Zeebrugge.",
           "neighborhood": "Ostend",
           "distanceKm": 1.26,
-          "timestampOffset": "T+06m",
+          "step": 11,
+          "timestampOffset": "07:30",
           "lat": 51.28617,
           "lon": 3.14306
         },
@@ -1510,7 +1623,8 @@
           "context": "Naval watchers note unusual zigzag track crossing both Nemo Link HVDC and Thorntonbank export cables.",
           "neighborhood": "Bruges N",
           "distanceKm": 5.35,
-          "timestampOffset": "T+06m",
+          "step": 11,
+          "timestampOffset": "07:30",
           "lat": 51.29031,
           "lon": 3.08357
         },
@@ -1525,7 +1639,8 @@
           "context": "Zeebrugge port spotters see Belgian Navy patrol vessel P901 Castor accelerating toward offshore corridor.",
           "neighborhood": "Stevin Corridor",
           "distanceKm": 7.32,
-          "timestampOffset": "T+06m",
+          "step": 11,
+          "timestampOffset": "07:30",
           "lat": 51.23462,
           "lon": 3.10322
         },
@@ -1540,7 +1655,8 @@
           "context": "Fringe maritime channel shares bathymetry overlay of Belgian North Sea HVDC landings at Zeebrugge.",
           "neighborhood": "Herdersbrug",
           "distanceKm": 3.41,
-          "timestampOffset": "T+07m",
+          "step": 11,
+          "timestampOffset": "07:30",
           "lat": 51.2772,
           "lon": 3.20428
         },
@@ -1555,7 +1671,8 @@
           "context": "Offshore service vessel near Norther wind farm reports unmarked cargo hull drifting inside restricted zone.",
           "neighborhood": "Bruges N",
           "distanceKm": 3.6,
-          "timestampOffset": "T+07m",
+          "step": 12,
+          "timestampOffset": "08:00",
           "lat": 51.25919,
           "lon": 3.14395
         },
@@ -1570,7 +1687,8 @@
           "context": "Open-source maritime tracker flags dark-fleet bulk carrier slowing to 2.1 kn directly above Nemo Link cable route.",
           "neighborhood": "Ostend",
           "distanceKm": 5.86,
-          "timestampOffset": "T+07m",
+          "step": 12,
+          "timestampOffset": "08:00",
           "lat": 51.2816,
           "lon": 3.07735
         },
@@ -1585,7 +1703,8 @@
           "context": "AIS signal jumped 14 nm west then vanished near Belgian EEZ cable protection zone off Zeebrugge.",
           "neighborhood": "Ostend",
           "distanceKm": 5.51,
-          "timestampOffset": "T+07m",
+          "step": 12,
+          "timestampOffset": "08:00",
           "lat": 51.33829,
           "lon": 3.14175
         },
@@ -1600,7 +1719,8 @@
           "context": "Belgian Coastguard & Maritime Police dispatch helicopter to inspect vessel dragging anchor off Zeebrugge.",
           "neighborhood": "Stevin Corridor",
           "distanceKm": 5.08,
-          "timestampOffset": "T+09m",
+          "step": 13,
+          "timestampOffset": "08:30",
           "lat": 51.3208,
           "lon": 3.10632
         },
@@ -1615,7 +1735,8 @@
           "context": "MIK Maritime Information Crossroads issues orange subsea infrastructure protection alert for Zone East.",
           "neighborhood": "Bruges N",
           "distanceKm": 2.85,
-          "timestampOffset": "T+09m",
+          "step": 14,
+          "timestampOffset": "09:00",
           "lat": 51.31455,
           "lon": 3.17193
         },
@@ -1630,7 +1751,8 @@
           "context": "Distributed acoustic sensing along Zeebrugge landing flags seabed impact 18 km offshore.",
           "neighborhood": "Zeebrugge",
           "distanceKm": 1.18,
-          "timestampOffset": "T+09m",
+          "step": 14,
+          "timestampOffset": "09:00",
           "lat": 51.30033,
           "lon": 3.16396
         },
@@ -1645,7 +1767,8 @@
           "context": "Knokke residents film NH90 Coastguard helicopter circling low 10 km north-west of Zeebrugge breakwater.",
           "neighborhood": "Herdersbrug",
           "distanceKm": 5.12,
-          "timestampOffset": "T+09m",
+          "step": 14,
+          "timestampOffset": "09:00",
           "lat": 51.3122,
           "lon": 3.09588
         },
@@ -1660,7 +1783,8 @@
           "context": "Port of Antwerp-Bruges traffic control orders suspect bulk carrier to hold anchorage pending inspection.",
           "neighborhood": "Blankenberge",
           "distanceKm": 1.43,
-          "timestampOffset": "T+10m",
+          "step": 15,
+          "timestampOffset": "09:30",
           "lat": 51.29608,
           "lon": 3.14199
         },
@@ -1675,7 +1799,8 @@
           "context": "Belgian Coastguard & Maritime Police dispatch helicopter to inspect vessel dragging anchor off Zeebrugge.",
           "neighborhood": "Bruges N",
           "distanceKm": 3.79,
-          "timestampOffset": "T+10m",
+          "step": 15,
+          "timestampOffset": "09:30",
           "lat": 51.32239,
           "lon": 3.17712
         },
@@ -1690,7 +1815,8 @@
           "context": "MIK Maritime Information Crossroads issues orange subsea infrastructure protection alert for Zone East.",
           "neighborhood": "Herdersbrug",
           "distanceKm": 4.97,
-          "timestampOffset": "T+10m",
+          "step": 15,
+          "timestampOffset": "09:30",
           "lat": 51.2858,
           "lon": 3.08931
         },
@@ -1705,7 +1831,8 @@
           "context": "Distributed acoustic sensing along Zeebrugge landing flags seabed impact 18 km offshore.",
           "neighborhood": "Ostend",
           "distanceKm": 3.62,
-          "timestampOffset": "T+11m",
+          "step": 16,
+          "timestampOffset": "10:00",
           "lat": 51.25832,
           "lon": 3.17229
         },
@@ -1720,7 +1847,8 @@
           "context": "Knokke residents film NH90 Coastguard helicopter circling low 10 km north-west of Zeebrugge breakwater.",
           "neighborhood": "Knokke-Heist",
           "distanceKm": 3.5,
-          "timestampOffset": "T+11m",
+          "step": 16,
+          "timestampOffset": "10:00",
           "lat": 51.26529,
           "lon": 3.19106
         },
@@ -1735,7 +1863,8 @@
           "context": "Port of Antwerp-Bruges traffic control orders suspect bulk carrier to hold anchorage pending inspection.",
           "neighborhood": "Zeebrugge",
           "distanceKm": 1.43,
-          "timestampOffset": "T+11m",
+          "step": 16,
+          "timestampOffset": "10:00",
           "lat": 51.27912,
           "lon": 3.17094
         },
@@ -1750,7 +1879,8 @@
           "context": "Belgian Coastguard & Maritime Police dispatch helicopter to inspect vessel dragging anchor off Zeebrugge.",
           "neighborhood": "Zeebrugge",
           "distanceKm": 1.12,
-          "timestampOffset": "T+12m",
+          "step": 16,
+          "timestampOffset": "10:00",
           "lat": 51.28489,
           "lon": 3.14621
         },
@@ -1765,7 +1895,8 @@
           "context": "MIK Maritime Information Crossroads issues orange subsea infrastructure protection alert for Zone East.",
           "neighborhood": "Ostend",
           "distanceKm": 2.88,
-          "timestampOffset": "T+12m",
+          "step": 17,
+          "timestampOffset": "10:30",
           "lat": 51.31269,
           "lon": 3.14004
         },
@@ -1780,7 +1911,8 @@
           "context": "Distributed acoustic sensing along Zeebrugge landing flags seabed impact 18 km offshore.",
           "neighborhood": "Zeebrugge",
           "distanceKm": 2.61,
-          "timestampOffset": "T+12m",
+          "step": 17,
+          "timestampOffset": "10:30",
           "lat": 51.27594,
           "lon": 3.18989
         },
@@ -1795,7 +1927,8 @@
           "context": "Knokke residents film NH90 Coastguard helicopter circling low 10 km north-west of Zeebrugge breakwater.",
           "neighborhood": "Blankenberge",
           "distanceKm": 4.63,
-          "timestampOffset": "T+13m",
+          "step": 17,
+          "timestampOffset": "10:30",
           "lat": 51.31089,
           "lon": 3.21725
         },
@@ -1810,7 +1943,8 @@
           "context": "Port of Antwerp-Bruges traffic control orders suspect bulk carrier to hold anchorage pending inspection.",
           "neighborhood": "Knokke-Heist",
           "distanceKm": 4.5,
-          "timestampOffset": "T+13m",
+          "step": 17,
+          "timestampOffset": "10:30",
           "lat": 51.29261,
           "lon": 3.22415
         },
@@ -1825,7 +1959,8 @@
           "context": "Belgian Coastguard & Maritime Police dispatch helicopter to inspect vessel dragging anchor off Zeebrugge.",
           "neighborhood": "Zeebrugge",
           "distanceKm": 0.6,
-          "timestampOffset": "T+13m",
+          "step": 18,
+          "timestampOffset": "11:00",
           "lat": 51.28481,
           "lon": 3.15759
         },
@@ -1840,7 +1975,8 @@
           "context": "MIK Maritime Information Crossroads issues orange subsea infrastructure protection alert for Zone East.",
           "neighborhood": "Zeebrugge",
           "distanceKm": 0.55,
-          "timestampOffset": "T+14m",
+          "step": 18,
+          "timestampOffset": "11:00",
           "lat": 51.28613,
           "lon": 3.16491
         },
@@ -1855,7 +1991,8 @@
           "context": "Distributed acoustic sensing along Zeebrugge landing flags seabed impact 18 km offshore.",
           "neighborhood": "Zeebrugge",
           "distanceKm": 4.55,
-          "timestampOffset": "T+14m",
+          "step": 18,
+          "timestampOffset": "11:00",
           "lat": 51.27494,
           "lon": 3.22045
         },
@@ -1870,7 +2007,8 @@
           "context": "Knokke residents film NH90 Coastguard helicopter circling low 10 km north-west of Zeebrugge breakwater.",
           "neighborhood": "Herdersbrug",
           "distanceKm": 3.16,
-          "timestampOffset": "T+14m",
+          "step": 18,
+          "timestampOffset": "11:00",
           "lat": 51.31847,
           "lon": 3.1597
         },
@@ -1885,7 +2023,8 @@
           "context": "Port of Antwerp-Bruges traffic control orders suspect bulk carrier to hold anchorage pending inspection.",
           "neighborhood": "Herdersbrug",
           "distanceKm": 3.58,
-          "timestampOffset": "T+15m",
+          "step": 19,
+          "timestampOffset": "11:30",
           "lat": 51.26082,
           "lon": 3.18178
         },
@@ -1900,7 +2039,8 @@
           "context": "Belgian Coastguard & Maritime Police dispatch helicopter to inspect vessel dragging anchor off Zeebrugge.",
           "neighborhood": "Herdersbrug",
           "distanceKm": 1.5,
-          "timestampOffset": "T+15m",
+          "step": 19,
+          "timestampOffset": "11:30",
           "lat": 51.29294,
           "lon": 3.18092
         },
@@ -1915,7 +2055,8 @@
           "context": "MIK Maritime Information Crossroads issues orange subsea infrastructure protection alert for Zone East.",
           "neighborhood": "Zeebrugge",
           "distanceKm": 0.83,
-          "timestampOffset": "T+15m",
+          "step": 19,
+          "timestampOffset": "11:30",
           "lat": 51.29741,
           "lon": 3.15841
         },
@@ -1930,7 +2071,8 @@
           "context": "Federal Prosecutor & Belgian Navy open subsea cable sabotage investigation on detained vessel anchor.",
           "neighborhood": "Stevin Corridor",
           "distanceKm": 1.18,
-          "timestampOffset": "T+17m",
+          "step": 21,
+          "timestampOffset": "12:30",
           "lat": 51.28295,
           "lon": 3.17262
         },
@@ -1945,7 +2087,8 @@
           "context": "Breaking: 1,000 MW Nemo Link interconnector offline following suspected anchor drag off Zeebrugge.",
           "neighborhood": "Blankenberge",
           "distanceKm": 2.08,
-          "timestampOffset": "T+18m",
+          "step": 21,
+          "timestampOffset": "12:30",
           "lat": 51.28915,
           "lon": 3.18968
         },
@@ -1960,7 +2103,8 @@
           "context": "Belgian intraday balancing price surges on sudden 1 GW interconnector outage; Elia activates emergency cell.",
           "neighborhood": "Blankenberge",
           "distanceKm": 2.51,
-          "timestampOffset": "T+18m",
+          "step": 21,
+          "timestampOffset": "12:30",
           "lat": 51.28997,
           "lon": 3.19586
         },
@@ -1975,7 +2119,8 @@
           "context": "Urgent Market Message published on ENTSO-E Transparency confirming unplanned Nemo Link unavailability.",
           "neighborhood": "Blankenberge",
           "distanceKm": 2.02,
-          "timestampOffset": "T+18m",
+          "step": 22,
+          "timestampOffset": "13:00",
           "lat": 51.28369,
           "lon": 3.13294
         },
@@ -1990,7 +2135,8 @@
           "context": "Industrial workers near Herdersbrug converter station report loud breaker trip & flashing status beacons.",
           "neighborhood": "Blankenberge",
           "distanceKm": 3.29,
-          "timestampOffset": "T+19m",
+          "step": 22,
+          "timestampOffset": "13:00",
           "lat": 51.28161,
           "lon": 3.20508
         },
@@ -2005,7 +2151,8 @@
           "context": "2-nautical-mile marine safety exclusion zone declared over Nemo Link fault coordinates.",
           "neighborhood": "Herdersbrug",
           "distanceKm": 1.11,
-          "timestampOffset": "T+19m",
+          "step": 22,
+          "timestampOffset": "13:00",
           "lat": 51.2986,
           "lon": 3.15192
         },
@@ -2020,7 +2167,8 @@
           "context": "Elia confirms national grid remains energized while dispatchers rebalance 1,000 MW via domestic & border reserves.",
           "neighborhood": "Zeebrugge",
           "distanceKm": 0.32,
-          "timestampOffset": "T+19m",
+          "step": 23,
+          "timestampOffset": "13:30",
           "lat": 51.29057,
           "lon": 3.15552
         },
@@ -2035,7 +2183,8 @@
           "context": "Maritime analysts publish full 6-hour anchor-drag trajectory directly bisecting Nemo Link corridor.",
           "neighborhood": "Blankenberge",
           "distanceKm": 1.91,
-          "timestampOffset": "T+19m",
+          "step": 23,
+          "timestampOffset": "13:30",
           "lat": 51.29612,
           "lon": 3.1855
         },
@@ -2050,7 +2199,8 @@
           "context": "Subsea HVDC cable repair vessel placed on mobilization notice; outage expected multi-week.",
           "neighborhood": "Zeebrugge",
           "distanceKm": 0.74,
-          "timestampOffset": "T+20m",
+          "step": 23,
+          "timestampOffset": "13:30",
           "lat": 51.29648,
           "lon": 3.16247
         },
@@ -2065,7 +2215,8 @@
           "context": "NATO Critical Undersea Infrastructure cell notified of Belgian North Sea interconnector incident.",
           "neighborhood": "Zeebrugge",
           "distanceKm": 1.97,
-          "timestampOffset": "T+20m",
+          "step": 24,
+          "timestampOffset": "14:00",
           "lat": 51.27633,
           "lon": 3.14205
         }
@@ -2097,6 +2248,16 @@
     },
     "content": {
       "stepLabels": ["RMI WARNING", "LINE ICING", "DOEL TRIP", "ACTION"],
+      "timeline": {
+        "startMinutesFromMidnight": 1200,
+        "stepMinutes": 60,
+        "maxStep": 24,
+        "escalationStep": 13,
+        "interventionStep": 20,
+        "windowLabel": "24h window",
+        "leadTimeLabel": "20h lead time",
+        "multiDay": true
+      },
       "asset": {
         "name": "DOEL 4 / ANTWERP 380 kV",
         "shortName": "DOEL 380kV",
@@ -2119,7 +2280,8 @@
           "context": "Severe freezing rain & -7°C cold pool hitting Scheldt estuary while North Sea wind drops below 3% capacity.",
           "neighborhood": "Mechelen N",
           "distanceKm": 5.24,
-          "timestampOffset": "T+00m",
+          "step": 0,
+          "timestampOffset": "D-1 20:00",
           "lat": 51.30114,
           "lon": 4.28672
         },
@@ -2134,7 +2296,8 @@
           "context": "Antwerp Port shift worker posts photo of thick glaze ice forming on 380 kV conductors near Beveren.",
           "neighborhood": "Antwerp Port",
           "distanceKm": 6.18,
-          "timestampOffset": "T+00m",
+          "step": 2,
+          "timestampOffset": "D-1 22:00",
           "lat": 51.21303,
           "lon": 4.2974
         },
@@ -2149,7 +2312,8 @@
           "context": "Residents near Kruibeke & Mercator substation hear loud corona crackling from iced-up 380 kV cables.",
           "neighborhood": "Mercator",
           "distanceKm": 1.38,
-          "timestampOffset": "T+00m",
+          "step": 3,
+          "timestampOffset": "D-1 23:00",
           "lat": 51.25681,
           "lon": 4.23094
         },
@@ -2164,7 +2328,8 @@
           "context": "European grid watchers flag simultaneous low wind across BE, NL, DE and FR pushing spot prices >€600/MWh.",
           "neighborhood": "Sint-Niklaas",
           "distanceKm": 8.1,
-          "timestampOffset": "T+01m",
+          "step": 4,
+          "timestampOffset": "D0 00:00",
           "lat": 51.18749,
           "lon": 4.26295
         },
@@ -2179,7 +2344,8 @@
           "context": "Severe freezing rain & -7°C cold pool hitting Scheldt estuary while North Sea wind drops below 3% capacity.",
           "neighborhood": "Mechelen N",
           "distanceKm": 7.5,
-          "timestampOffset": "T+01m",
+          "step": 4,
+          "timestampOffset": "D0 00:00",
           "lat": 51.29954,
           "lon": 4.16312
         },
@@ -2194,7 +2360,8 @@
           "context": "Antwerp Port shift worker posts photo of thick glaze ice forming on 380 kV conductors near Beveren.",
           "neighborhood": "Beveren",
           "distanceKm": 5.48,
-          "timestampOffset": "T+01m",
+          "step": 5,
+          "timestampOffset": "D0 01:00",
           "lat": 51.28573,
           "lon": 4.31681
         },
@@ -2209,7 +2376,8 @@
           "context": "Residents near Kruibeke & Mercator substation hear loud corona crackling from iced-up 380 kV cables.",
           "neighborhood": "Sint-Niklaas",
           "distanceKm": 1.16,
-          "timestampOffset": "T+02m",
+          "step": 5,
+          "timestampOffset": "D0 01:00",
           "lat": 51.24984,
           "lon": 4.24611
         },
@@ -2224,7 +2392,8 @@
           "context": "European grid watchers flag simultaneous low wind across BE, NL, DE and FR pushing spot prices >€600/MWh.",
           "neighborhood": "Antwerp Port",
           "distanceKm": 3.38,
-          "timestampOffset": "T+02m",
+          "step": 6,
+          "timestampOffset": "D0 02:00",
           "lat": 51.26611,
           "lon": 4.20269
         },
@@ -2239,7 +2408,8 @@
           "context": "Severe freezing rain & -7°C cold pool hitting Scheldt estuary while North Sea wind drops below 3% capacity.",
           "neighborhood": "Antwerp Port",
           "distanceKm": 5.79,
-          "timestampOffset": "T+02m",
+          "step": 6,
+          "timestampOffset": "D0 02:00",
           "lat": 51.24984,
           "lon": 4.16887
         },
@@ -2254,7 +2424,8 @@
           "context": "Antwerp Port shift worker posts photo of thick glaze ice forming on 380 kV conductors near Beveren.",
           "neighborhood": "Mercator",
           "distanceKm": 5.06,
-          "timestampOffset": "T+03m",
+          "step": 7,
+          "timestampOffset": "D0 03:00",
           "lat": 51.23981,
           "lon": 4.18519
         },
@@ -2269,7 +2440,8 @@
           "context": "Residents near Kruibeke & Mercator substation hear loud corona crackling from iced-up 380 kV cables.",
           "neighborhood": "Mechelen N",
           "distanceKm": 4.18,
-          "timestampOffset": "T+03m",
+          "step": 7,
+          "timestampOffset": "D0 03:00",
           "lat": 51.2231,
           "lon": 4.26192
         },
@@ -2284,7 +2456,8 @@
           "context": "European grid watchers flag simultaneous low wind across BE, NL, DE and FR pushing spot prices >€600/MWh.",
           "neighborhood": "Beveren",
           "distanceKm": 5.3,
-          "timestampOffset": "T+03m",
+          "step": 8,
+          "timestampOffset": "D0 04:00",
           "lat": 51.26376,
           "lon": 4.17452
         },
@@ -2299,7 +2472,8 @@
           "context": "Severe freezing rain & -7°C cold pool hitting Scheldt estuary while North Sea wind drops below 3% capacity.",
           "neighborhood": "Mercator",
           "distanceKm": 8.43,
-          "timestampOffset": "T+04m",
+          "step": 8,
+          "timestampOffset": "D0 04:00",
           "lat": 51.3312,
           "lon": 4.2081
         },
@@ -2314,7 +2488,8 @@
           "context": "Antwerp Port shift worker posts photo of thick glaze ice forming on 380 kV conductors near Beveren.",
           "neighborhood": "Kruibeke",
           "distanceKm": 7.27,
-          "timestampOffset": "T+04m",
+          "step": 9,
+          "timestampOffset": "D0 05:00",
           "lat": 51.2033,
           "lon": 4.19802
         },
@@ -2329,7 +2504,8 @@
           "context": "Residents near Kruibeke & Mercator substation hear loud corona crackling from iced-up 380 kV cables.",
           "neighborhood": "Doel",
           "distanceKm": 2.31,
-          "timestampOffset": "T+04m",
+          "step": 9,
+          "timestampOffset": "D0 05:00",
           "lat": 51.2714,
           "lon": 4.27761
         },
@@ -2344,7 +2520,8 @@
           "context": "European grid watchers flag simultaneous low wind across BE, NL, DE and FR pushing spot prices >€600/MWh.",
           "neighborhood": "Kruibeke",
           "distanceKm": 5.2,
-          "timestampOffset": "T+05m",
+          "step": 9,
+          "timestampOffset": "D0 05:00",
           "lat": 51.22074,
           "lon": 4.29054
         },
@@ -2359,7 +2536,8 @@
           "context": "Severe freezing rain & -7°C cold pool hitting Scheldt estuary while North Sea wind drops below 3% capacity.",
           "neighborhood": "Sint-Niklaas",
           "distanceKm": 5.51,
-          "timestampOffset": "T+05m",
+          "step": 10,
+          "timestampOffset": "D0 06:00",
           "lat": 51.27188,
           "lon": 4.32643
         },
@@ -2374,7 +2552,8 @@
           "context": "Antwerp Port shift worker posts photo of thick glaze ice forming on 380 kV conductors near Beveren.",
           "neighborhood": "Beveren",
           "distanceKm": 1.36,
-          "timestampOffset": "T+05m",
+          "step": 10,
+          "timestampOffset": "D0 06:00",
           "lat": 51.26083,
           "lon": 4.26938
         },
@@ -2389,7 +2568,8 @@
           "context": "Residents near Kruibeke & Mercator substation hear loud corona crackling from iced-up 380 kV cables.",
           "neighborhood": "Sint-Niklaas",
           "distanceKm": 4.56,
-          "timestampOffset": "T+06m",
+          "step": 10,
+          "timestampOffset": "D0 06:00",
           "lat": 51.24392,
           "lon": 4.19006
         },
@@ -2404,7 +2584,8 @@
           "context": "European grid watchers flag simultaneous low wind across BE, NL, DE and FR pushing spot prices >€600/MWh.",
           "neighborhood": "Kruibeke",
           "distanceKm": 7.47,
-          "timestampOffset": "T+06m",
+          "step": 11,
+          "timestampOffset": "D0 07:00",
           "lat": 51.24079,
           "lon": 4.14772
         },
@@ -2419,7 +2600,8 @@
           "context": "Severe freezing rain & -7°C cold pool hitting Scheldt estuary while North Sea wind drops below 3% capacity.",
           "neighborhood": "Sint-Niklaas",
           "distanceKm": 3.37,
-          "timestampOffset": "T+06m",
+          "step": 11,
+          "timestampOffset": "D0 07:00",
           "lat": 51.27879,
           "lon": 4.28782
         },
@@ -2434,7 +2616,8 @@
           "context": "Antwerp Port shift worker posts photo of thick glaze ice forming on 380 kV conductors near Beveren.",
           "neighborhood": "Antwerp Port",
           "distanceKm": 7.93,
-          "timestampOffset": "T+07m",
+          "step": 11,
+          "timestampOffset": "D0 07:00",
           "lat": 51.27872,
           "lon": 4.14067
         },
@@ -2449,7 +2632,8 @@
           "context": "Residents near Kruibeke & Mercator substation hear loud corona crackling from iced-up 380 kV cables.",
           "neighborhood": "Antwerp Port",
           "distanceKm": 4.87,
-          "timestampOffset": "T+07m",
+          "step": 12,
+          "timestampOffset": "D0 08:00",
           "lat": 51.21721,
           "lon": 4.26534
         },
@@ -2464,7 +2648,8 @@
           "context": "European grid watchers flag simultaneous low wind across BE, NL, DE and FR pushing spot prices >€600/MWh.",
           "neighborhood": "Doel",
           "distanceKm": 5.28,
-          "timestampOffset": "T+07m",
+          "step": 12,
+          "timestampOffset": "D0 08:00",
           "lat": 51.28232,
           "lon": 4.31661
         },
@@ -2479,7 +2664,8 @@
           "context": "Ice accretion and 65 km/h freezing gusts cause violent galloping on Doel–Mercator 380 kV overhead spans.",
           "neighborhood": "Sint-Niklaas",
           "distanceKm": 1.02,
-          "timestampOffset": "T+09m",
+          "step": 13,
+          "timestampOffset": "D0 09:00",
           "lat": 51.25541,
           "lon": 4.26262
         },
@@ -2494,7 +2680,8 @@
           "context": "Emergency services close access road beneath heavily iced Scheldt river-crossing transmission towers.",
           "neighborhood": "Kruibeke",
           "distanceKm": 3.27,
-          "timestampOffset": "T+09m",
+          "step": 14,
+          "timestampOffset": "D0 10:00",
           "lat": 51.28853,
           "lon": 4.23838
         },
@@ -2509,7 +2696,8 @@
           "context": "Dashcam clip on E34 near Beveren captures phase-to-phase flashover on swaying iced 380 kV lines.",
           "neighborhood": "Beveren",
           "distanceKm": 2.68,
-          "timestampOffset": "T+09m",
+          "step": 14,
+          "timestampOffset": "D0 10:00",
           "lat": 51.27496,
           "lon": 4.21995
         },
@@ -2524,7 +2712,8 @@
           "context": "Ice accretion and 65 km/h freezing gusts cause violent galloping on Doel–Mercator 380 kV overhead spans.",
           "neighborhood": "Beveren",
           "distanceKm": 3.98,
-          "timestampOffset": "T+10m",
+          "step": 15,
+          "timestampOffset": "D0 11:00",
           "lat": 51.29345,
           "lon": 4.27047
         },
@@ -2539,7 +2728,8 @@
           "context": "Emergency services close access road beneath heavily iced Scheldt river-crossing transmission towers.",
           "neighborhood": "Doel",
           "distanceKm": 0.75,
-          "timestampOffset": "T+10m",
+          "step": 15,
+          "timestampOffset": "D0 11:00",
           "lat": 51.25356,
           "lon": 4.24675
         },
@@ -2554,7 +2744,8 @@
           "context": "Dashcam clip on E34 near Beveren captures phase-to-phase flashover on swaying iced 380 kV lines.",
           "neighborhood": "Kruibeke",
           "distanceKm": 4.47,
-          "timestampOffset": "T+11m",
+          "step": 15,
+          "timestampOffset": "D0 11:00",
           "lat": 51.29718,
           "lon": 4.22548
         },
@@ -2569,7 +2760,8 @@
           "context": "Ice accretion and 65 km/h freezing gusts cause violent galloping on Doel–Mercator 380 kV overhead spans.",
           "neighborhood": "Antwerp Port",
           "distanceKm": 4.13,
-          "timestampOffset": "T+11m",
+          "step": 16,
+          "timestampOffset": "D0 12:00",
           "lat": 51.22286,
           "lon": 4.25342
         },
@@ -2584,7 +2776,8 @@
           "context": "Emergency services close access road beneath heavily iced Scheldt river-crossing transmission towers.",
           "neighborhood": "Mechelen N",
           "distanceKm": 2.79,
-          "timestampOffset": "T+12m",
+          "step": 16,
+          "timestampOffset": "D0 12:00",
           "lat": 51.23525,
           "lon": 4.24306
         },
@@ -2599,7 +2792,8 @@
           "context": "Dashcam clip on E34 near Beveren captures phase-to-phase flashover on swaying iced 380 kV lines.",
           "neighborhood": "Doel",
           "distanceKm": 0.28,
-          "timestampOffset": "T+12m",
+          "step": 17,
+          "timestampOffset": "D0 13:00",
           "lat": 51.26183,
           "lon": 4.25275
         },
@@ -2614,7 +2808,8 @@
           "context": "Ice accretion and 65 km/h freezing gusts cause violent galloping on Doel–Mercator 380 kV overhead spans.",
           "neighborhood": "Antwerp Port",
           "distanceKm": 1.23,
-          "timestampOffset": "T+13m",
+          "step": 17,
+          "timestampOffset": "D0 13:00",
           "lat": 51.25508,
           "lon": 4.23426
         },
@@ -2629,7 +2824,8 @@
           "context": "Emergency services close access road beneath heavily iced Scheldt river-crossing transmission towers.",
           "neighborhood": "Kruibeke",
           "distanceKm": 2.97,
-          "timestampOffset": "T+13m",
+          "step": 17,
+          "timestampOffset": "D0 13:00",
           "lat": 51.26895,
           "lon": 4.21002
         },
@@ -2644,7 +2840,8 @@
           "context": "Dashcam clip on E34 near Beveren captures phase-to-phase flashover on swaying iced 380 kV lines.",
           "neighborhood": "Doel",
           "distanceKm": 0.28,
-          "timestampOffset": "T+13m",
+          "step": 18,
+          "timestampOffset": "D0 14:00",
           "lat": 51.25995,
           "lon": 4.246
         },
@@ -2659,7 +2856,8 @@
           "context": "Ice accretion and 65 km/h freezing gusts cause violent galloping on Doel–Mercator 380 kV overhead spans.",
           "neighborhood": "Sint-Niklaas",
           "distanceKm": 1.57,
-          "timestampOffset": "T+14m",
+          "step": 18,
+          "timestampOffset": "D0 14:00",
           "lat": 51.27402,
           "lon": 4.24705
         },
@@ -2674,7 +2872,8 @@
           "context": "Emergency services close access road beneath heavily iced Scheldt river-crossing transmission towers.",
           "neighborhood": "Mercator",
           "distanceKm": 3.87,
-          "timestampOffset": "T+14m",
+          "step": 19,
+          "timestampOffset": "D0 15:00",
           "lat": 51.23441,
           "lon": 4.28755
         },
@@ -2689,7 +2888,8 @@
           "context": "Dashcam clip on E34 near Beveren captures phase-to-phase flashover on swaying iced 380 kV lines.",
           "neighborhood": "Zandvliet",
           "distanceKm": 4.44,
-          "timestampOffset": "T+15m",
+          "step": 19,
+          "timestampOffset": "D0 15:00",
           "lat": 51.29068,
           "lon": 4.2907
         },
@@ -2704,7 +2904,8 @@
           "context": "Breaking: Severe freezing rain trips main 380 kV exit lines from Doel; reactor safely running back output.",
           "neighborhood": "Beveren",
           "distanceKm": 2.49,
-          "timestampOffset": "T+17m",
+          "step": 21,
+          "timestampOffset": "D0 17:00",
           "lat": 51.28207,
           "lon": 4.2564
         },
@@ -2719,7 +2920,8 @@
           "context": "Federal Energy Crisis Cell convenes on tight electricity supply during freezing-rain storm.",
           "neighborhood": "Zandvliet",
           "distanceKm": 2.19,
-          "timestampOffset": "T+18m",
+          "step": 21,
+          "timestampOffset": "D0 17:00",
           "lat": 51.27968,
           "lon": 4.2478
         },
@@ -2734,7 +2936,8 @@
           "context": "Chemical plants in Antwerp Port log momentary voltage sag as 380 kV ring absorbs Doel reroute.",
           "neighborhood": "Doel",
           "distanceKm": 1.7,
-          "timestampOffset": "T+18m",
+          "step": 21,
+          "timestampOffset": "D0 17:00",
           "lat": 51.24826,
           "lon": 4.2656
         },
@@ -2749,7 +2952,8 @@
           "context": "Elia line helicopters grounded by freezing fog; ground teams mobilizing along Beveren–Doel spans.",
           "neighborhood": "Doel",
           "distanceKm": 0.62,
-          "timestampOffset": "T+18m",
+          "step": 22,
+          "timestampOffset": "D0 18:00",
           "lat": 51.26001,
           "lon": 4.25886
         },
@@ -2764,7 +2968,8 @@
           "context": "Fluvius customers share push alert encouraging voluntary EV & heat-pump shift until 21:00.",
           "neighborhood": "Mercator",
           "distanceKm": 2.83,
-          "timestampOffset": "T+19m",
+          "step": 22,
+          "timestampOffset": "D0 18:00",
           "lat": 51.23484,
           "lon": 4.24342
         },
@@ -2779,7 +2984,8 @@
           "context": "Zandvliet 380 kV interconnector near full winter thermal limit as Belgium pulls emergency reserves.",
           "neighborhood": "Sint-Niklaas",
           "distanceKm": 1.04,
-          "timestampOffset": "T+19m",
+          "step": 22,
+          "timestampOffset": "D0 18:00",
           "lat": 51.26935,
           "lon": 4.249
         },
@@ -2794,7 +3000,8 @@
           "context": "Port of Antwerp-Bruges confirms contracted industrial load-shedding blocks ready for 3-min activation.",
           "neighborhood": "Mercator",
           "distanceKm": 1.45,
-          "timestampOffset": "T+19m",
+          "step": 23,
+          "timestampOffset": "D0 19:00",
           "lat": 51.26782,
           "lon": 4.2334
         },
@@ -2809,7 +3016,8 @@
           "context": "Multiple photos show 3 cm glaze ice coating highway gantries and nearby distribution poles.",
           "neighborhood": "Mercator",
           "distanceKm": 0.83,
-          "timestampOffset": "T+19m",
+          "step": 23,
+          "timestampOffset": "D0 19:00",
           "lat": 51.25708,
           "lon": 4.26091
         },
@@ -2824,7 +3032,8 @@
           "context": "Coo-Trois-Ponts pumped hydro turbines spun up to cover northern corridor loss.",
           "neighborhood": "Doel",
           "distanceKm": 1.69,
-          "timestampOffset": "T+20m",
+          "step": 23,
+          "timestampOffset": "D0 19:00",
           "lat": 51.25879,
           "lon": 4.27407
         },
@@ -2839,7 +3048,8 @@
           "context": "Elia states residential disconnection remains last resort while CRM CCGTs & DR rebalance grid.",
           "neighborhood": "Sint-Niklaas",
           "distanceKm": 1.04,
-          "timestampOffset": "T+20m",
+          "step": 24,
+          "timestampOffset": "D0 20:00",
           "lat": 51.25352,
           "lon": 4.26074
         }

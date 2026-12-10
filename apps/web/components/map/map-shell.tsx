@@ -22,6 +22,7 @@ import { InterventionDrawer } from "./intervention-drawer";
 import { MapLegend } from "./map-legend";
 import { ScenarioPicker } from "./scenario-picker";
 import { useSimulation } from "./simulation-context";
+import { SimulationTimeline } from "./simulation-timeline";
 
 function MapLoading() {
   return (
@@ -51,6 +52,10 @@ export function MapShell() {
     scenarioError,
     selectScenario,
     simStage,
+    elapsedStep,
+    playbackSpeed,
+    setPlaybackSpeed,
+    scrubToStep,
     jumpToStage,
     autoPlay,
     setAutoPlay,
@@ -59,6 +64,7 @@ export function MapShell() {
     setPreviewAction,
     approvedAction,
     approvedAt,
+    approvedAtStep,
     cameraTarget,
     fly,
     toggles,
@@ -109,6 +115,7 @@ export function MapShell() {
   }, []);
 
   const summary = gridQuery.data?.summary;
+  const showTimeline = simStage > 0 && scenario !== null && scenario.storyKey !== null;
 
   return (
     <MapProvider>
@@ -129,6 +136,7 @@ export function MapShell() {
             toggles={toggles}
             scenario={scenario}
             simStage={simStage}
+            simPins={visiblePins}
             selectedPinId={selectedPinId}
             onSelectPin={selectPinAndFocus}
             cameraTarget={cameraTarget}
@@ -277,6 +285,7 @@ export function MapShell() {
             status={scenarioStatus}
             error={scenarioError}
             stage={simStage}
+            pins={visiblePins}
             selectedPinId={selectedPinId}
             previewAction={previewAction}
             approvedAction={approvedAction}
@@ -289,9 +298,27 @@ export function MapShell() {
           />
         )}
 
+        {/* The timeline of a story (synthetic posts). A run without a story has no timeline to show. */}
+        {showTimeline && scenario ? (
+          <SimulationTimeline
+            cover={cover}
+            scenario={scenario}
+            stage={simStage}
+            elapsedStep={elapsedStep}
+            visibleCount={visiblePins.length}
+            autoPlay={autoPlay}
+            playbackSpeed={playbackSpeed}
+            approvedAtStep={approvedAtStep}
+            onTogglePlay={() => setAutoPlay((p) => !p)}
+            onToggleSpeed={() => setPlaybackSpeed(playbackSpeed === 1 ? 2 : 1)}
+            onScrub={scrubToStep}
+          />
+        ) : null}
+
         <AssetInspectorCard
           asset={inspectedAsset}
           cover={cover}
+          hasTimeline={showTimeline}
           onClose={() => setInspectedAsset(null)}
         />
         <EventPanel
