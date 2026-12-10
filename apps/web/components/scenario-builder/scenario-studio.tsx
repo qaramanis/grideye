@@ -1,179 +1,102 @@
 "use client";
 
-// The Scenario Builder page (TASKS.md T7.14). It starts with a text box and the saved scenarios
-// (`scenario-start.tsx`, user request 2026-12-10). A message or an opened scenario changes the page to a
-// chat with Claude at the left and the result at the right, as in the scenario builder of the troullos
-// app. "New scenario" goes back to the start. Claude (`scenario-chat-v1`) drafts with the engine
-// rules, chooses or changes a spec, and the engine calculates it. A draft also has a button that
-// calculates it at once, without Claude. Every number is model output of the engine.
+// The Scenario Builder page (TASKS.md T7.14), designed again from zero on 2026-12-10 (user request; the
+// chat of journey-jolt and the project page of Claude are the references). It starts with the title
+// "Create your own scenarios" and one text box in the centre of the page. The first message moves the box
+// to the bottom left, the page becomes a chat, and a column slides in at the right: the generated
+// scenario, with "Run in map" and its details in sections that open (`scenario-panel.tsx`).
 //
-// TanStack Query owns the data: a message and a direct calculation are mutations, the stored runs are
-// queries. The answer of a message streams into the log. No data fetch in `useEffect` (CLAUDE.md §10).
-import type { Proposal } from "@grideye/engine-client";
+// Claude (`scenario-chat-v3`) drafts with the engine rules, names the assets near the place and asks the
+// person for the numbers; the answer gives a scenario, and the engine calculates it at once. One chat
+// keeps many scenarios (TASKS.md T7.17): "another scenario" adds one, and a change in the chat updates
+// the current one. From the second scenario on, a list above the panel chooses the current one. A
+// button on each event opens this page with the event (`?event=<id>`) and a first message in the box.
+// Every number is model output of the engine.
+//
+// TanStack Query owns the data: a message is a mutation, and its answer streams into the log. No data
+// fetch in `useEffect` (CLAUDE.md §10): the effects here only scroll the page and move the box.
 import type { ScenarioChatMessage } from "@grideye/shared";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, CircleAlert, Square } from "lucide-react";
-import {
-  type FormEvent,
-  type KeyboardEvent,
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
-import { ScenarioResult } from "@/components/scenarios/scenario-result";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { formatUtc } from "@/lib/format";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { ChevronUp } from "lucide-react";
+import Link from "next/link";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { eventQueries } from "@/lib/queries/events";
 import { queryKeys } from "@/lib/queries/keys";
 import { sendScenarioChat } from "@/lib/queries/scenario-chat";
-import {
-  ScenarioApiError,
-  type ScenarioRunAnswer,
-  scenarioApi,
-  scenarioQueries,
-} from "@/lib/queries/scenarios";
+import { ScenarioApiError, type ScenarioRunAnswer } from "@/lib/queries/scenarios";
 import { cn } from "@/lib/utils";
-import { applyChatEvent, type ChatLogItem, type ChatTurn, newTurn } from "./chat-state";
-import { ChatTurnView, RunLine } from "./chat-turn";
-import { ScenarioStart } from "./scenario-start";
+import { applyChatEvent, type ChatTurn, newTurn } from "./chat-state";
+import { ChatTurnView } from "./chat-turn";
+import { Composer } from "./composer";
+import { STUDIO_CHAT_COLUMN, STUDIO_ROOT, STUDIO_ROW } from "./layout";
+import { ScenarioList } from "./scenario-list";
+import { type GeneratedScenario, ScenarioPanel } from "./scenario-panel";
 
-const TEXT_BUTTON =
-  "cursor-pointer rounded-sm text-left underline decoration-border-strong underline-offset-[3px] outline-none transition-colors duration-150 hover:text-foreground hover:decoration-foreground focus-visible:ring-3 focus-visible:ring-ring-soft";
+const TEXT_LINK =
+  "cursor-pointer rounded-sm underline decoration-border-strong underline-offset-[3px] outline-none transition-colors duration-150 hover:text-foreground hover:decoration-foreground focus-visible:ring-3 focus-visible:ring-ring-soft";
 
-const FIELD =
-  "w-full rounded-lg border border-input bg-card text-sm text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-out placeholder:text-muted-foreground hover:border-input-hover focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring-soft disabled:cursor-not-allowed disabled:bg-muted";
+/** The move of the box from the centre to the bottom left: on-screen movement, so a strong ease-in-out. */
+const MOVE_MS = 400;
+const MOVE_EASING_FALLBACK = "cubic-bezier(0.77, 0, 0.175, 1)";
+
+/** The page counts as "at the bottom" within this distance, so that a streaming answer stays in view. */
+const PINNED_PX = 48;
+
+const SCENARIO_TOOLS = new Set(["create_scenario", "update_scenario"]);
+
+/** The first message in the box when the page opens from the button of an event. */
+const EVENT_START_TEXT = "Make scenarios from this event.";
+
+/** The scenarios of the chat, in the order of their creation, and the index of the current one. */
+interface ScenarioSet {
+  items: GeneratedScenario[];
+  current: number;
+}
+
+const NO_SCENARIOS: ScenarioSet = { items: [], current: -1 };
+
+/**
+ * The scenarios after one `scenario` line. A created scenario goes at the end and is the current one.
+ * An update replaces the current scenario: the server changed the scenario that was current when the
+ * message was sent, and the list cannot change while Claude answers.
+ */
+function withScenario(
+  set: ScenarioSet,
+  scenario: GeneratedScenario,
+  action: "created" | "updated",
+): ScenarioSet {
+  if (action === "created" || set.current < 0) {
+    return { items: [...set.items, scenario], current: set.items.length };
+  }
+  return {
+    items: set.items.map((item, index) => (index === set.current ? scenario : item)),
+    current: set.current,
+  };
+}
 
 const messageOf = (error: unknown) =>
   error instanceof ScenarioApiError ? error.message : "The scenario builder gave no answer.";
 
-interface EventOption {
-  id: string;
-  heading: string;
+const cut = (text: string, max: number) =>
+  text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+
+/** The create or update call that runs in the engine now, if any: the newest one of the turn. */
+function calculatingIn(turn: ChatTurn | undefined): "create" | "update" | null {
+  if (turn?.state !== "streaming") return null;
+  const step = turn.rounds
+    .flatMap((round) => round.steps)
+    .findLast((item) => item.state === "running" && SCENARIO_TOOLS.has(item.name));
+  if (!step) return null;
+  return step.name === "create_scenario" ? "create" : "update";
 }
-
-// ─── Result column ──────────────────────────────────────────────────────────────────────────────
-
-function ResultColumn({
-  selectedRunId,
-  onOpen,
-}: {
-  selectedRunId: string | null;
-  onOpen: (runId: string) => void;
-}) {
-  const run = useQuery({
-    ...scenarioQueries.run(selectedRunId ?? ""),
-    enabled: selectedRunId !== null,
-  });
-  const runs = useQuery(scenarioQueries.runs());
-  const listId = useId();
-
-  // A new result gets the focus, so that the page scrolls to it on a phone and a screen reader reads it.
-  const focusResult = useCallback((node: HTMLHeadingElement | null) => {
-    if (node && window.matchMedia("(max-width: 1279px)").matches) node.focus();
-  }, []);
-
-  return (
-    <div className="min-w-0 space-y-8">
-      <section aria-label="Result">
-        {selectedRunId === null ? (
-          <div className="rounded-xl border bg-card px-5 py-6 sm:px-6">
-            <p className="font-semibold tracking-[-0.01em]">No result yet.</p>
-            <p className="mt-1 max-w-[60ch] text-sm leading-relaxed text-pretty text-muted-foreground">
-              Ask for a scenario in the chat, or open an earlier one. The result shows the cost for
-              Elia, the overloaded lines, the unserved energy and the price change, each with its
-              unit and its definition, then the actions and the limits of the model.
-            </p>
-          </div>
-        ) : run.data ? (
-          <ScenarioResult key={selectedRunId} run={run.data} headingRef={focusResult} />
-        ) : run.isError ? (
-          <Alert variant="destructive">
-            <CircleAlert aria-hidden="true" />
-            <AlertTitle>The result did not load.</AlertTitle>
-            <AlertDescription>
-              <p>{messageOf(run.error)}</p>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={run.isFetching}
-                onClick={() => void run.refetch()}
-              >
-                {run.isFetching ? "Trying…" : "Try again"}
-              </Button>
-            </AlertDescription>
-          </Alert>
-        ) : (
-          <div className="rounded-xl border bg-card px-5 py-6 sm:px-6" aria-busy="true">
-            <span className="sr-only">The result loads.</span>
-            <Skeleton className="h-4 w-48" />
-            <Skeleton className="mt-3 h-6 w-3/5" />
-            <Skeleton className="mt-3 h-4 w-full max-w-[60ch]" />
-            <Skeleton className="mt-2 h-4 w-2/5" />
-          </div>
-        )}
-      </section>
-
-      <section aria-labelledby={listId}>
-        <h2 id={listId} className="text-sm font-semibold tracking-[-0.006em]">
-          Earlier scenarios
-        </h2>
-        {runs.isPending ? (
-          <div className="mt-2.5" aria-busy="true">
-            <span className="sr-only">The earlier scenarios load.</span>
-            <Skeleton className="h-24 w-full rounded-xl" />
-          </div>
-        ) : runs.isError ? (
-          <p className="mt-2 text-[0.8125rem] leading-5 text-muted-foreground">
-            The earlier scenarios did not load.{" "}
-            <button type="button" className={TEXT_BUTTON} onClick={() => void runs.refetch()}>
-              Try again
-            </button>
-          </p>
-        ) : runs.data.items.length === 0 ? (
-          <p className="mt-2 text-[0.8125rem] leading-5 text-muted-foreground">
-            No scenario is calculated yet.
-          </p>
-        ) : (
-          <ul className="mt-2.5 divide-y overflow-hidden rounded-xl border bg-card">
-            {runs.data.items.map((item) => (
-              <li key={item.runId}>
-                <button
-                  type="button"
-                  aria-current={item.runId === selectedRunId ? "true" : undefined}
-                  className="block w-full cursor-pointer px-5 py-3 text-left outline-none transition-colors duration-150 hover:bg-muted focus-visible:bg-muted aria-[current]:bg-secondary sm:px-6"
-                  onClick={() => onOpen(item.runId)}
-                >
-                  <span className="block text-sm leading-6 font-medium text-pretty">
-                    {item.title}
-                  </span>
-                  <span className="block text-[0.8125rem] leading-5 text-muted-foreground">
-                    {item.typeLabel}
-                    <span aria-hidden="true"> · </span>
-                    {formatUtc(item.finishedAt)}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
-  );
-}
-
-// ─── The page ───────────────────────────────────────────────────────────────────────────────────
 
 interface SendInput {
   key: string;
   message: string;
   eventId: string | undefined;
   history: ScenarioChatMessage[];
-  calculatedRunIds: string[];
+  current: GeneratedScenario | null;
 }
 
 export function ScenarioStudio({
@@ -185,34 +108,34 @@ export function ScenarioStudio({
   initialEventId: string | null;
 }) {
   const queryClient = useQueryClient();
-  const inputId = useId();
-  const [log, setLog] = useState<ChatLogItem[]>([]);
+  const [log, setLog] = useState<ChatTurn[]>([]);
   const [history, setHistory] = useState<ScenarioChatMessage[]>([]);
-  /** Runs that the person calculated with a button since the last message: Claude hears of them. */
-  const [pageRunIds, setPageRunIds] = useState<string[]>([]);
-  const [text, setText] = useState("");
+  /** The scenarios of this chat, each in its newest version. */
+  const [scenarios, setScenarios] = useState<ScenarioSet>(NO_SCENARIOS);
+  // The same set for the stream callback: it numbers each new scenario before React renders again.
+  const scenariosRef = useRef<ScenarioSet>(NO_SCENARIOS);
+  const scenario = scenarios.items[scenarios.current] ?? null;
+  const [text, setText] = useState(initialEventId ? EVENT_START_TEXT : "");
   const [eventId, setEventId] = useState(initialEventId ?? "");
-  const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   const keyRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
-
-  const nextKey = () => {
-    keyRef.current += 1;
-    return `item-${keyRef.current}`;
-  };
+  const started = log.length > 0;
 
   const updateTurn = useCallback((key: string, change: (turn: ChatTurn) => ChatTurn) => {
-    setLog((items) =>
-      items.map((item) => (item.kind === "turn" && item.key === key ? change(item) : item)),
-    );
+    setLog((items) => items.map((item) => (item.key === key ? change(item) : item)));
   }, []);
 
-  /** A run is a stored result: the same cache entry as a run that opens from the list. */
-  const showRun = useCallback(
+  /**
+   * A run is stored (`sim_run`): the map, the list of /operations/scenarios and the line "Scenarios" of
+   * its event read it.
+   */
+  const rememberRun = useCallback(
     (run: ScenarioRunAnswer) => {
       queryClient.setQueryData(queryKeys.scenarios.run(run.runId), run);
-      setSelectedRunId(run.runId);
       void queryClient.invalidateQueries({ queryKey: queryKeys.scenarios.runs() });
+      if (run.inputs?.event) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.events.lists() });
+      }
     },
     [queryClient],
   );
@@ -226,12 +149,25 @@ export function ScenarioStudio({
           message: input.message,
           eventId: input.eventId,
           history: input.history,
-          calculatedRunIds: input.calculatedRunIds,
+          currentRunId: input.current?.answer.runId,
+          currentVersion: input.current?.version,
         },
         (event) => {
-          if (event.type === "run") showRun(event.answer as ScenarioRunAnswer);
+          let number = scenariosRef.current.current + 1;
+          if (event.type === "scenario") {
+            const answer = event.answer as ScenarioRunAnswer;
+            rememberRun(answer);
+            const next = withScenario(
+              scenariosRef.current,
+              { answer, version: event.version, inputs: event.inputs },
+              event.action,
+            );
+            scenariosRef.current = next;
+            setScenarios(next);
+            number = next.current + 1;
+          }
           if (event.type === "done") setHistory((items) => [...items, ...event.messages]);
-          updateTurn(input.key, (turn) => applyChatEvent(turn, event));
+          updateTurn(input.key, (turn) => applyChatEvent(turn, event, number));
         },
         controller.signal,
       );
@@ -255,29 +191,70 @@ export function ScenarioStudio({
     },
   });
 
-  const calculate = useMutation({
-    mutationFn: (proposal: Proposal) => scenarioApi.run(proposal.spec),
-    onSuccess: (run) => {
-      showRun(run);
-      setPageRunIds((ids) => [...ids, run.runId]);
-      setLog((items) => [...items, { kind: "page-run", key: nextKey(), run }]);
-    },
-  });
-
   const busy = send.isPending;
+  const calculating = calculatingIn(log.at(-1));
 
-  // The events to act on, for "start from an event". The same query key as the page /events.
+  // The events to act on, for "start from an event" (`?event=<id>`). The same query key as /events.
   const events = useInfiniteQuery(eventQueries.list());
-  const eventOptions: EventOption[] = (events.data?.pages.flatMap((page) => page.items) ?? []).map(
-    (item) => ({ id: item.id, heading: item.headline ?? item.title }),
-  );
   const eventHeading = (id: string) =>
-    eventOptions.find((item) => item.id === id)?.heading ?? "the selected event";
+    (events.data?.pages.flatMap((page) => page.items) ?? [])
+      .map((item) => ({ id: item.id, heading: item.headline ?? item.title }))
+      .find((item) => item.id === id)?.heading ?? "the selected event";
 
-  function submit(message: string) {
-    const clean = message.trim();
+  // ─── The move of the box ──────────────────────────────────────────────────────────────────────
+  // The box is one element in both states, with the same width. Before the first message, `submit`
+  // notes where the box is; after the render, the box starts there and moves to its new place at the
+  // bottom left (FLIP, Web Animations API, transform only).
+  const boxRef = useRef<HTMLDivElement>(null);
+  const boxFromRef = useRef<{ left: number; top: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const node = boxRef.current;
+    const from = boxFromRef.current;
+    boxFromRef.current = null;
+    if (!started || !node || from === null) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const to = node.getBoundingClientRect();
+    const dx = from.left - to.left;
+    const dy = from.top - to.top;
+    if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+    const easing =
+      getComputedStyle(document.documentElement).getPropertyValue("--ease-in-out-strong").trim() ||
+      MOVE_EASING_FALLBACK;
+    node.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }], {
+      duration: MOVE_MS,
+      easing,
+    });
+  }, [started]);
+
+  // ─── Scrolling ────────────────────────────────────────────────────────────────────────────────
+  // The page scrolls, the box stays at the bottom (sticky) and the column at the right stays at the
+  // top (sticky). Keep the newest line in view while the answer streams, unless the person scrolled up.
+  const pinnedRef = useRef(true);
+  useEffect(() => {
+    const onScroll = () => {
+      const page = document.documentElement;
+      pinnedRef.current = page.scrollHeight - window.scrollY - window.innerHeight < PINNED_PX;
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+  useEffect(() => {
+    if (log.length > 0 && pinnedRef.current) {
+      window.scrollTo({ top: document.documentElement.scrollHeight });
+    }
+  }, [log]);
+
+  function submit() {
+    const clean = text.trim();
     if (!clean || busy || !enabled) return;
-    const key = nextKey();
+    if (!started && boxRef.current) {
+      const { left, top } = boxRef.current.getBoundingClientRect();
+      boxFromRef.current = { left, top };
+    }
+    pinnedRef.current = true;
+    keyRef.current += 1;
+    const key = `turn-${keyRef.current}`;
     const startEvent = eventId || undefined;
     setLog((items) => [
       ...items,
@@ -285,189 +262,168 @@ export function ScenarioStudio({
     ]);
     setText("");
     setEventId("");
-    const runIds = pageRunIds;
-    setPageRunIds([]);
-    send.mutate({ key, message: clean, eventId: startEvent, history, calculatedRunIds: runIds });
+    send.mutate({ key, message: clean, eventId: startEvent, history, current: scenario });
   }
 
-  function onSubmit(event: FormEvent) {
-    event.preventDefault();
-    submit(text);
+  function selectScenario(index: number) {
+    if (busy) return;
+    const next = { ...scenariosRef.current, current: index };
+    scenariosRef.current = next;
+    setScenarios(next);
   }
 
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      submit(text);
-    }
-  }
-
-  /** Back to the start: the text box and the saved scenarios. */
-  function restart() {
-    abortRef.current?.abort();
-    setLog([]);
-    setHistory([]);
-    setPageRunIds([]);
-    setText("");
-    setEventId("");
-    setSelectedRunId(null);
-  }
-
-  /** A saved scenario from the start: it shows at the right, and Claude hears of it with the next message. */
-  function openSaved(runId: string) {
-    setSelectedRunId(runId);
-    setPageRunIds((ids) => (ids.includes(runId) ? ids : [...ids, runId]));
-  }
-
-  // The chat opens after an action of the person, so its text box gets the focus.
-  const focusOnMount = useCallback((node: HTMLTextAreaElement | null) => {
-    node?.focus();
-  }, []);
-
-  // Keep the newest line of the log in view while the answer streams, unless the person scrolled up.
-  const logRef = useRef<HTMLDivElement>(null);
-  const pinnedRef = useRef(true);
-  useEffect(() => {
-    const node = logRef.current;
-    if (node && pinnedRef.current) node.scrollTop = node.scrollHeight;
-  }, [log]);
-
-  const draftActions = {
-    onCalculate: (proposal: Proposal) => calculate.mutate(proposal),
-    calculating: calculate.isPending ? (calculate.variables?.spec_hash ?? null) : null,
-    disabled: calculate.isPending,
-  };
-
-  if (log.length === 0 && selectedRunId === null) {
-    return (
-      <ScenarioStart
-        enabled={enabled}
-        eventHeading={eventId ? eventHeading(eventId) : null}
-        onClearEvent={() => setEventId("")}
-        onStart={submit}
-        onOpenRun={openSaved}
+  const many = scenarios.items.length > 1;
+  const panel = (
+    <div className="space-y-4">
+      {many ? (
+        <ScenarioList
+          items={scenarios.items}
+          current={scenarios.current}
+          onSelect={selectScenario}
+          disabled={busy}
+        />
+      ) : null}
+      <ScenarioPanel
+        scenario={scenario}
+        number={many ? scenarios.current + 1 : null}
+        calculating={calculating}
+        working={busy}
       />
-    );
-  }
+    </div>
+  );
 
   return (
-    <div className="mt-6 grid items-start gap-6 xl:grid-cols-[minmax(0,27rem)_minmax(0,1fr)] 2xl:grid-cols-[minmax(0,30rem)_minmax(0,1fr)]">
-      <section
-        aria-label="Scenario chat"
-        className="flex h-[min(44rem,calc(100dvh-6rem))] min-h-[30rem] flex-col overflow-hidden rounded-xl border bg-card xl:sticky xl:top-[4.5rem] xl:h-[calc(100dvh-14.5rem)]"
-      >
-        <div className="flex items-center justify-between gap-3 border-b px-5 py-3">
-          <h2 className="text-sm font-semibold tracking-[-0.006em]">Chat</h2>
-          <button
-            type="button"
-            className={cn(TEXT_BUTTON, "text-[0.8125rem] text-foreground-soft")}
-            onClick={restart}
-          >
-            New scenario
-          </button>
-        </div>
-
-        <div
-          ref={logRef}
-          role="log"
-          aria-busy={busy}
-          onScroll={(scroll) => {
-            const node = scroll.currentTarget;
-            pinnedRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 48;
-          }}
-          className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-4"
-        >
-          {!enabled ? (
-            <div className="space-y-1 text-sm leading-6 text-pretty">
-              <p className="font-semibold">The chat is off.</p>
-              <p className="text-muted-foreground">
-                The server has no ANTHROPIC_API_KEY. The page Scenarios drafts and calculates
-                without Claude.
-              </p>
-            </div>
-          ) : log.length === 0 ? (
-            <div className="space-y-2 text-sm leading-6 text-pretty">
-              <p>The saved scenario shows at the right.</p>
-              <p className="text-foreground-soft">
-                Ask a follow-up, such as “what if it lasts two weeks?” or “in a cold spell”. Claude
-                changes the inputs, and the engine calculates the new case.
-              </p>
+    <div className={STUDIO_ROOT}>
+      <div className={STUDIO_ROW}>
+        <div className={STUDIO_CHAT_COLUMN}>
+          {started ? (
+            <div
+              role="log"
+              aria-label="Scenario chat"
+              aria-busy={busy}
+              className="flex-1 space-y-10 pt-8 pb-6"
+            >
+              <h1 className="sr-only">Scenario Builder</h1>
+              {log.map((turn) => (
+                <div
+                  key={turn.key}
+                  className="transition-[opacity,translate] duration-200 ease-out-strong starting:translate-y-1.5 starting:opacity-0 motion-reduce:starting:translate-y-0"
+                >
+                  <ChatTurnView turn={turn} />
+                </div>
+              ))}
             </div>
           ) : (
-            log.map((item) =>
-              item.kind === "turn" ? (
-                <ChatTurnView
-                  key={item.key}
-                  turn={item}
-                  selectedRunId={selectedRunId}
-                  onOpenRun={showRun}
-                  drafts={draftActions}
-                />
-              ) : (
-                <RunLine
-                  key={item.key}
-                  run={item.run}
-                  who="person"
-                  selected={item.run.runId === selectedRunId}
-                  onOpen={() => showRun(item.run)}
-                />
-              ),
-            )
+            <div aria-hidden="true" className="flex-1" />
           )}
-          {calculate.isError ? (
-            <p role="alert" className="text-[0.8125rem] leading-5 text-destructive">
-              The draft was not calculated: {messageOf(calculate.error)}
-            </p>
-          ) : null}
+
+          <div
+            key="box"
+            className={cn("z-10 bg-background", started && "sticky bottom-0 pt-2 pb-3 sm:pb-4")}
+          >
+            {/* Below 56rem the column at the right does not fit: the scenario opens in a sheet. */}
+            {started ? (
+              <Sheet>
+                <SheetTrigger className="mb-2 flex w-full cursor-pointer items-center gap-2 rounded-lg border bg-card px-3 py-2 text-left outline-none transition-colors duration-150 hover:bg-secondary focus-visible:ring-3 active:bg-secondary focus-visible:ring-ring-soft @4xl:hidden">
+                  <span className="min-w-0 flex-1 truncate text-[0.8125rem] leading-5">
+                    <span className="text-muted-foreground">
+                      {many
+                        ? `Scenario ${scenarios.current + 1} of ${scenarios.items.length}: `
+                        : "Scenario: "}
+                    </span>
+                    {scenario
+                      ? scenario.answer.result.title
+                      : busy
+                        ? "Claude drafts it…"
+                        : "none yet"}
+                  </span>
+                  <span className="shrink-0 text-[0.8125rem] leading-5 text-muted-foreground">
+                    Details
+                  </span>
+                  <ChevronUp aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                </SheetTrigger>
+                <SheetContent
+                  side="bottom"
+                  className="max-h-[85dvh] overflow-y-auto overscroll-contain bg-background px-4 pt-12 pb-6"
+                >
+                  <SheetTitle className="sr-only">Generated scenario</SheetTitle>
+                  {panel}
+                </SheetContent>
+              </Sheet>
+            ) : null}
+            <div ref={boxRef} className="relative">
+              {/* The title fades out when the box moves. It stays in the box, so it does not jump. */}
+              <h1
+                aria-hidden={started}
+                className={cn(
+                  "pointer-events-none absolute inset-x-0 bottom-full mb-6 text-center text-[1.75rem] leading-tight font-semibold tracking-[-0.022em] text-balance transition-[opacity,translate,visibility] duration-150 ease-out-strong",
+                  started && "invisible -translate-y-2 opacity-0 motion-reduce:translate-y-0",
+                )}
+              >
+                Create your own scenarios
+              </h1>
+              <Composer
+                value={text}
+                onChange={setText}
+                onSend={submit}
+                onStop={() => abortRef.current?.abort()}
+                enabled={enabled}
+                busy={busy}
+                placeholder={
+                  !started
+                    ? "Describe a scenario you want to simulate..."
+                    : scenario
+                      ? "Change this scenario, ask for another one, or ask about it…"
+                      : "Reply to Claude…"
+                }
+              />
+              {started ? (
+                <p className="mt-2 text-center text-xs leading-5 text-muted-foreground">
+                  Claude chooses the inputs. The engine calculates every number.
+                </p>
+              ) : !enabled ? (
+                // Below the box, out of the flow: a note does not move the box from the centre.
+                <p className="absolute inset-x-0 top-full mt-3 text-center text-[0.8125rem] leading-5 text-pretty text-muted-foreground">
+                  The chat is off: the server has no ANTHROPIC_API_KEY. The page{" "}
+                  <Link href="/operations/scenarios" className={TEXT_LINK}>
+                    Scenarios
+                  </Link>{" "}
+                  calculates without Claude.
+                </p>
+              ) : eventId ? (
+                <p className="absolute inset-x-0 top-full mt-3 text-center text-[0.8125rem] leading-5 text-pretty text-foreground-soft">
+                  The chat starts from the event “{cut(eventHeading(eventId), 110)}”.{" "}
+                  <button
+                    type="button"
+                    className={TEXT_LINK}
+                    onClick={() => {
+                      setEventId("");
+                      if (text === EVENT_START_TEXT) setText("");
+                    }}
+                  >
+                    Start without it
+                  </button>
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          {/* Below the box at the start: a little more space than above it, so the box is a little
+              above the middle. */}
+          {started ? null : <div aria-hidden="true" className="flex-[1.2]" />}
         </div>
 
-        <form className="border-t px-4 py-3" onSubmit={onSubmit} aria-label="Message">
-          <div className="flex items-end gap-2">
-            <label htmlFor={inputId} className="sr-only">
-              Your message
-            </label>
-            <textarea
-              ref={focusOnMount}
-              id={inputId}
-              rows={2}
-              maxLength={2000}
-              disabled={!enabled}
-              placeholder="Ask a follow-up, for example: what if it lasts two weeks?"
-              className={cn(FIELD, "block min-h-[3.25rem] resize-none px-3 py-2 leading-6")}
-              value={text}
-              onChange={(change) => setText(change.target.value)}
-              onKeyDown={onKeyDown}
-            />
-            {busy ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-lg"
-                aria-label="Stop the answer"
-                title="Stop the answer"
-                onClick={() => abortRef.current?.abort()}
-              >
-                <Square aria-hidden="true" />
-              </Button>
-            ) : (
-              <Button
-                type="submit"
-                size="icon-lg"
-                aria-label="Send"
-                title="Send"
-                disabled={!enabled || !text.trim()}
-              >
-                <ArrowUp aria-hidden="true" />
-              </Button>
-            )}
-          </div>
-          <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
-            Claude chooses the inputs. The engine calculates every number.
-          </p>
-        </form>
-      </section>
-
-      <ResultColumn selectedRunId={selectedRunId} onOpen={setSelectedRunId} />
+        {/* The generated scenario. It slides in from the right when the chat starts, a little after
+            the box starts to move, and stays at the top while the chat scrolls. */}
+        {started ? (
+          <aside
+            aria-label="Generated scenario and its details"
+            className="sticky top-12 -mx-1.5 hidden max-h-[calc(100dvh-3rem)] w-[calc(var(--panel-w)_+_0.75rem)] shrink-0 self-start overflow-y-auto overscroll-contain px-1.5 pt-8 pb-6 transition-[opacity,translate] delay-100 duration-300 ease-out-strong [scrollbar-width:thin] starting:translate-x-6 starting:opacity-0 motion-reduce:starting:translate-x-0 @4xl:block"
+          >
+            {panel}
+          </aside>
+        ) : null}
+      </div>
     </div>
   );
 }

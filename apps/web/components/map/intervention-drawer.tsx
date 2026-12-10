@@ -447,13 +447,7 @@ export function InterventionDrawer({
           <section className="space-y-1">
             <div className="flex items-center justify-between font-mono text-[9.5px] uppercase text-muted-foreground">
               <span>Latest posts · synthetic</span>
-              <Link
-                href="/monitoring/signals"
-                className="inline-flex items-center gap-0.5 font-semibold text-primary hover:underline"
-              >
-                All {pins.length}
-                <ArrowUpRight className="size-3" />
-              </Link>
+              <span className="tabular-nums">{pins.length}</span>
             </div>
             {newestPins.map((pin) => (
               <button
@@ -491,7 +485,7 @@ export function InterventionDrawer({
           href="/monitoring/signals"
           className="inline-flex items-center justify-center gap-1 rounded-md border border-border bg-card px-2 py-1.5 font-mono text-[10.5px] font-semibold text-foreground hover:bg-muted"
         >
-          Signals ({pins.length})
+          Signals
           <ArrowUpRight className="size-3" />
         </Link>
         <Link

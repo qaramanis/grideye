@@ -8,6 +8,7 @@ import {
   eventStatusSchema,
   evidenceStatusSchema,
   permitStageSchema,
+  sourceKindSchema,
 } from "./enums";
 import { riskCategorySchema } from "./taxonomy";
 
@@ -30,6 +31,14 @@ export const eventSourceSchema = z.object({
   isRepresentative: z.boolean(),
 });
 export type EventSource = z.infer<typeof eventSourceSchema>;
+
+/** One scenario that a person made from an event in the scenario chat: a stored engine run. */
+export const eventScenarioSchema = z.object({
+  runId: z.uuid(),
+  title: z.string(),
+  finishedAt: z.iso.datetime({ offset: true }),
+});
+export type EventScenario = z.infer<typeof eventScenarioSchema>;
 
 export const eventListItemSchema = z.object({
   id: z.uuid(),
@@ -72,6 +81,13 @@ export const eventListItemSchema = z.object({
   dataOrigin: dataOriginSchema,
   /** The newest articles of the event, the representative one first. At most 5. */
   sources: z.array(eventSourceSchema),
+  /**
+   * The newest scenarios that a person made from the event (TASKS.md T7.17), each a stored engine run.
+   * At most 3. Each one is model output, not a forecast.
+   */
+  scenarios: z.array(eventScenarioSchema),
+  /** All the stored scenario runs of the event; a new version of a scenario is one more run. */
+  scenarioCount: z.number().int().min(0),
 });
 export type EventListItem = z.infer<typeof eventListItemSchema>;
 
@@ -267,6 +283,16 @@ export type ScenarioRunListResponse = z.infer<typeof scenarioRunListResponseSche
 // The browser keeps the conversation (the Claude messages, with their tool calls and thinking blocks)
 // and sends it back unchanged with each new message. The answer is a stream of JSON lines.
 
+/** One input of a scenario spec, as the engine writes it (its `ParamRow`): the value and its source. */
+export const scenarioInputRowSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  value: z.union([z.string(), z.number(), z.null()]),
+  unit: z.string().nullable(),
+  source: z.string(),
+});
+export type ScenarioInputRow = z.infer<typeof scenarioInputRowSchema>;
+
 /** One message of the conversation, in the form of the Claude Messages API. The API checks the rest. */
 export const scenarioChatMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
@@ -280,10 +306,13 @@ export const scenarioChatBodySchema = z.object({
   /** The event that the person selected to start from. */
   eventId: z.uuid().optional(),
   /**
-   * The runs that the person calculated with a button on the page since the last message, oldest
-   * first. The server tells Claude about them, so that a follow-up starts from the right scenario.
+   * The stored run of the current scenario of the page, if any (`scenario-chat-v3`: a chat can have
+   * many scenarios, and the person chooses the current one). The server reads its spec from `sim_run`:
+   * `update_scenario` changes that spec.
    */
-  calculatedRunIds: z.array(z.uuid()).max(10).default([]),
+  currentRunId: z.uuid().optional(),
+  /** The version of the current scenario: 1 after `create_scenario`, +1 for each update. */
+  currentVersion: z.number().int().min(1).max(1000).optional(),
   /** The conversation so far, as the earlier answers gave it. */
   history: z.array(scenarioChatMessageSchema).max(300),
 });
@@ -309,18 +338,27 @@ export const scenarioChatEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("note"), text: z.string() }),
   /** The text and the notes since the last `round` are not valid: remove them. */
   z.object({ type: z.literal("withdraw") }),
-  /** A tool call starts or ends. `label` says what it does, for the person. */
+  /** A tool call starts or ends. `label` says what it does, for the person; `name` is the tool. */
   z.object({
     type: z.literal("tool"),
     id: z.string(),
+    name: z.string(),
     phase: z.enum(["start", "end"]),
     label: z.string(),
     ok: z.boolean().optional(),
   }),
-  /** The drafts of the engine for a `draft_scenarios` call. */
-  z.object({ type: z.literal("drafts"), id: z.string(), answer: scenarioDraftAnswerSchema }),
-  /** A calculated and stored run for a `calculate_scenario` call. */
-  z.object({ type: z.literal("run"), id: z.string(), answer: scenarioRunAnswerSchema }),
+  /**
+   * The generated scenario after a `create_scenario` or `update_scenario` call: the engine checked the
+   * spec, calculated it at once and stored the run. `inputs` are the engine's rows of the spec.
+   */
+  z.object({
+    type: z.literal("scenario"),
+    id: z.string(),
+    action: z.enum(["created", "updated"]),
+    version: z.number().int().min(1),
+    answer: scenarioRunAnswerSchema,
+    inputs: z.array(scenarioInputRowSchema),
+  }),
   /** The turn ended. `messages` go at the end of the conversation, unchanged. */
   z.object({
     type: z.literal("done"),
@@ -455,3 +493,72 @@ export const mapScenarioDetailSchema = z.object({
   story: mapStorySchema.nullable(),
 });
 export type MapScenarioDetail = z.infer<typeof mapScenarioDetailSchema>;
+
+// ─── Fetched items (the page /monitoring/signals) ───────────────────────────────────────────────
+
+/** The enrich step of an article: the values of the database enum `enrich_status`. */
+export const articleStageSchema = z.enum([
+  "pending",
+  "skipped",
+  "embedded",
+  "clustered",
+  "classified",
+  "failed",
+]);
+export type ArticleStage = z.infer<typeof articleStageSchema>;
+
+/**
+ * One item that a source gave, as the ingest stored it. The UI shows only the title, the link and the
+ * outlet (CLAUDE.md §8): the article text stays internal.
+ */
+export const articleListItemSchema = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  url: z.url(),
+  outlet: z.string().nullable(),
+  language: z.string().nullable(),
+  publishedAt: z.iso.datetime({ offset: true }).nullable(),
+  fetchedAt: z.iso.datetime({ offset: true }),
+  /** Name of the `source` row that gave the item, for example "GDELT files: English news". */
+  sourceName: z.string(),
+  sourceKind: sourceKindSchema,
+  /** 1 official, 2 established media and trade press, 3 aggregator or unknown. */
+  sourceTier: z.number().int().min(1).max(3),
+  stage: articleStageSchema,
+  /**
+   * The rule of the pre-filter that let the item pass or skipped it (`article.signals.rule`), for
+   * example `tracked_name` or `no_grid_context`. Null before the pre-filter.
+   */
+  prefilterRule: z.string().nullable(),
+  dataOrigin: dataOriginSchema,
+});
+export type ArticleListItem = z.infer<typeof articleListItemSchema>;
+
+export const ARTICLE_PAGE_SIZES = [25, 50, 100] as const;
+
+/** Query of GET /api/articles. The pages count from 1. */
+export const articleListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce
+    .number()
+    .int()
+    .refine((size) => (ARTICLE_PAGE_SIZES as readonly number[]).includes(size), {
+      message: `the page size must be one of ${ARTICLE_PAGE_SIZES.join(", ")}`,
+    })
+    .default(ARTICLE_PAGE_SIZES[0]),
+});
+export type ArticleListQuery = z.infer<typeof articleListQuerySchema>;
+
+/** Answer of GET /api/articles: one page of the items, newest first. */
+export const articleListResponseSchema = z.object({
+  items: z.array(articleListItemSchema),
+  page: z.number().int().min(1),
+  pageSize: z.number().int().min(1),
+  /** All items in the database. */
+  total: z.number().int().min(0),
+  /** The sources that gave at least one item. */
+  sources: z.number().int().min(0),
+  /** Items with `data_origin = live`. When it equals `total`, the view says one time that all are live. */
+  live: z.number().int().min(0),
+});
+export type ArticleListResponse = z.infer<typeof articleListResponseSchema>;

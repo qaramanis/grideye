@@ -174,7 +174,7 @@ function Outputs({ result }: { result: ScenarioRunResponse }) {
   );
 }
 
-function CostItems({ items }: { items: CostItem[] }) {
+export function CostItems({ items }: { items: CostItem[] }) {
   return (
     <ul className="space-y-3">
       {items.map((item) => (
@@ -203,7 +203,7 @@ function CostItems({ items }: { items: CostItem[] }) {
   );
 }
 
-function Actions({ result }: { result: ScenarioRunResponse }) {
+export function Actions({ result }: { result: ScenarioRunResponse }) {
   const { actions } = result;
   return (
     <>

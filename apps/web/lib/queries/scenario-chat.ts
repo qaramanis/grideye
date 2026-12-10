@@ -11,10 +11,8 @@ import { ScenarioApiError } from "./scenarios";
 
 const errorBodySchema = z.object({ error: z.string() });
 
-/** The input of the browser: the history and the run ids are required here, not optional. */
-export type ScenarioChatRequest = Omit<ScenarioChatBody, "calculatedRunIds"> & {
-  calculatedRunIds: string[];
-};
+/** The input of the browser: the body of POST /api/scenario-chat. */
+export type ScenarioChatRequest = ScenarioChatBody;
 
 /** Sends one message and calls `onEvent` for each line of the answer, in order. */
 export async function sendScenarioChat(

@@ -1,8 +1,16 @@
-// The scenario chat loop (`scenario-chat-v1`, TASKS.md T7.14) with a fake SDK stream: the request shape,
+// The scenario chat loop (`scenario-chat-v3`, TASKS.md T7.14) with a fake SDK stream: the request shape,
 // the tool loop and each stop reason. No network and no tokens.
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
-import { type ChatTurnEvent, echoContent, runChatTurn } from "../src/index";
+import {
+  applyScenarioChanges,
+  type ChatTurnEvent,
+  echoContent,
+  runChatTurn,
+  SCENARIO_CHAT_PROMPT_VERSION,
+  SCENARIO_CHAT_TOOLS,
+  updateScenarioInputSchema,
+} from "../src/index";
 
 const USAGE = {
   input_tokens: 100,
@@ -156,7 +164,7 @@ describe("scenario chat turn", () => {
 
   it("gives a failed tool to Claude as an error result", async () => {
     const { client } = fakeSdk([
-      { stop_reason: "tool_use", content: [toolUse("t1", "calculate_scenario", { spec: {} })] },
+      { stop_reason: "tool_use", content: [toolUse("t1", "create_scenario", { spec: {} })] },
       { stop_reason: "end_turn", content: [{ type: "text", text: "The spec was not valid." }] },
     ]);
     const { promise } = turn(client, {
@@ -242,5 +250,55 @@ describe("echoContent", () => {
       { type: "text", text: "a" },
     ] as unknown as Anthropic.Beta.BetaContentBlock[];
     expect(echoContent(content)).toEqual(content);
+  });
+});
+
+describe("the tools of scenario-chat-v3", () => {
+  it("has the five tools in a fixed order", () => {
+    expect(SCENARIO_CHAT_PROMPT_VERSION).toBe("scenario-chat-v3");
+    expect(SCENARIO_CHAT_TOOLS.map((tool) => tool.name)).toEqual([
+      "find_events",
+      "draft_scenarios",
+      "create_scenario",
+      "update_scenario",
+      "get_scenario_details",
+    ]);
+  });
+
+  it("takes only the changed fields for an update, and no type", () => {
+    const parsed = updateScenarioInputSchema.parse({
+      changes: { duration_hours: 336, why: { duration_hours: "follow-up: two weeks" }, type: "x" },
+    });
+    expect(parsed.changes).toEqual({
+      duration_hours: 336,
+      why: { duration_hours: "follow-up: two weeks" },
+    });
+    expect(updateScenarioInputSchema.safeParse({ changes: { title: "" } }).success).toBe(false);
+  });
+
+  it("applies an update to the current spec: why and params merge, a list replaces", () => {
+    const spec = {
+      type: "large_load",
+      title: "Three data centres",
+      duration_hours: 24,
+      conditions: "normal",
+      event_id: null,
+      why: { title: "request" },
+      params: { sites: [{ name: "A" }, { name: "B" }, { name: "C" }], site_mw: 300 },
+    };
+    const next = applyScenarioChanges(spec, {
+      title: "Two data centres in a cold spell",
+      conditions: "winter_peak",
+      why: { conditions: "follow-up: cold spell" },
+      params: { sites: [{ name: "A" }, { name: "B" }] },
+    });
+    expect(next).toEqual({
+      ...spec,
+      title: "Two data centres in a cold spell",
+      conditions: "winter_peak",
+      why: { title: "request", conditions: "follow-up: cold spell" },
+      params: { sites: [{ name: "A" }, { name: "B" }], site_mw: 300 },
+    });
+    expect(spec.params.sites).toHaveLength(3);
   });
 });

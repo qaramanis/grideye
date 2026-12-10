@@ -7,6 +7,7 @@ import {
   type EventListItem,
   type EventListQuery,
   type EventListResponse,
+  type EventScenario,
   type EventSource,
   eventKindSchema,
   eventListResponseSchema,
@@ -15,11 +16,14 @@ import {
   type MapEventsResponse,
   mapEventsResponseSchema,
   riskCategorySchema,
+  SCENARIO_RUN_KIND,
 } from "@grideye/shared";
 import { and, desc, eq, gte, inArray, isNotNull, ne, type SQL, sql } from "drizzle-orm";
 import { getDb } from "./db";
 
 const SOURCES_PER_EVENT = 5;
+/** The newest scenarios of an event that its item shows (TASKS.md T7.17). */
+const SCENARIOS_PER_EVENT = 3;
 // `<relevance>|<last seen, with microseconds>|<event id>`. The relevance of an event with no rating is -1.
 const CURSOR_PATTERN =
   /^(-1|[0-3])\|(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z)\|([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
@@ -44,6 +48,14 @@ interface SourceRow extends Record<string, unknown> {
   kind: string;
   is_syndicated_copy: boolean;
   is_representative: boolean;
+}
+
+interface ScenarioRow extends Record<string, unknown> {
+  event_id: string;
+  run_id: string;
+  title: string | null;
+  finished_at: Date | string;
+  total: number;
 }
 
 interface TotalsRow extends Record<string, unknown> {
@@ -129,6 +141,7 @@ export async function listEvents(
     rows.length > query.limit && last ? `${last.rank}|${last.cursorTime}|${last.id}` : null;
 
   const sourcesByEvent = new Map<string, EventSource[]>();
+  const scenariosByEvent = new Map<string, { items: EventScenario[]; total: number }>();
   if (page.length > 0) {
     const ids = sql.join(
       page.map((row) => sql`${row.id}::uuid`),
@@ -169,6 +182,39 @@ export async function listEvents(
         isRepresentative: row.is_representative,
       });
       sourcesByEvent.set(row.event_id, list);
+    }
+
+    // The scenarios that people made from these events in the scenario chat: stored engine runs that
+    // name the event (`sim_run.inputs.grideye.event.id`). The newest first.
+    const eventIds = sql.join(
+      page.map((row) => sql`${row.id}`),
+      sql`, `,
+    );
+    const scenarioRows = await db.execute<ScenarioRow>(sql`
+      select event_id, run_id, title, finished_at, total
+      from (
+        select r.inputs->'grideye'->'event'->>'id' as event_id, r.id as run_id,
+               r.outputs->>'title' as title, coalesce(r.finished_at, r.created_at) as finished_at,
+               row_number() over (
+                 partition by r.inputs->'grideye'->'event'->>'id'
+                 order by coalesce(r.finished_at, r.created_at) desc, r.id
+               ) as position,
+               (count(*) over (partition by r.inputs->'grideye'->'event'->>'id'))::int as total
+        from sim_run r
+        where r.kind = ${SCENARIO_RUN_KIND} and r.status = 'succeeded'
+          and r.inputs->'grideye'->'event'->>'id' in (${eventIds})
+      ) ranked
+      where position <= ${SCENARIOS_PER_EVENT}
+      order by event_id, position
+    `);
+    for (const row of scenarioRows) {
+      const entry = scenariosByEvent.get(row.event_id) ?? { items: [], total: Number(row.total) };
+      entry.items.push({
+        runId: row.run_id,
+        title: row.title ?? "Scenario",
+        finishedAt: iso(row.finished_at),
+      });
+      scenariosByEvent.set(row.event_id, entry);
     }
   }
 
@@ -215,6 +261,8 @@ export async function listEvents(
     sourceCount: row.sourceCount,
     dataOrigin: row.dataOrigin,
     sources: sourcesByEvent.get(row.id) ?? [],
+    scenarios: scenariosByEvent.get(row.id)?.items ?? [],
+    scenarioCount: scenariosByEvent.get(row.id)?.total ?? 0,
   }));
 
   return eventListResponseSchema.parse({

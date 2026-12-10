@@ -1,4 +1,5 @@
-// GET /api/events/map (TASKS.md T7.8): the active events with a point, for the pins of the map.
+// GET /api/events/map (TASKS.md T7.8): the active events with a point, for the map. The map shows no
+// events since 2026-12-10 (user decision): the user decides later how the final events go on it.
 // Read-only, no login in v1. `connection()` makes it run for each request: with Cache Components, a GET
 // handler that reads no request data is prerendered at build time (guide "Route Handlers").
 import { connection } from "next/server";

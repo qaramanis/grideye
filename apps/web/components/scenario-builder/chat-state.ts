@@ -1,15 +1,19 @@
 // The state of the scenario chat in the browser (TASKS.md T7.14): what the log shows. Pure functions, so
 // that each line of the answer stream changes the state in one known way.
 import type { ScenarioChatEvent, ScenarioChatStatus } from "@grideye/shared";
-import type { ScenarioDraftAnswer, ScenarioRunAnswer } from "@/lib/queries/scenarios";
 
 /** One tool call of Claude, with what it gave the page. */
 export interface ChatStep {
   id: string;
+  /** The tool (`create_scenario`, `update_scenario`, ...). */
+  name: string;
   label: string;
   state: "running" | "ok" | "failed";
-  drafts?: ScenarioDraftAnswer;
-  run?: ScenarioRunAnswer;
+  /**
+   * The scenario that a create or update call made: its number in the chat (1 for the first scenario),
+   * its version and its title.
+   */
+  scenario?: { action: "created" | "updated"; number: number; version: number; title: string };
 }
 
 /** One request to Claude: the text that it wrote, its short notes, then its tool calls. */
@@ -32,15 +36,6 @@ export interface ChatTurn {
   status: ScenarioChatStatus | null;
   error: string | null;
 }
-
-/** A run that the person calculated with a button on the page, outside the chat. */
-export interface PageRun {
-  kind: "page-run";
-  key: string;
-  run: ScenarioRunAnswer;
-}
-
-export type ChatLogItem = ChatTurn | PageRun;
 
 export function newTurn(key: string, message: string, eventHeading: string | null): ChatTurn {
   return {
@@ -76,8 +71,15 @@ function withStep(turn: ChatTurn, id: string, change: (step: ChatStep) => ChatSt
   };
 }
 
-/** The turn after one line of the answer stream. `done` and `error` end the turn. */
-export function applyChatEvent(turn: ChatTurn, event: ScenarioChatEvent): ChatTurn {
+/**
+ * The turn after one line of the answer stream. `done` and `error` end the turn. `scenarioNumber` is the
+ * number in the chat of the scenario that a `scenario` line made or changed.
+ */
+export function applyChatEvent(
+  turn: ChatTurn,
+  event: ScenarioChatEvent,
+  scenarioNumber = 1,
+): ChatTurn {
   switch (event.type) {
     case "round":
       return { ...turn, rounds: [...turn.rounds, EMPTY_ROUND] };
@@ -91,22 +93,25 @@ export function applyChatEvent(turn: ChatTurn, event: ScenarioChatEvent): ChatTu
       if (event.phase === "start") {
         return withLastRound(turn, (round) => ({
           ...round,
-          steps: [...round.steps, { id: event.id, label: event.label, state: "running" }],
+          steps: [
+            ...round.steps,
+            { id: event.id, name: event.name, label: event.label, state: "running" },
+          ],
         }));
       }
       return withStep(turn, event.id, (step) => ({
         ...step,
         state: event.ok === false ? "failed" : "ok",
       }));
-    case "drafts":
+    case "scenario":
       return withStep(turn, event.id, (step) => ({
         ...step,
-        drafts: event.answer as ScenarioDraftAnswer,
-      }));
-    case "run":
-      return withStep(turn, event.id, (step) => ({
-        ...step,
-        run: event.answer as ScenarioRunAnswer,
+        scenario: {
+          action: event.action,
+          number: scenarioNumber,
+          version: event.version,
+          title: String((event.answer.result as { title?: unknown }).title ?? ""),
+        },
       }));
     case "done":
       return { ...turn, state: "ended", status: event.status };

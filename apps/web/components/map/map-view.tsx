@@ -5,7 +5,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 
 import * as maplibregl from "maplibre-gl";
-import { type RefObject, useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import Map, {
   AttributionControl,
   NavigationControl,
@@ -28,9 +28,6 @@ import {
 } from "./belgium-grid-layers";
 import { BASEMAP_STYLE, BELGIUM_BOUNDS, MAP_ID } from "./config";
 import { lengthPx } from "./css-length";
-import type { PinGroup } from "./event-groups";
-import { EventPins } from "./event-pins";
-import { KeepSelectionVisible } from "./keep-selection-visible";
 import { mapMemory, rememberView } from "./map-memory";
 
 maplibregl.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href);
@@ -86,10 +83,6 @@ function SidebarPadding({ cover }: { cover: string }) {
 
 export default function MapView({
   cover,
-  groups,
-  selected,
-  onSelect,
-  panelRef,
   grid,
   toggles,
   scenario,
@@ -101,10 +94,6 @@ export default function MapView({
   onInspectAsset,
 }: {
   cover: string;
-  groups: readonly PinGroup[];
-  selected: PinGroup | null;
-  onSelect: (key: string | null) => void;
-  panelRef: RefObject<HTMLElement | null>;
   grid: BelgiumGridData | undefined;
   toggles: LayerToggles;
   scenario: SimulationScenario | null;
@@ -218,7 +207,6 @@ export default function MapView({
         }
 
         onInspectAsset(null);
-        onSelect(null);
       }}
       style={{ position: "absolute", inset: 0 }}
     >
@@ -233,8 +221,6 @@ export default function MapView({
         selectedPinId={selectedPinId}
         onInspectAsset={(a) => onInspectAsset(a)}
       />
-      <EventPins groups={groups} selectedKey={selected?.key ?? null} onSelect={onSelect} />
-      <KeepSelectionVisible point={selected} cover={cover} panelRef={panelRef} />
       <AttributionControl compact position="bottom-right" />
       <NavigationControl position="bottom-right" showCompass={false} />
       <ScaleControl position="bottom-right" unit="metric" />

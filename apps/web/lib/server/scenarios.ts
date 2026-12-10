@@ -267,7 +267,45 @@ function gridContext(): { grid: GridContext; loadCountries: string[] } {
 
 // ─── Draft, follow-up, run ──────────────────────────────────────────────────────────────────────
 
-async function draftWithRules(body: ScenarioDraftBody) {
+/**
+ * The place of a what-if with no event, with the coordinates that Claude gave (`scenario-chat-v3`, the
+ * exception of CLAUDE.md §6: code checks the range). The engine finds the assets near the point.
+ */
+export interface DraftPlace {
+  name: string;
+  lat: number;
+  lon: number;
+}
+
+/** The area of the grid model, with a margin: a point outside it is not a place on this grid. */
+const GRID_AREA = { south: 34, north: 72, west: -25, east: 45 };
+
+export function placeInGridArea(place: DraftPlace): boolean {
+  return (
+    place.lat >= GRID_AREA.south &&
+    place.lat <= GRID_AREA.north &&
+    place.lon >= GRID_AREA.west &&
+    place.lon <= GRID_AREA.east
+  );
+}
+
+/** A what-if at a place, as the engine's start context: no event id, no evidence, a city-level point. */
+function placeContext(place: DraftPlace, text: string | undefined): EventContext {
+  return {
+    id: null,
+    title: cut(text?.trim() || place.name, 300),
+    summary: "",
+    kind: null,
+    categories: [],
+    evidence_status: null,
+    legal_stage: null,
+    lat: place.lat,
+    lon: place.lon,
+    location_precision: "city",
+  };
+}
+
+async function draftWithRules(body: ScenarioDraftBody, place?: DraftPlace) {
   const [loaded, projects] = await Promise.all([
     body.eventId ? loadEvent(body.eventId) : null,
     trackedProjects(),
@@ -275,7 +313,7 @@ async function draftWithRules(body: ScenarioDraftBody) {
   if (body.eventId && !loaded) throw new EventNotFoundError("the event does not exist");
   const request: ScenarioDraftRequest = {
     text: body.text || null,
-    event: loaded?.context ?? null,
+    event: loaded?.context ?? (place ? placeContext(place, body.text) : null),
     projects: projects.items,
     limit: DRAFT_LIMIT,
   };
@@ -292,9 +330,15 @@ async function draftWithRules(body: ScenarioDraftBody) {
   return { answer, loaded, projects };
 }
 
-/** The rule drafts of the engine (`scenario-drafter-v1`). No Claude call. */
-export async function draftScenarios(body: ScenarioDraftBody): Promise<ScenarioDraftAnswer> {
-  return (await draftWithRules(body)).answer;
+/**
+ * The rule drafts of the engine (`scenario-drafter-v1`). No Claude call. `place` is the place of a
+ * what-if with no event (the scenario chat); an event wins over it.
+ */
+export async function draftScenarios(
+  body: ScenarioDraftBody,
+  place?: DraftPlace,
+): Promise<ScenarioDraftAnswer> {
+  return (await draftWithRules(body, place)).answer;
 }
 
 let scenarioDrafter: ScenarioDrafter | null | undefined;
@@ -419,6 +463,25 @@ export async function followUpScenario(
   };
   const answer = await callEngine<ScenarioFollowupResponse>(ENGINE_PATHS.scenarioFollowup, request);
   return { proposal: answer.proposal };
+}
+
+/**
+ * The engine's check of one spec of another drafter (`POST /v1/scenario/check`, the scenario chat of
+ * TASKS.md T7.14): the spec as the engine reads it, with its input rows and their sources. A spec that
+ * is not valid, or that names a line, substation, plant or project that the model does not have, gives
+ * a ScenarioRejectedError with the reason of the engine.
+ */
+export async function checkScenarioSpec(spec: Record<string, unknown>): Promise<Proposal> {
+  const projects = await trackedProjects();
+  const check = await callEngine<ScenarioCheckResponse>(ENGINE_PATHS.scenarioCheck, {
+    specs: [spec],
+    projects: projects.items,
+  });
+  const proposal = check.proposals[0];
+  if (!proposal) {
+    throw new ScenarioRejectedError(check.refused[0]?.reason ?? "The spec is not valid.");
+  }
+  return proposal;
 }
 
 /** JSON with the keys of each object in order, so that the same inputs give the same hash. */

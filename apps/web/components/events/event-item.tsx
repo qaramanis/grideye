@@ -2,8 +2,10 @@
 // the link and the title as a tooltip (CLAUDE.md §8): never the text of the publisher. A person must be
 // able to decide from the event alone, with no need to read the articles.
 // The event is text, not a card with badges: the headline and the summary say what happened, then a
-// short list of facts says why it matters, how sure the sources are, and who the sources are. The
-// action level is the section of the list (event-list.tsx), so it is not on each event.
+// short list of facts says why it matters, how sure the sources are, who the sources are, and which
+// scenarios people made from it. The action level is the section of the list (event-list.tsx), so it is
+// not on each event. "Make scenarios" opens the scenario chat with the event (TASKS.md T7.17): Claude
+// names the assets near the place and asks for the numbers, and each answer gives one scenario.
 import {
   EVENT_KIND_LABELS,
   type EventListItem,
@@ -11,10 +13,12 @@ import {
   type EventStatusReason,
   RISK_CATEGORIES,
 } from "@grideye/shared";
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { Confidence } from "@/components/confidence";
 import { DataOriginBadge } from "@/components/data-origin-badge";
 import { formatPlace, plural } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { EventTime } from "./event-time";
 
 function hostOf(url: string): string {
@@ -26,6 +30,9 @@ function hostOf(url: string): string {
 }
 
 const outletOf = (source: EventSource) => source.outlet ?? hostOf(source.url);
+
+const TEXT_LINK =
+  "rounded-sm underline decoration-primary-border underline-offset-[3px] outline-none transition-colors duration-150 hover:text-primary hover:decoration-primary focus-visible:ring-3 focus-visible:ring-ring-soft";
 
 /** Why the gate (gate-v1) keeps an event out of the list "To act on". */
 const DISMISSED_REASON: Partial<Record<EventStatusReason, string>> = {
@@ -81,6 +88,44 @@ function Sources({ event }: { event: EventListItem }) {
           {" "}
           and {plural(others, "more article", "more articles")}
         </span>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * The link to the scenario chat with this event, then the newest scenarios made from it. Each one opens
+ * on the live map, which plays the stored run. A scenario is model output of the engine, not a forecast.
+ */
+function Scenarios({ event }: { event: EventListItem }) {
+  const more = event.scenarioCount - event.scenarios.length;
+  return (
+    <>
+      <Link
+        href={`/operations/scenario-builder?event=${event.id}`}
+        className={cn(TEXT_LINK, "font-medium text-primary")}
+      >
+        Make scenarios
+      </Link>
+      {event.scenarios.length > 0 ? (
+        <span className="text-muted-foreground">
+          <span aria-hidden="true"> · </span>made:{" "}
+        </span>
+      ) : null}
+      {event.scenarios.map((scenario, index) => (
+        <span key={scenario.runId}>
+          {index > 0 ? "; " : null}
+          <Link
+            href={`/monitoring/live-grid-map?scenario=${scenario.runId}`}
+            title="Model output of the engine, not a forecast. It opens on the live map."
+            className={TEXT_LINK}
+          >
+            {scenario.title}
+          </Link>
+        </span>
+      ))}
+      {more > 0 ? (
+        <span className="text-muted-foreground"> and {plural(more, "more run", "more runs")}</span>
       ) : null}
     </>
   );
@@ -168,6 +213,9 @@ export function EventItem({ event }: { event: EventListItem }) {
         </Fact>
         <Fact label={event.articleCount === 1 ? "Source" : "Sources"}>
           <Sources event={event} />
+        </Fact>
+        <Fact label="Scenarios">
+          <Scenarios event={event} />
         </Fact>
       </dl>
     </article>

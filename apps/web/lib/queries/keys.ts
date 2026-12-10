@@ -1,8 +1,15 @@
 // The central query-key factory (CLAUDE.md §10, the bloom.ai pattern). Every TanStack Query key of the
 // app comes from here, so that one place knows what to invalidate.
+import type { ArticlePage } from "./articles";
 import type { EventFilters } from "./events";
 
 export const queryKeys = {
+  articles: {
+    all: ["articles"] as const,
+    /** One page of the fetched items (the table of /monitoring/signals). */
+    page: ({ page, pageSize }: ArticlePage) =>
+      [...queryKeys.articles.all, "page", { page, pageSize }] as const,
+  },
   events: {
     all: ["events"] as const,
     lists: () => [...queryKeys.events.all, "list"] as const,
@@ -26,9 +33,6 @@ export const queryKeys = {
     run: (runId: string) => [...queryKeys.scenarios.all, "run", runId] as const,
     /** The scenario picker of the live map. It is under `runs`, so a new run refreshes it too. */
     mapList: () => [...queryKeys.scenarios.runs(), "map"] as const,
-    /** The saved runs that match a search text (the start of the Scenario Builder). Under `runs`. */
-    search: (q: string, limit: number) =>
-      [...queryKeys.scenarios.runs(), "search", { q, limit }] as const,
     /** One run for the live map, with its story. */
     map: (runId: string) => [...queryKeys.scenarios.all, "map", runId] as const,
   },

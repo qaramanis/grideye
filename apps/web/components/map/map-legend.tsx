@@ -1,23 +1,9 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import type { BelgiumGridData } from "./belgium-grid-layers";
 
 /** Compact visual legend for Belgium's full real infrastructure (TSO, 70–150 kV, DSO, Plants, Wind/Solar). */
-export function MapLegend({
-  status,
-  placed,
-  unplaced,
-  onRetry,
-  gridSummary,
-}: {
-  status: "pending" | "error" | "success";
-  placed: number;
-  unplaced: number;
-  onRetry: () => void;
-  gridSummary?: BelgiumGridData["summary"];
-}) {
+export function MapLegend({ gridSummary }: { gridSummary?: BelgiumGridData["summary"] }) {
   return (
     <div
       role="region"
@@ -97,21 +83,6 @@ export function MapLegend({
 
       <div className="mt-2 border-t border-border pt-1.5 font-mono text-[9.5px] text-muted-foreground">
         Click any plant, turbine, line or DSO to inspect.
-        {status === "error" ? (
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={onRetry}
-            className="mt-1 h-5 gap-1 px-1 text-[9.5px] text-muted-foreground"
-          >
-            <RefreshCw className="size-2.5" />
-            Retry DB events
-          </Button>
-        ) : placed > 0 ? (
-          <span className="ml-1">
-            ({placed} events{unplaced > 0 ? ` · ${unplaced} unplaced` : ""})
-          </span>
-        ) : null}
       </div>
     </div>
   );

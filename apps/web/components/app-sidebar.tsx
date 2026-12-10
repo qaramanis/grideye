@@ -82,23 +82,17 @@ const STAGE_TONE: Partial<Record<number, string>> = {
 };
 const BALANCER_TEXT: Partial<Record<number, string>> = { 2: "91%", 3: "ACT", 4: "SAFE" };
 
-/** The live marks of the simulation on the pages: the number of signals on the map, the state of
- *  the grid balancer, and the number of threats in the register of the media sources. A count of
- *  zero shows no mark: a calculated scenario with no story has no signals. */
+/** The live marks of the simulation on the pages: the state of the grid balancer, and the number of
+ *  threats in the register of the media sources. The page Signals shows the fetched items, not the
+ *  synthetic posts of a simulation, so it has no mark. */
 function useNavBadges(): Partial<Record<string, NavBadge>> {
-  const { simStage, visiblePins } = useSimulation();
+  const { simStage } = useSimulation();
   const badges: Partial<Record<string, NavBadge>> = {
     "/administration/media-sources": {
       text: String(ELIA_THREAT_INSTANCES.length),
       tone: "bg-critical-subtle text-critical",
     },
   };
-  if (simStage > 0 && visiblePins.length > 0) {
-    badges["/monitoring/signals"] = {
-      text: String(visiblePins.length),
-      tone: STAGE_TONE[simStage] ?? "bg-primary text-primary-foreground",
-    };
-  }
   const balancerText = BALANCER_TEXT[simStage];
   const balancerTone = STAGE_TONE[simStage];
   if (balancerText !== undefined && balancerTone !== undefined) {

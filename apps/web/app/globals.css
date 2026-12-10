@@ -205,3 +205,42 @@
     @apply bg-primary-subtle text-foreground;
   }
 }
+
+/*
+ * The "thinking" label of the scenario chat (TASKS.md T7.14, `components/scenario-builder/thinking.tsx`):
+ * a darker band moves from left to right across the muted text while Claude or the engine works.
+ * Constant motion, so linear. The band is made of two solid tokens (muted and ink); the text fill is
+ * transparent only so that the gradient shows through the letters. With reduced motion the text is
+ * still and muted.
+ */
+@keyframes text-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+
+@utility text-shimmer {
+  color: var(--muted-foreground);
+  background-image: linear-gradient(
+    90deg,
+    var(--muted-foreground) 0%,
+    var(--muted-foreground) 42%,
+    var(--foreground) 50%,
+    var(--muted-foreground) 58%,
+    var(--muted-foreground) 100%
+  );
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: text-shimmer 2s linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    background-image: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}

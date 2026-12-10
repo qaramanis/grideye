@@ -18,7 +18,7 @@ import {
   scenarioRunAnswerSchema,
   scenarioRunListResponseSchema,
 } from "@grideye/shared";
-import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 import { queryKeys } from "./keys";
 
@@ -100,23 +100,6 @@ export const scenarioQueries = {
       queryKey: queryKeys.scenarios.runs(),
       queryFn: async ({ signal }): Promise<ScenarioRunListResponse> =>
         scenarioRunListResponseSchema.parse(await get("/api/scenarios/runs", signal)),
-      staleTime: 30_000,
-    }),
-  /**
-   * The stored runs that match a search text, the newest first. While a new search loads, the list of
-   * the last search stays.
-   */
-  search: (q: string, limit: number) =>
-    queryOptions({
-      queryKey: queryKeys.scenarios.search(q, limit),
-      queryFn: async ({ signal }): Promise<ScenarioRunListResponse> => {
-        const params = new URLSearchParams({ limit: String(limit) });
-        if (q) params.set("q", q);
-        return scenarioRunListResponseSchema.parse(
-          await get(`/api/scenarios/runs?${params.toString()}`, signal),
-        );
-      },
-      placeholderData: keepPreviousData,
       staleTime: 30_000,
     }),
   /** One stored run. It does not change, so the browser asks one time. */

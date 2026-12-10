@@ -135,8 +135,7 @@ export const scenarioChatEnvSchema = z.object({
   ANTHROPIC_API_KEY: optionalSecret,
   LLM_MODEL_SCENARIO: z.string().min(1).default("claude-sonnet-5-5"),
   LLM_EFFORT_SCENARIO: z.enum(["low", "medium", "high"]).default("medium"),
-  /** All tokens of the chat for one UTC day. 0 stops the chat. */
-  LLM_DAILY_TOKEN_BUDGET_SCENARIO: z.coerce.number().int().min(0).default(500_000),
+  // The chat has no daily token budget (user decision, 2026-12-10). `llm_usage` still counts its tokens.
   /**
    * The Claude draft of the page /scenarios (`scenario-draft-v1`, TASKS.md T6.6): one structured call
    * for each new event or request, with the model LLM_MODEL_SCENARIO. With no key, or with the budget

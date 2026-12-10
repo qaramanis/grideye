@@ -1,249 +1,153 @@
 "use client";
 
-// One turn of the scenario chat (TASKS.md T7.14): the message of the person, then the answer of Claude
-// as text, with the drafts and the results of its tool calls in the order in which they came. Text
-// first, as on the page /events: no badges, no chips, no stat tiles (user decision, 2026-12-09).
-import type { Proposal } from "@grideye/engine-client";
-import { formatParam, inputsSentence } from "@/components/scenarios/scenario-text";
-import { Button } from "@/components/ui/button";
-import type { ScenarioDraftAnswer, ScenarioRunAnswer } from "@/lib/queries/scenarios";
+// One turn of the scenario chat (TASKS.md T7.14): the message of the person at the right, then the answer
+// of Claude as text at the left (the chat of journey-jolt is the reference, user request 2026-12-10).
+// Each tool call is one short line: what Claude does, then what it did. The details of the scenario are
+// not in the chat: the panel at the right of the page shows them (`scenario-panel.tsx`). Text first, as
+// on the page /events: no badges, no chips, no stat tiles (user decision, 2026-12-09).
+//
+// Motion (user request, 2026-12-10): Claude's text comes in word by word (`reveal-text.tsx`). While
+// Claude thinks or a tool runs, a muted line with a moving band says so (`thinking.tsx`). A finished step
+// and the end note fade in.
+import { Check, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { type ChatRound, type ChatStep, type ChatTurn, endNote } from "./chat-state";
+import { RevealText } from "./reveal-text";
+import { Thinking } from "./thinking";
 
-const TEXT_BUTTON =
-  "cursor-pointer rounded-sm text-left underline decoration-border-strong underline-offset-[3px] outline-none transition-colors duration-150 hover:text-foreground hover:decoration-foreground focus-visible:ring-3 focus-visible:ring-ring-soft";
+/** The entry of a line that replaces a loading line: a short fade. */
+const FADE_IN = "transition-opacity duration-200 ease-out-strong starting:opacity-0";
 
-/** Claude's text in paragraphs. It is plain text: the prompt asks for no markup. */
-function Paragraphs({ text }: { text: string }) {
-  const parts = text
-    .split(/\n{2,}/)
-    .map((part) => part.trim())
-    .filter(Boolean);
-  return (
-    <div className="space-y-2">
-      {parts.map((part, index) => (
-        <p key={index} className="text-sm leading-6 whitespace-pre-line text-pretty">
-          {part}
-        </p>
-      ))}
-    </div>
-  );
-}
-
-export interface DraftActions {
-  /** Calculates a draft in the engine, without Claude. */
-  onCalculate: (proposal: Proposal) => void;
-  /** The spec hash of the draft that the engine calculates now. */
-  calculating: string | null;
-  disabled: boolean;
-}
-
-function Drafts({ answer, actions }: { answer: ScenarioDraftAnswer; actions: DraftActions }) {
-  const { proposals, note } = answer.draft;
-  if (proposals.length === 0) {
-    return <p className="text-[0.8125rem] leading-5 text-muted-foreground">{note}</p>;
+/** What a finished tool call did, in the past tense. */
+function doneText(step: ChatStep): string {
+  if (step.scenario) {
+    const { action, number, title, version } = step.scenario;
+    return action === "created"
+      ? `Created scenario ${number}, “${title}”, and calculated it`
+      : `Updated scenario ${number} to version ${version} and calculated it again`;
   }
-  return (
-    <div>
-      <ul className="divide-y overflow-hidden rounded-lg border bg-background">
-        {proposals.map((proposal) => (
-          <li key={proposal.spec_hash} className="px-3.5 py-3">
-            <p className="text-xs leading-5 text-muted-foreground">{proposal.type_label}</p>
-            <p className="text-sm leading-5 font-medium text-pretty">{proposal.title}</p>
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                disabled={actions.disabled}
-                onClick={() => actions.onCalculate(proposal)}
-              >
-                {actions.calculating === proposal.spec_hash ? "Calculating…" : "Calculate"}
-              </Button>
-              <details className="group text-xs">
-                <summary className={cn(TEXT_BUTTON, "w-fit text-foreground-soft select-none")}>
-                  Inputs
-                </summary>
-                <dl className="mt-1.5 space-y-0.5 leading-5">
-                  {proposal.params.map((row, index) => (
-                    <div key={`${row.key}-${index}`}>
-                      <dt className="inline text-muted-foreground">{row.label}: </dt>
-                      <dd className="inline text-foreground">
-                        {formatParam(row)}
-                        <span className="text-muted-foreground"> ({row.source})</span>
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </details>
-            </div>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-1.5 text-xs leading-5 text-pretty text-muted-foreground">
-        Drafts of the engine rules. {inputsSentence(answer.inputs)}
-      </p>
-    </div>
-  );
+  switch (step.name) {
+    case "find_events":
+      return "Looked for the event";
+    case "draft_scenarios":
+      return "Drafted with the engine rules";
+    case "get_scenario_details":
+      return "Read the details of the result";
+    default:
+      return step.label;
+  }
 }
 
-/** A calculated scenario in the log. It opens the result in the result column. */
-export function RunLine({
-  run,
-  selected,
-  onOpen,
-  who,
-}: {
-  run: ScenarioRunAnswer;
-  selected: boolean;
-  onOpen: () => void;
-  who: "claude" | "person";
-}) {
-  const { result } = run;
+function Step({ step }: { step: ChatStep }) {
+  // The keys make the finished line a new element, so it fades in where the loading line was.
+  if (step.state === "running") return <Thinking key="running" label={step.label} />;
+  const failed = step.state === "failed";
+  const Icon = failed ? X : Check;
   return (
-    <button
-      type="button"
-      aria-current={selected ? "true" : undefined}
-      onClick={onOpen}
-      className="block w-full cursor-pointer rounded-lg border bg-background px-3.5 py-3 text-left outline-none transition-colors duration-150 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring-soft aria-[current]:border-primary-border aria-[current]:bg-primary-subtle"
+    <p
+      key="done"
+      className={cn("flex gap-1.5 text-[0.8125rem] leading-5 text-muted-foreground", FADE_IN)}
     >
-      <span className="block text-xs leading-5 text-muted-foreground">
-        {who === "person" ? "You calculated" : "Calculated"}
-        <span aria-hidden="true"> · </span>
-        {result.type_label}
+      <Icon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+      <span className="text-pretty">
+        {failed ? `${step.label}: this step did not work.` : doneText(step)}
       </span>
-      <span className="block text-sm leading-5 font-medium text-pretty">{result.title}</span>
-      <span className="mt-1 block text-xs leading-5 text-primary">
-        {selected ? "Shown in the result" : "Open the result"}
-      </span>
-    </button>
+    </p>
   );
 }
 
-function Step({
-  step,
-  selectedRunId,
-  onOpenRun,
-  drafts,
-}: {
-  step: ChatStep;
-  selectedRunId: string | null;
-  onOpenRun: (run: ScenarioRunAnswer) => void;
-  drafts: DraftActions;
-}) {
-  if (step.state === "running") {
-    return (
-      <p className="text-[0.8125rem] leading-5 text-muted-foreground motion-safe:animate-pulse">
-        {step.label}…
-      </p>
-    );
-  }
-  if (step.state === "failed") {
-    return (
-      <p className="text-[0.8125rem] leading-5 text-muted-foreground">
-        {step.label}: this step did not work.
-      </p>
-    );
-  }
-  if (step.drafts) return <Drafts answer={step.drafts} actions={drafts} />;
-  if (step.run) {
-    const { run } = step;
-    return (
-      <RunLine
-        run={run}
-        who="claude"
-        selected={run.runId === selectedRunId}
-        onOpen={() => onOpenRun(run)}
-      />
-    );
-  }
-  return null;
-}
-
-function Round({
-  round,
-  streaming,
-  selectedRunId,
-  onOpenRun,
-  drafts,
-}: {
-  round: ChatRound;
-  streaming: boolean;
-  selectedRunId: string | null;
-  onOpenRun: (run: ScenarioRunAnswer) => void;
-  drafts: DraftActions;
-}) {
+/**
+ * One request to Claude. `streaming`: it is the last round of a turn that streams. Its notes are complete
+ * when its text starts, and its text is complete when its first tool call starts.
+ */
+function Round({ round, streaming }: { round: ChatRound; streaming: boolean }) {
+  const writing = streaming && round.steps.length === 0;
+  if (!round.note.trim() && !round.text.trim() && round.steps.length === 0) return null;
   return (
     <div className="space-y-2.5">
-      {round.note.trim() ? (
-        <p className="text-[0.8125rem] leading-5 text-pretty text-muted-foreground">
-          {round.note.trim()}
-        </p>
-      ) : null}
-      {round.text.trim() ? <Paragraphs text={round.text} /> : null}
-      {round.steps.map((step) => (
-        <Step
-          key={step.id}
-          step={step}
-          selectedRunId={selectedRunId}
-          onOpenRun={onOpenRun}
-          drafts={drafts}
-        />
-      ))}
-      {streaming && !round.text && !round.note && round.steps.length === 0 ? (
-        <p className="text-[0.8125rem] leading-5 text-muted-foreground motion-safe:animate-pulse">
-          Claude is thinking…
-        </p>
+      <RevealText
+        text={round.note}
+        streaming={writing && !round.text}
+        className="space-y-1.5"
+        paragraphClassName="text-[0.8125rem] leading-5 text-muted-foreground"
+      />
+      <RevealText text={round.text} streaming={writing} />
+      {round.steps.length > 0 ? (
+        <div className="space-y-1">
+          {round.steps.map((step) => (
+            <Step key={step.id} step={step} />
+          ))}
+        </div>
       ) : null}
     </div>
   );
 }
 
-export function ChatTurnView({
-  turn,
-  selectedRunId,
-  onOpenRun,
-  drafts,
-}: {
-  turn: ChatTurn;
-  selectedRunId: string | null;
-  onOpenRun: (run: ScenarioRunAnswer) => void;
-  drafts: DraftActions;
-}) {
+/**
+ * The thinking line at the end of a turn that streams, when nothing else on the page moves: before the
+ * first word, and after a finished tool call (Claude reads the result). While Claude writes, the line
+ * shows only when the text stops for a moment (Claude then writes a tool call, which the page does not
+ * see yet): each new piece of text gives the line a new key, so its wait starts again. A running tool
+ * call has its own loading line. Null: no line.
+ */
+function thinkingLine(turn: ChatTurn): { key: string; wait: boolean } | null {
+  if (turn.state !== "streaming") return null;
+  const last = turn.rounds.at(-1);
+  if (last?.steps.some((step) => step.state === "running")) return null;
+  // The same key from the start to the first word, and from a finished tool call to the next word: a
+  // new round with nothing in it does not make the line blink.
+  const steps = turn.rounds.reduce((count, round) => count + round.steps.length, 0);
+  if (!last || last.steps.length > 0 || (!last.text.trim() && !last.note.trim())) {
+    return { key: `idle-${steps}`, wait: false };
+  }
+  return { key: `wait-${turn.rounds.length}-${last.note.length + last.text.length}`, wait: true };
+}
+
+export function ChatTurnView({ turn }: { turn: ChatTurn }) {
   const note = endNote(turn);
   const streaming = turn.state === "streaming";
-  const rounds = turn.rounds.length > 0 ? turn.rounds : streaming ? [null] : [];
+  const { rounds } = turn;
+  const thinking = thinkingLine(turn);
   return (
-    <div className="space-y-3">
-      <div className="ml-auto w-fit max-w-[88%] rounded-lg bg-secondary px-3.5 py-2">
-        <p className="text-sm leading-6 whitespace-pre-line text-pretty">{turn.message}</p>
+    <div className="space-y-5">
+      <div className="ml-auto w-fit max-w-[85%] rounded-2xl bg-secondary px-4 py-2.5">
+        <p className="text-[0.9375rem] leading-7 whitespace-pre-line text-pretty">{turn.message}</p>
         {turn.eventHeading ? (
           <p className="text-xs leading-5 text-muted-foreground">
             From the event: {turn.eventHeading}
           </p>
         ) : null}
       </div>
-      <div className="space-y-3">
-        {rounds.map((round, index) => (
-          <Round
-            key={index}
-            round={round ?? { text: "", note: "", steps: [] }}
-            streaming={streaming && index === rounds.length - 1}
-            selectedRunId={selectedRunId}
-            onOpenRun={onOpenRun}
-            drafts={drafts}
-          />
-        ))}
-        {note ? (
-          <p
-            role={turn.state === "error" ? "alert" : undefined}
+      {/* The thinking line is out of the flow, just below the answer (in the bottom padding of the
+          log): it comes and goes with no jump of the text. */}
+      <div className="relative">
+        <div className="space-y-4">
+          {rounds.map((round, index) => (
+            <Round key={index} round={round} streaming={streaming && index === rounds.length - 1} />
+          ))}
+          {note ? (
+            <p
+              role={turn.state === "error" ? "alert" : undefined}
+              className={cn(
+                "text-[0.8125rem] leading-5",
+                FADE_IN,
+                turn.state === "error" ? "text-destructive" : "text-muted-foreground",
+              )}
+            >
+              {note}
+            </p>
+          ) : null}
+        </div>
+        {thinking ? (
+          <Thinking
+            key={thinking.key}
+            label="Thinking"
+            live={!thinking.wait}
             className={cn(
-              "text-[0.8125rem] leading-5",
-              turn.state === "error" ? "text-destructive" : "text-muted-foreground",
+              "absolute top-full left-0 mt-1 transition-opacity duration-200 ease-out-strong starting:opacity-0",
+              thinking.wait && "delay-700",
             )}
-          >
-            {note}
-          </p>
+          />
         ) : null}
       </div>
     </div>

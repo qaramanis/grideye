@@ -1,29 +1,41 @@
-// The scenario chat, server side (TASKS.md T7.14). Claude (`scenario-chat-v1`, packages/ai) answers
-// the person and uses the scenario builder of lib/server/scenarios.ts as its tools: find an event,
-// draft with the engine rules, calculate in the engine. The engine checks each spec and calculates each
-// number; Claude only chooses and changes the inputs (CLAUDE.md §6).
+// The scenario chat, server side (TASKS.md T7.14, T7.17). Claude (`scenario-chat-v3`, packages/ai)
+// answers the person and uses the scenario builder of lib/server/scenarios.ts as its tools: find an
+// event, draft with the engine rules, create a scenario, update the current one, read its details. Before
+// it creates a scenario, Claude names the assets near the place and asks the person for the numbers. A
+// chat keeps many scenarios: each create adds one, and an update changes the current one. Creating and
+// updating check the spec in the engine and calculate it at once. The engine checks each spec and
+// calculates each number; Claude only chooses and changes the inputs (CLAUDE.md §6).
 //
 // The answer is a stream of JSON lines (`scenarioChatEventSchema`): Claude's text while it writes, each
-// tool call, the drafts and the runs for the page, and at the end the messages of the turn. The browser
-// keeps the conversation and sends it back with the next message. Each request counts its tokens in
-// `llm_usage`, and the chat stops at the daily budget (`LLM_DAILY_TOKEN_BUDGET_SCENARIO`).
+// tool call, each new scenario and each new version, and at the end the messages of the turn. The
+// browser keeps the conversation and the id of the current scenario, and sends them back with the next
+// message; the server reads the scenario from `sim_run`. Each request counts its tokens in
+// `llm_usage`. The chat has no daily token budget (user decision, 2026-12-10): the spend limit of the
+// Anthropic Console is its only limit.
 import "server-only";
 import {
   type ChatMessage,
   type ChatToolResult,
-  calculateScenarioInputSchema,
   createChatClient,
+  createScenarioInputSchema,
   draftScenariosInputSchema,
   findEventsInputSchema,
   isAbortError,
   LlmError,
   runChatTurn,
+  applyScenarioChanges,
   SCENARIO_CHAT_TASK,
+  updateScenarioInputSchema,
 } from "@grideye/ai";
-import { event } from "@grideye/db";
+import { event, simRun } from "@grideye/db";
 import type { ScenarioRunResponse } from "@grideye/engine-client";
-import type { ScenarioChatBody, ScenarioChatEvent, ScenarioChatMessage } from "@grideye/shared";
-import { and, desc, eq, ilike, or, type SQL } from "drizzle-orm";
+import type {
+  ScenarioChatBody,
+  ScenarioChatEvent,
+  ScenarioChatMessage,
+  ScenarioInputRow,
+} from "@grideye/shared";
+import { and, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
 import {
   formatDuration,
   formatEur,
@@ -34,12 +46,14 @@ import {
 import type { ScenarioDraftAnswer, ScenarioRunAnswer } from "@/lib/queries/scenarios";
 import { getDb } from "./db";
 import { getEnv } from "./env";
-import { addLlmUsage, llmTokensUsedToday } from "./llm-usage";
+import { addLlmUsage } from "./llm-usage";
 import {
+  checkScenarioSpec,
   draftScenarios,
   EngineUnavailableError,
   EventNotFoundError,
   getScenarioRun,
+  placeInGridArea,
   runScenario,
   ScenarioRejectedError,
 } from "./scenarios";
@@ -106,13 +120,14 @@ async function findEvents(query: string) {
 }
 
 /** The draft answer as Claude needs it: the specs and the trusted context, without the UI rows. */
-function draftsForClaude(answer: ScenarioDraftAnswer) {
+function draftsForClaude(answer: ScenarioDraftAnswer, place?: { name: string }) {
   const { draft, inputs } = answer;
   const context = draft.context;
   return {
     classified_as: draft.classified_as,
     note: draft.note,
     event: inputs.event,
+    place: place ?? null,
     drafts: draft.proposals.map((proposal, index) => ({
       draft: index + 1,
       title: proposal.title,
@@ -147,17 +162,18 @@ function draftsForClaude(answer: ScenarioDraftAnswer) {
         name: item.name,
       })),
     },
-    on_the_page: "The page shows these drafts, each with a button to calculate it.",
+    on_the_page: "The page does not show the drafts: they are for you.",
   };
 }
 
 /** The run as Claude needs it. Code writes each number as text, so that Claude copies and never rounds. */
-function runForClaude(answer: ScenarioRunAnswer) {
+function runForClaude(answer: ScenarioRunAnswer, version: number) {
   const result: ScenarioRunResponse = answer.result;
   const { outputs } = result;
   const cost = outputs.elia_cost_eur;
   const lines = outputs.overloaded_lines.value;
   return {
+    version,
     run_id: answer.runId,
     title: result.title,
     type_label: result.type_label,
@@ -214,7 +230,94 @@ function runForClaude(answer: ScenarioRunAnswer) {
     evidence_gate_on: result.actions.gated,
     limits: result.notes.slice(0, 4),
     engines: result.engines,
-    on_the_page: "The page shows the full result next to the chat.",
+    on_the_page:
+      "The page shows this version as the current scenario at the right of the chat, with its inputs, grid impact, cost, actions and limits in sections that the person can open, and a button that runs it on the live map. The other scenarios of the chat stay on the page.",
+  };
+}
+
+const COST_KIND = { operating: "operating cost", capex: "one-off capex", tariff: "tariff effect" };
+
+/** The full result of the generated scenario, for get_scenario_details. Numbers as text, as above. */
+function detailsForClaude(scenario: GeneratedScenario) {
+  const { answer, version, inputs } = scenario;
+  const { result } = answer;
+  const flow = result.load_flow;
+  const named = (line: { name: string; kv: number | null }) =>
+    line.kv ? `${line.name} (${line.kv} kV)` : line.name;
+  return {
+    version,
+    run_id: answer.runId,
+    title: result.title,
+    type_label: result.type_label,
+    headline: result.headline,
+    inputs: inputs.map((row) => ({
+      input: row.label,
+      value:
+        row.value === null
+          ? "not set"
+          : `${typeof row.value === "number" ? formatNumber(row.value) : row.value}${row.unit ? ` ${row.unit}` : ""}`,
+      source: row.source,
+    })),
+    cost_items: result.outputs.elia_cost_eur.breakdown.map((item) => ({
+      item: item.item,
+      value:
+        item.unit === "EUR/MWh" ? `${formatSigned(item.value)} EUR/MWh` : formatEur(item.value),
+      kind: COST_KIND[item.kind],
+      formula: item.formula,
+      source: item.source,
+    })),
+    price_rule: result.outputs.price_change_eur_mwh.formula ?? null,
+    delay_cost: result.delay_finance
+      ? {
+          project: result.delay_finance.project_name ?? result.delay_finance.project_key,
+          delay: `${formatNumber(result.delay_finance.delay_months)} months`,
+          npv_loss: formatMillionEur(result.delay_finance.npv_loss_m_eur),
+          capex_overrun: formatMillionEur(result.delay_finance.capex_overrun_m_eur),
+          carrying_cost: formatMillionEur(result.delay_finance.delay_carrying_m_eur),
+          model: result.delay_finance.model_version,
+        }
+      : null,
+    actions: result.actions.actions.map((action) => ({
+      rank: action.rank,
+      action: action.action,
+      owner: action.owner,
+      when: action.horizon_label,
+      at_stake:
+        action.eur_at_stake === null
+          ? null
+          : `${formatEur(action.eur_at_stake)} (${action.eur_basis})`,
+      why: action.why,
+    })),
+    evidence_gate_on: result.actions.gated,
+    grid: flow
+      ? {
+          summary: flow.headline,
+          out_of_service: flow.open_branches.map(named),
+          reduced_rating: flow.derated_lines.map(
+            (line) => `${named(line)} at ${formatNumber(line.remaining_rating_pct)}%`,
+          ),
+          substations_lost: flow.lost_substations.map((item) => `${item.name} (${item.kv} kV)`),
+          plants_lost: flow.lost_plants,
+          generation_trip: flow.generation_trip
+            ? `${formatNumber(flow.generation_trip.mw)} MW in ${flow.generation_trip.country}`
+            : null,
+          lines_over_rating_before_the_scenario: flow.baseline_overloaded_lines,
+          largest_flow_changes: flow.largest_flow_changes
+            .slice(0, 5)
+            .map((line) =>
+              line.out_of_service
+                ? `${named(line)}: out of service`
+                : `${named(line)}: loading ${formatNumber(line.base_loading_pct)}% to ${formatNumber(line.risk_loading_pct)}%`,
+            ),
+        }
+      : null,
+    assumptions: result.assumptions.map((item) => ({
+      name: item.name,
+      value: `${String(item.value)}${item.unit ? ` ${item.unit}` : ""}`,
+      source: item.source,
+    })),
+    limits: [...new Set([...result.notes, ...(flow?.limitations ?? [])])],
+    engines: result.engines,
   };
 }
 
@@ -224,28 +327,63 @@ function toolError(message: string): ChatToolResult {
   return { content: message, isError: true };
 }
 
-/** The tools of one turn. `emit` sends the drafts and the runs to the page. */
-function toolRunner(emit: (event: ScenarioChatEvent) => void) {
+/** One scenario of the conversation: its newest version, as the page shows it. */
+interface GeneratedScenario {
+  answer: ScenarioRunAnswer;
+  version: number;
+  inputs: ScenarioInputRow[];
+}
+
+const TOOL_LABELS: Record<string, string> = {
+  find_events: "Looking for the event",
+  draft_scenarios: "Drafting with the engine rules",
+  create_scenario: "Creating a scenario and calculating it",
+  update_scenario: "Updating the scenario and calculating it again",
+  get_scenario_details: "Reading the details of the result",
+};
+
+/**
+ * The tools of one turn. `emit` sends each new scenario and each new version to the page. `current` is
+ * the scenario that the page showed as current when the person sent the message. An update changes the
+ * current scenario; a create adds a scenario, which is then the current one.
+ */
+function toolRunner(
+  emit: (event: ScenarioChatEvent) => void,
+  current: () => Promise<GeneratedScenario | null>,
+) {
+  let scenario: GeneratedScenario | null | undefined;
+  const state = {
+    get: async () => {
+      if (scenario === undefined) scenario = await current();
+      return scenario;
+    },
+    set: (next: GeneratedScenario) => {
+      scenario = next;
+    },
+  };
   return async (name: string, input: unknown, id: string): Promise<ChatToolResult> => {
-    const label =
-      name === "find_events"
-        ? "Looking for the event"
-        : name === "draft_scenarios"
-          ? "Drafting scenarios with the engine rules"
-          : name === "calculate_scenario"
-            ? "Calculating the scenario in the engine"
-            : `Calling ${name}`;
-    emit({ type: "tool", id, phase: "start", label });
-    const result = await runTool(name, input, id, emit).catch((error: unknown) => {
+    const label = TOOL_LABELS[name] ?? `Calling ${name}`;
+    emit({ type: "tool", id, name, phase: "start", label });
+    const result = await runTool(name, input, id, emit, state).catch((error: unknown) => {
       log("error", "a tool failed", {
         tool: name,
         error: error instanceof Error ? error.message : String(error),
       });
       return toolError("The tool failed. Tell the person that this step is not available now.");
     });
-    emit({ type: "tool", id, phase: "end", label, ok: !result.isError });
+    emit({ type: "tool", id, name, phase: "end", label, ok: !result.isError });
     return result;
   };
+}
+
+/** Checks a spec in the engine, calculates it and stores the run: one new version of the scenario. */
+async function calculateVersion(
+  spec: Record<string, unknown>,
+  version: number,
+): Promise<GeneratedScenario> {
+  const proposal = await checkScenarioSpec(spec);
+  const answer = await runScenario({ spec: proposal.spec as Record<string, unknown> });
+  return { answer, version, inputs: proposal.params };
 }
 
 async function runTool(
@@ -253,6 +391,10 @@ async function runTool(
   input: unknown,
   id: string,
   emit: (event: ScenarioChatEvent) => void,
+  state: {
+    get: () => Promise<GeneratedScenario | null>;
+    set: (next: GeneratedScenario) => void;
+  },
 ): Promise<ChatToolResult> {
   switch (name) {
     case "find_events": {
@@ -268,25 +410,62 @@ async function runTool(
       }
       const text = parsed.data.request.trim();
       const eventId = parsed.data.event_id ?? undefined;
+      // The place of a what-if with no event: Claude gives its coordinates, code checks the range.
+      const place = eventId ? undefined : (parsed.data.place ?? undefined);
       if (!text && !eventId) return toolError("Give a request text or an event id.");
+      if (place && !placeInGridArea(place)) {
+        return toolError(
+          "The place is outside the area of the grid model (Europe). Check its coordinates, or draft without a place.",
+        );
+      }
       try {
-        const answer = await draftScenarios({ text: text || undefined, eventId });
-        emit({ type: "drafts", id, answer });
-        return { content: json(draftsForClaude(answer)) };
+        const answer = await draftScenarios({ text: text || undefined, eventId }, place);
+        return { content: json(draftsForClaude(answer, place)) };
       } catch (error) {
         return engineToolError(error);
       }
     }
-    case "calculate_scenario": {
-      const parsed = calculateScenarioInputSchema.safeParse(input);
+    case "create_scenario": {
+      const parsed = createScenarioInputSchema.safeParse(input);
       if (!parsed.success) return toolError("The input is not valid: give the spec as an object.");
       try {
-        const answer = await runScenario({ spec: parsed.data.spec });
-        emit({ type: "run", id, answer });
-        return { content: json(runForClaude(answer)) };
+        const next = await calculateVersion(parsed.data.spec, 1);
+        state.set(next);
+        emit({ type: "scenario", id, action: "created", ...next });
+        return { content: json(runForClaude(next.answer, next.version)) };
       } catch (error) {
         return engineToolError(error);
       }
+    }
+    case "update_scenario": {
+      const parsed = updateScenarioInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return toolError(
+          `The changes are not valid: ${parsed.error.issues
+            .slice(0, 3)
+            .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+            .join("; ")}.`,
+        );
+      }
+      const scenario = await state.get();
+      if (!scenario) return toolError("There is no generated scenario yet: call create_scenario.");
+      const spec = applyScenarioChanges(
+        scenario.answer.result.spec as Record<string, unknown>,
+        parsed.data.changes,
+      );
+      try {
+        const next = await calculateVersion(spec, scenario.version + 1);
+        state.set(next);
+        emit({ type: "scenario", id, action: "updated", ...next });
+        return { content: json(runForClaude(next.answer, next.version)) };
+      } catch (error) {
+        return engineToolError(error);
+      }
+    }
+    case "get_scenario_details": {
+      const scenario = await state.get();
+      if (!scenario) return toolError("There is no generated scenario yet: call create_scenario.");
+      return { content: json(detailsForClaude(scenario)) };
     }
     default:
       return toolError(`There is no tool with the name ${name}.`);
@@ -307,33 +486,60 @@ function engineToolError(error: unknown): ChatToolResult {
 
 // ─── The turn ───────────────────────────────────────────────────────────────────────────────────
 
+/** A title or a headline inside a tag of the user message: no angle brackets, so it cannot close it. */
+const tagText = (text: string) => text.replaceAll(/[<>]/g, " ");
+
 /**
  * The new user message: the person's text, the event that the person selected on the page, and the
- * runs that the person calculated with a button since the last message. The server reads the event and
- * the runs from the database: the browser sends only their ids.
+ * scenario that the page shows as current (`scenario-chat-v3`: a chat can have many). The server reads
+ * the event and the scenario from the database: the browser sends only their ids.
  */
 async function userMessage(body: ScenarioChatBody): Promise<string> {
+  const db = getDb();
+  const [selected, current] = await Promise.all([
+    body.eventId
+      ? db
+          .select({ headline: event.headline, title: event.title })
+          .from(event)
+          .where(eq(event.id, body.eventId))
+          .limit(1)
+      : [],
+    body.currentRunId
+      ? db
+          .select({ title: sql<string | null>`${simRun.outputs}->>'title'` })
+          .from(simRun)
+          .where(eq(simRun.id, body.currentRunId))
+          .limit(1)
+      : [],
+  ]);
   const parts = [body.message];
-  if (body.eventId) {
-    const [row] = await getDb()
-      .select({ headline: event.headline, title: event.title })
-      .from(event)
-      .where(eq(event.id, body.eventId))
-      .limit(1);
-    if (row) {
-      const heading = (row.headline ?? row.title).replaceAll(/[<>]/g, " ");
-      parts.push(`<selected_event id="${body.eventId}">${heading}</selected_event>`);
-    }
+  const row = selected[0];
+  if (body.eventId && row) {
+    const heading = tagText(row.headline ?? row.title);
+    parts.push(`<selected_event id="${body.eventId}">${heading}</selected_event>`);
   }
-  const runs = await Promise.all(body.calculatedRunIds.map((runId) => getScenarioRun(runId)));
-  for (const run of runs) {
-    if (!run) continue;
-    const { title, headline, spec } = runForClaude(run);
+  const run = current[0];
+  if (body.currentRunId && run) {
+    const title = tagText(run.title ?? "Scenario");
     parts.push(
-      `<calculated_on_page run_id="${run.runId}">${json({ title, headline, spec })}</calculated_on_page>`,
+      `<current_scenario run_id="${body.currentRunId}" version="${body.currentVersion ?? 1}">${title}</current_scenario>`,
     );
   }
   return parts.join("\n\n");
+}
+
+/**
+ * The current scenario of the page, from `sim_run`. Its input rows come from the engine
+ * check again, because the run does not store them. Null: no scenario, or a run that is gone.
+ */
+async function currentScenario(body: ScenarioChatBody): Promise<GeneratedScenario | null> {
+  if (!body.currentRunId) return null;
+  const answer = await getScenarioRun(body.currentRunId);
+  if (!answer) return null;
+  const proposal = await checkScenarioSpec(answer.result.spec as Record<string, unknown>).catch(
+    () => null,
+  );
+  return { answer, version: body.currentVersion ?? 1, inputs: proposal?.params ?? [] };
 }
 
 function llmErrorText(error: LlmError): string {
@@ -370,19 +576,9 @@ export function scenarioChatStream(body: ScenarioChatBody, signal: AbortSignal):
       };
 
       const env = getEnv();
-      const budget = env.LLM_DAILY_TOKEN_BUDGET_SCENARIO;
       try {
         if (!env.ANTHROPIC_API_KEY) {
           emit({ type: "error", message: "The chat is off: the server has no ANTHROPIC_API_KEY." });
-          return close();
-        }
-        const used = await llmTokensUsedToday(SCENARIO_CHAT_TASK);
-        if (used >= budget) {
-          emit({
-            type: "error",
-            message:
-              "The chat used its token budget for today. It works again after midnight UTC. The page /operations/scenarios works without Claude.",
-          });
           return close();
         }
         client ??= createChatClient(env.ANTHROPIC_API_KEY);
@@ -393,10 +589,9 @@ export function scenarioChatStream(body: ScenarioChatBody, signal: AbortSignal):
           // The browser sends back what earlier turns gave it. The API checks the blocks.
           history: body.history as ChatMessage[],
           user: await userMessage(body),
-          runTool: toolRunner(emit),
+          runTool: toolRunner(emit, () => currentScenario(body)),
           emit,
           onUsage: (usage, model) => addLlmUsage(SCENARIO_CHAT_TASK, model, usage),
-          mayContinue: async () => (await llmTokensUsedToday(SCENARIO_CHAT_TASK)) < budget,
           maxRounds: MAX_ROUNDS,
           signal,
         });
