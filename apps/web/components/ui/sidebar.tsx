@@ -492,21 +492,27 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 //   entry then moved out of step with the sidebar.)
 // - Label: it fades out at once when the sidebar closes (100 ms), and fades in when the sidebar has
 //   room for it again (200 ms, 50 ms later). While it fades out it is cut off, without an ellipsis.
-// - States: hover is the darker grey of the frame. The current page is white with a hairline (the
-//   colour of the page, under the sidebar), and its icon is blue; in the narrow sidebar it is a white
-//   square. The icons of the other entries are muted and become ink under the pointer. The fills fade
-//   in 150 ms (as `Button`), so a pointer that moves along the list leaves no trail. Only the icon in
-//   front (a direct child) becomes blue: an icon inside the label, such as the chevron of a section,
-//   stays muted. Icons also turn (`rotate`) in 150 ms, for that chevron.
-// - Press: the entry becomes 3 % smaller while it is pressed (as `Button`).
+// - States (user review, 2026-12-10): at rest the label is soft ink and the icon is muted. Under the
+//   pointer the entry gets the darker grey of the frame, and the label and the icon become ink. The
+//   current page is white with a hairline (the colour of the page, under the sidebar), its label is
+//   ink and its icon is blue; in the narrow sidebar it is a white square. The current page keeps this
+//   mark under the pointer and while it is pressed: the "you are here" mark never goes away. Only the
+//   icon in front (a direct child) becomes blue: an icon inside the label, such as the chevron of a
+//   section, stays muted.
+// - Motion: the fill and the colours come in at once under the pointer and fade out in 150 ms when it
+//   leaves. A list that the pointer crosses many times a day must not feel slow, and the short fade
+//   keeps the change calm. Icons turn (`rotate`) in 150 ms, for the chevron of a section, also under
+//   the pointer. The order of `[transition-duration:…]` is the order of the transition properties.
+// - Press: the entry becomes 2 % smaller while it is pressed (3 % made a wide entry 7 px smaller, and
+//   the label moved). No scale with reduced motion.
 // - Phones: the entries are 2.5rem high in the sheet, for the finger.
 const sidebarMenuButtonVariants = cva(
   [
-    "peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm ring-sidebar-ring outline-hidden group-has-data-[sidebar=menu-action]/menu-item:pr-8 focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
-    "transition-[color,background-color,box-shadow,scale] duration-150 ease-out-strong active:scale-[0.97]",
+    "peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm text-sidebar-foreground-soft ring-sidebar-ring outline-hidden group-has-data-[sidebar=menu-action]/menu-item:pr-8 focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
+    "transition-[color,background-color,box-shadow,scale] duration-150 ease-out-strong hover:[transition-duration:0ms,0ms,0ms,150ms] active:scale-[0.98] motion-reduce:active:scale-100",
     "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-accent data-open:hover:text-sidebar-accent-foreground",
-    "data-active:bg-card data-active:font-medium data-active:text-sidebar-accent-foreground data-active:shadow-[inset_0_0_0_1px_var(--sidebar-border)]",
-    "[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-sidebar-muted-foreground [&_svg]:transition-[color,rotate] [&_svg]:duration-150 [&_svg]:ease-out-strong hover:[&_svg]:text-sidebar-foreground data-active:[&>svg]:text-sidebar-primary",
+    "data-active:bg-card data-active:font-medium data-active:text-sidebar-accent-foreground data-active:shadow-[inset_0_0_0_1px_var(--sidebar-border)] data-active:hover:bg-card data-active:active:bg-card",
+    "[&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-sidebar-muted-foreground [&_svg]:transition-[color,rotate] [&_svg]:duration-150 [&_svg]:ease-out-strong hover:[&_svg]:[transition-duration:0ms,150ms] hover:[&_svg]:text-sidebar-foreground data-active:[&>svg]:text-sidebar-primary data-active:hover:[&>svg]:text-sidebar-primary",
     "[&>span:last-child]:truncate [&>span:last-child]:transition-opacity [&>span:last-child]:delay-50 [&>span:last-child]:duration-200 [&>span:last-child]:ease-out-strong",
     "group-data-[collapsible=icon]:[&>span:last-child]:text-clip group-data-[collapsible=icon]:[&>span:last-child]:opacity-0 group-data-[collapsible=icon]:[&>span:last-child]:delay-0 group-data-[collapsible=icon]:[&>span:last-child]:duration-100",
   ],
@@ -695,9 +701,11 @@ function SidebarMenuSubItem({ className, ...props }: React.ComponentProps<"li">)
 }
 
 // GRIDEYE: the pages of a section have the states and the motion of the main entries
-// (`sidebarMenuButtonVariants`): hover is the darker grey of the frame, the current page is white
-// with a hairline, the fills fade in 150 ms, and the entry becomes 3 % smaller while it is pressed.
-// On phones they are 2.25rem high, for the finger.
+// (`sidebarMenuButtonVariants`): the label is soft ink at rest; under the pointer the page gets the
+// darker grey of the frame and an ink label at once, and they fade out in 150 ms; the current page is
+// white with a hairline and an ink label, also under the pointer and while it is pressed; the entry
+// becomes 2 % smaller while it is pressed (no scale with reduced motion). On phones they are 2.25rem
+// high, for the finger.
 function SidebarMenuSubButton({
   render,
   size = "md",
@@ -714,10 +722,10 @@ function SidebarMenuSubButton({
     props: mergeProps<"a">(
       {
         className: cn(
-          "flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 text-sidebar-foreground ring-sidebar-ring outline-hidden group-data-[collapsible=icon]:hidden in-data-[mobile=true]:h-9 focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:text-sm data-[size=sm]:text-xs [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
-          "transition-[color,background-color,box-shadow,scale] duration-150 ease-out-strong active:scale-[0.97]",
+          "flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 text-sidebar-foreground-soft ring-sidebar-ring outline-hidden group-data-[collapsible=icon]:hidden in-data-[mobile=true]:h-9 focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[size=md]:text-sm data-[size=sm]:text-xs [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
+          "transition-[color,background-color,box-shadow,scale] duration-150 ease-out-strong hover:[transition-duration:0ms,0ms,0ms,150ms] active:scale-[0.98] motion-reduce:active:scale-100",
           "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground",
-          "data-active:bg-card data-active:font-medium data-active:text-sidebar-accent-foreground data-active:shadow-[inset_0_0_0_1px_var(--sidebar-border)]",
+          "data-active:bg-card data-active:font-medium data-active:text-sidebar-accent-foreground data-active:shadow-[inset_0_0_0_1px_var(--sidebar-border)] data-active:hover:bg-card data-active:active:bg-card",
           className,
         ),
       },

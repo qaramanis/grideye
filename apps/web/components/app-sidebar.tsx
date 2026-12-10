@@ -10,7 +10,7 @@
 // Add the entries of the later pages to NAV_SECTIONS. The path of a page starts with the path of its
 // section (/monitoring, /operations, /administration), and the top bar makes its breadcrumb from the
 // path: so name the last part of the path as the entry (`/operations/grid-balancer`: "Grid Balancer").
-import { ChevronRight, type LucideIcon, Radar, Settings2, SlidersHorizontal } from "lucide-react";
+import { Activity, ChevronRight, type LucideIcon, Settings, Zap } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -34,10 +34,14 @@ import {
 
 type NavSection = { label: string; icon: LucideIcon; items: { href: string; label: string }[] };
 
+// The icon of a section is its only mark in the narrow sidebar, so the three shapes must differ and say
+// what the section does (user review, 2026-12-10): a live signal line for Monitoring, the power bolt for
+// the work on the grid in Operations, and the gear for Administration. The pages have no icons.
+
 const NAV_SECTIONS: NavSection[] = [
   {
     label: "Monitoring",
-    icon: Radar,
+    icon: Activity,
     items: [
       { href: "/monitoring/live-grid-map", label: "Live Grid Map" },
       { href: "/monitoring/signals", label: "Signals" },
@@ -46,7 +50,7 @@ const NAV_SECTIONS: NavSection[] = [
   },
   {
     label: "Operations",
-    icon: SlidersHorizontal,
+    icon: Zap,
     items: [
       { href: "/operations/grid-balancer", label: "Grid Balancer" },
       // The Scenario Builder (TASKS.md T7.14). It took the path of the page of T7.13, which is removed
@@ -56,7 +60,7 @@ const NAV_SECTIONS: NavSection[] = [
   },
   {
     label: "Administration",
-    icon: Settings2,
+    icon: Settings,
     items: [{ href: "/administration/media-sources", label: "Media Sources" }],
   },
 ];

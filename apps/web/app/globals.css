@@ -26,6 +26,7 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-muted-foreground: var(--sidebar-muted-foreground);
   --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-foreground-soft: var(--sidebar-foreground-soft);
   --color-sidebar: var(--sidebar);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
@@ -162,11 +163,13 @@
   /* The frame: the sidebar and the top bar are one grey (the user rule of 2026-12-09: grey, not
      blue; set again on 2026-12-10). The hover fill is a darker grey; the current entry is white with
      a hairline, and its mark is blue. The muted text has its own value here, because the muted text
-     of the page (4.35 on the frame) is too light for the grey.
-     Contrast (WCAG 2): ink on frame 14.4, on hover 13.1 · muted on frame 5.2, on hover 4.7
-     · blue on frame 6.2, on white 7.1 (non-text minimum: 3). */
+     of the page (4.35 on the frame) is too light for the grey. The labels of the menu are soft ink
+     at rest and ink under the pointer and on the current entry (user review, 2026-12-10).
+     Contrast (WCAG 2): ink on frame 14.4, on hover 13.1 · soft ink on frame 8.3, on hover 7.5
+     · muted on frame 5.2, on hover 4.7 · blue on frame 6.2, on white 7.1 (non-text minimum: 3). */
   --sidebar: #edf0f4;
   --sidebar-foreground: var(--foreground);
+  --sidebar-foreground-soft: var(--foreground-soft);
   --sidebar-muted-foreground: #5e656f;
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: #ffffff;

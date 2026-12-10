@@ -4,7 +4,8 @@
 // chat of journey-jolt and the project page of Claude are the references). It starts with the title
 // "Create your own scenarios" and one text box in the centre of the page. The first message moves the box
 // to the bottom left, the page becomes a chat, and a column slides in at the right: the generated
-// scenario, with "Run in map" and its details in sections that open (`scenario-panel.tsx`).
+// scenario, with "Run in map" and one row for each part of its details; each row opens its own dialog
+// (`scenario-panel.tsx`).
 //
 // Claude (`scenario-chat-v4`) drafts with the engine rules, names the assets near the place and asks the
 // person for the numbers: the questions come as a form with one step for each question, in the place of
@@ -543,11 +544,14 @@ export function ScenarioStudio({
         </div>
 
         {/* The generated scenario. It slides in from the right when the chat starts, a little after
-            the box starts to move, and stays at the top while the chat scrolls. */}
+            the box starts to move, and stays at the top while the chat scrolls. Its details open in
+            dialogs, so it fits in the window and does not scroll. Only a window that is too short for
+            it scrolls it, so that no row is out of reach: below about 670 px of window height with one
+            scenario, 770 px with three (measured 2026-12-10). */}
         {started ? (
           <aside
             aria-label="Generated scenario and its details"
-            className="sticky top-12 -mx-1.5 hidden max-h-[calc(100dvh-3rem)] w-[calc(var(--panel-w)_+_0.75rem)] shrink-0 self-start overflow-y-auto overscroll-contain px-1.5 pt-8 pb-6 transition-[opacity,translate] delay-100 duration-300 ease-out-strong [scrollbar-width:thin] starting:translate-x-6 starting:opacity-0 motion-reduce:starting:translate-x-0 @4xl:block"
+            className="sticky top-12 -mx-1.5 hidden max-h-[calc(100dvh-3rem)] w-[calc(var(--panel-w)_+_0.75rem)] shrink-0 self-start overflow-y-auto overscroll-contain px-1.5 pt-8 pb-4 transition-[opacity,translate] delay-100 duration-300 ease-out-strong [scrollbar-width:thin] starting:translate-x-6 starting:opacity-0 motion-reduce:starting:translate-x-0 @4xl:block"
           >
             {panel}
           </aside>

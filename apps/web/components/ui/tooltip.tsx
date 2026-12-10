@@ -3,7 +3,10 @@
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
 import { cn } from "cn";
 
-function TooltipProvider({ delay = 0, ...props }: TooltipPrimitive.Provider.Props) {
+// The first tooltip opens after 300 ms, so a pointer that only crosses the narrow sidebar opens none.
+// After that the next tooltips open at once (`data-instant` below), so the icons read fast (user
+// review, 2026-12-10; it was 0 ms, and each icon on the way showed its tooltip).
+function TooltipProvider({ delay = 300, ...props }: TooltipPrimitive.Provider.Props) {
   return <TooltipPrimitive.Provider data-slot="tooltip-provider" delay={delay} {...props} />;
 }
 

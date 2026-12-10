@@ -3,17 +3,18 @@
 // The column at the right of the scenario chat (TASKS.md T7.14, user request 2026-12-10; the right column
 // of a Claude project page is the reference). At the top, the generated scenario: its title, its main
 // result, the button "Run in map", which plays the stored run on the live grid map (the pipeline of
-// TASKS.md T7.15), and the PDF report of the run (report-button.tsx). Below it, the
-// details of the scenario in sections that open: inputs, grid impact, cost for Elia, actions,
-// assumptions and limits. The chat does not show the details. Each number is model output of the
-// engine, and the column says so one time.
+// TASKS.md T7.15), and the PDF report of the run (report-button.tsx). Below it, one row for each part
+// of the details: inputs, grid impact, cost for Elia, market model, actions, assumptions and limits.
+// Each row opens its own dialog (user request, 2026-12-10), so the column keeps its height and the
+// scenario stays in view: the column does not scroll. The chat does not show the details. Each number
+// is model output of the engine: the column says so one time, and each dialog says so again.
 import type { LoadFlowResult, ScenarioRunResponse } from "@grideye/engine-client";
 import type { ScenarioInputRow } from "@grideye/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
   ChartLine,
-  ChevronDown,
+  ChevronRight,
   Coins,
   ListChecks,
   type LucideIcon,
@@ -34,7 +35,13 @@ import {
   lineCount,
 } from "@/components/scenarios/scenario-text";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { countWord, plural } from "@/lib/format";
 import {
@@ -189,9 +196,10 @@ function ScenarioCard({
 const ROW_STAGGER_MS = 40;
 
 /**
- * One section of the column: a row with an icon, a name and a short value, which opens the details.
+ * One part of the details: a row with an icon, a name and a short value, which opens its own dialog.
  * `version` keys the value: a new version fades it in, so the person sees which values changed. An open
- * section stays open across versions.
+ * dialog stays open across versions, and its content changes to the new version. `scenarioName` (the
+ * title and the version) is under the title of the dialog, so the dialog says which scenario it shows.
  */
 function Section({
   icon: Icon,
@@ -199,6 +207,8 @@ function Section({
   meta,
   index,
   version,
+  scenarioName,
+  wide = false,
   children,
 }: {
   icon: LucideIcon;
@@ -206,31 +216,50 @@ function Section({
   meta: string;
   index: number;
   version: string;
+  scenarioName: string;
+  /** A wider dialog, for a table. */
+  wide?: boolean;
   children: ReactNode;
 }) {
   return (
-    <Collapsible
-      className="border-b transition-[opacity,translate] duration-200 ease-out-strong starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
-      style={{ transitionDelay: `${index * ROW_STAGGER_MS}ms` }}
-    >
-      <CollapsibleTrigger className="group flex w-full cursor-pointer items-center gap-3 rounded-md py-3.5 text-left outline-none transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring-soft">
-        <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 text-sm leading-5 font-medium">{title}</span>
-        <span
-          key={version}
-          className="shrink-0 text-[0.8125rem] leading-5 text-muted-foreground transition-[color,opacity] duration-200 ease-out-strong group-hover:text-foreground starting:opacity-0"
-        >
-          {meta}
-        </span>
-        <ChevronDown
-          aria-hidden="true"
-          className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 ease-out-strong group-data-panel-open:rotate-180 motion-reduce:transition-none"
-        />
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <div className="pb-4 pl-7">{children}</div>
-      </CollapsibleContent>
-    </Collapsible>
+    <Dialog>
+      <div
+        className="border-b transition-[opacity,translate] duration-200 ease-out-strong starting:translate-y-1 starting:opacity-0 motion-reduce:starting:translate-y-0"
+        style={{ transitionDelay: `${index * ROW_STAGGER_MS}ms` }}
+      >
+        <DialogTrigger className="group flex w-full cursor-pointer items-center gap-3 rounded-md py-2.5 text-left outline-none transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring-soft">
+          <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 text-sm leading-5 font-medium">{title}</span>
+          <span
+            key={version}
+            className="shrink-0 text-[0.8125rem] leading-5 text-muted-foreground transition-[color,opacity] duration-200 ease-out-strong group-hover:text-foreground starting:opacity-0"
+          >
+            {meta}
+          </span>
+          <ChevronRight
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground transition-[color,translate] duration-150 ease-out-strong group-hover:translate-x-0.5 group-hover:text-foreground motion-reduce:transition-colors motion-reduce:group-hover:translate-x-0"
+          />
+        </DialogTrigger>
+      </div>
+      <DialogContent className={cn("gap-0 overflow-hidden p-0", wide ? "max-w-2xl" : "max-w-xl")}>
+        <div className="border-b py-4 pr-12 pl-5">
+          <DialogTitle className="flex items-center gap-2 text-[0.9375rem] leading-6 font-semibold">
+            <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+            {title}
+          </DialogTitle>
+          <DialogDescription className="mt-0.5 text-[0.8125rem] leading-5 text-pretty">
+            {scenarioName}
+          </DialogDescription>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 [scrollbar-width:thin]">
+          {children}
+        </div>
+        <p className="border-t px-5 py-2.5 text-xs leading-5 text-pretty text-muted-foreground">
+          Model output of the GRIDEYE engine for screening, not a forecast and not a measurement.
+        </p>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -654,6 +683,10 @@ export function ScenarioPanel({
       result.assumptions.length
     : 0;
   const runId = scenario?.answer.runId ?? "";
+  // The scenario of the details, under the title of each dialog.
+  const scenarioName = result
+    ? `${number === null ? "" : `Scenario ${number}: `}${result.title}${scenario && scenario.version > 1 ? ` · version ${scenario.version}` : ""}`
+    : "";
   const zonal = useQuery({ ...scenarioQueries.zonal(runId), enabled: Boolean(runId) });
   // A solve that the person starts (POST): for a run made before the model, or after a failed one.
   // The answer comes when the solve is done, and it replaces the stored answer of that run.
@@ -687,6 +720,7 @@ export function ScenarioPanel({
             title="Inputs"
             index={0}
             version={scenario.answer.runId}
+            scenarioName={scenarioName}
             meta={plural(scenario.inputs.length, "value", "values")}
           >
             <Inputs rows={scenario.inputs} />
@@ -696,6 +730,7 @@ export function ScenarioPanel({
             title="Grid impact"
             index={1}
             version={scenario.answer.runId}
+            scenarioName={scenarioName}
             meta={lines == null ? "Not calculated" : plural(lines.length, "overload", "overloads")}
           >
             <GridImpact result={result} />
@@ -705,6 +740,7 @@ export function ScenarioPanel({
             title="Cost for Elia"
             index={2}
             version={scenario.answer.runId}
+            scenarioName={scenarioName}
             meta={
               cost !== null
                 ? formatEur(cost)
@@ -718,8 +754,10 @@ export function ScenarioPanel({
           <Section
             icon={ChartLine}
             title="Market model (PyPSA)"
+            wide
             index={3}
             version={scenario.answer.runId}
+            scenarioName={scenarioName}
             meta={zonalMeta(zonalView)}
           >
             <Market view={zonalView} onSolve={() => solveZonal.mutate(runId)} />
@@ -729,6 +767,7 @@ export function ScenarioPanel({
             title="Actions"
             index={4}
             version={scenario.answer.runId}
+            scenarioName={scenarioName}
             meta={plural(result.actions.actions.length, "action", "actions")}
           >
             <Actions result={result} />
@@ -738,6 +777,7 @@ export function ScenarioPanel({
             title="Assumptions and limits"
             index={5}
             version={scenario.answer.runId}
+            scenarioName={scenarioName}
             meta={plural(limitCount, "item", "items")}
           >
             <Limits scenario={scenario} />
