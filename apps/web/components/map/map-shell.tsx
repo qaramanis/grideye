@@ -11,6 +11,7 @@ import { ChatWidget } from "@/components/chat/chat-widget";
 import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
 import { eventQueries } from "@/lib/queries/events";
+import { type WeatherItem, type WeatherKind, weatherQueries } from "@/lib/queries/weather";
 import {
   AssetInspectorCard,
   type BelgiumGridData,
@@ -28,6 +29,11 @@ function MapLoading() {
       Loading Belgium transmission grid map…
     </div>
   );
+}
+
+/** The hazards that the map draws now, for the legend (weather-layers.tsx). */
+function weatherKinds(items: WeatherItem[]): WeatherKind[] {
+  return [...new Set(items.filter((item) => item.show !== "noise").map((item) => item.kind))];
 }
 
 const MapView = dynamic(() => import("./map-view"), { ssr: false, loading: MapLoading });
@@ -89,6 +95,11 @@ export function MapShell() {
   const eventsQuery = useQuery(eventQueries.map());
   const mapEvents = eventsQuery.data?.items ?? [];
 
+  // The extreme-weather forecast (weather-layers.tsx): the items at Prepare or higher are drawn.
+  const weatherQuery = useQuery(weatherQueries.map());
+  const weatherItems = weatherQuery.data?.items ?? [];
+  const weatherShown = weatherItems.filter((item) => item.show !== "noise").length;
+
   const [inspectedAsset, setInspectedAsset] = useState<InspectedAsset | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
 
@@ -134,6 +145,7 @@ export function MapShell() {
             cameraTarget={cameraTarget}
             onInspectAsset={setInspectedAsset}
             events={mapEvents}
+            weather={weatherItems}
           />
         ) : (
           <MapLoading />
@@ -206,16 +218,36 @@ export function MapShell() {
 
           <span className="h-4 w-px bg-border max-xl:hidden" />
 
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={() => fly({ kind: "central_europe" })}
-            className="h-7 gap-1 max-xl:hidden"
-            title="Zoom out to the Central Europe grid"
-          >
-            <Globe className="size-3" />
-            Europe
-          </Button>
+          <div className="flex items-center gap-1 max-xl:hidden">
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => fly({ kind: "belgium" })}
+              className="h-7 px-2 text-[11px]"
+              title="Zoom to Belgium (Elia)"
+            >
+              BE
+            </Button>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => fly({ kind: "elia_group" })}
+              className="h-7 px-2 text-[11px]"
+              title="Zoom to Elia Group (Belgium + 50Hertz Germany)"
+            >
+              Elia + 50Hz
+            </Button>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => fly({ kind: "central_europe" })}
+              className="h-7 gap-1 px-2 text-[11px]"
+              title="Zoom out to connected Central Europe grid"
+            >
+              <Globe className="size-3" />
+              Europe
+            </Button>
+          </div>
 
           {/* Color-Swatched Infrastructure Layer Toggles */}
           <div className="flex flex-wrap items-center gap-1 text-xs max-xl:hidden">
@@ -229,6 +261,13 @@ export function MapShell() {
                     ? "Events (offline)"
                     : `Events${eventsQuery.data ? ` ${mapEvents.length}` : ""}`,
                   "bg-critical",
+                ],
+                [
+                  "weather",
+                  weatherQuery.isError
+                    ? "Weather (offline)"
+                    : `Weather${weatherQuery.data ? ` ${weatherShown}` : ""}`,
+                  "bg-warning",
                 ],
                 ["dsoNetwork", "DSO+150kV", "bg-[#0d9488]"],
                 ["windSolar", "Wind/PV", "bg-[#06b6d4]"],
@@ -255,7 +294,7 @@ export function MapShell() {
 
         {/* Idle: the Map Legend (bottom left). Simulation: the Compact SCADA Indicator HUD (right). */}
         {simStage === 0 ? (
-          <MapLegend gridSummary={summary} />
+          <MapLegend gridSummary={summary} weatherKinds={weatherKinds(weatherItems)} />
         ) : (
           <InterventionDrawer
             scenario={scenario}

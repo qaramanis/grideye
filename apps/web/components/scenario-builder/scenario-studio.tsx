@@ -129,6 +129,7 @@ export function ScenarioStudio({
   initial = null,
   autoStart = null,
   initialEventId = null,
+  initialText = null,
   recent = [],
 }: {
   /** False: the server has no ANTHROPIC_API_KEY. */
@@ -141,6 +142,8 @@ export function ScenarioStudio({
   autoStart?: { eventId: string; heading: string } | null;
   /** The event of the start page (`?event=<id>`): the box has a first message, not sent. */
   initialEventId?: string | null;
+  /** A first message from another page (a forecast of the map, `?prompt=`): in the box, not sent. */
+  initialText?: string | null;
   /** The earlier chats, for the history below the box of the start page. */
   recent?: ScenarioChatListItem[];
 }) {
@@ -155,7 +158,7 @@ export function ScenarioStudio({
   // The same set for the stream callback: it numbers each new scenario before React renders again.
   const scenariosRef = useRef<ScenarioSet>(initial?.scenarios ?? NO_SCENARIOS);
   const scenario = scenarios.items[scenarios.current] ?? null;
-  const [text, setText] = useState(initialEventId ? EVENT_START_TEXT : "");
+  const [text, setText] = useState(initialEventId ? EVENT_START_TEXT : (initialText ?? ""));
   const [eventId, setEventId] = useState(initialEventId ?? "");
   // The questions of the last answer of a stored chat still wait for the person.
   const [open, setOpen] = useState<OpenQuestions | null>(() =>

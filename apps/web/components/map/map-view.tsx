@@ -36,8 +36,10 @@ import {
   EuropeGridLayers,
   EventRadiusLayers,
 } from "./europe-grid-layers";
+import type { WeatherItem } from "@/lib/queries/weather";
 import { lengthPx } from "./css-length";
 import { mapMemory, rememberView } from "./map-memory";
+import { WeatherLayers } from "./weather-layers";
 
 maplibregl.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href);
 
@@ -102,6 +104,7 @@ export default function MapView({
   cameraTarget,
   onInspectAsset,
   events,
+  weather,
 }: {
   cover: string;
   grid: BelgiumGridData | undefined;
@@ -114,17 +117,25 @@ export default function MapView({
   cameraTarget: CameraTarget | null;
   onInspectAsset: (asset: InspectedAsset | null) => void;
   events: MapEvent[];
+  weather: WeatherItem[];
 }) {
   const interactiveLayerIds = useMemo(() => {
     const ids: string[] = [];
     if (simStage > 0) ids.push("sim-pins-core");
     if (toggles.events && simStage === 0) ids.push(EVENT_LAYER_IDS.dot, EVENT_LAYER_IDS.fill);
     if (toggles.europeGrid) {
-      ids.push(EUROPE_LAYER_IDS.hvdc, EUROPE_LAYER_IDS.lines380, EUROPE_LAYER_IDS.lines220);
-      if (toggles.substations) ids.push(EUROPE_LAYER_IDS.substations);
+      ids.push(
+        EUROPE_LAYER_IDS.hvdcElia,
+        EUROPE_LAYER_IDS.hvdc,
+        EUROPE_LAYER_IDS.lines50Hz380,
+        EUROPE_LAYER_IDS.lines50Hz220,
+        EUROPE_LAYER_IDS.lines380,
+        EUROPE_LAYER_IDS.lines220,
+      );
+      if (toggles.substations) ids.push(EUROPE_LAYER_IDS.substations50Hz, EUROPE_LAYER_IDS.substations);
       if (toggles.inactiveLines) ids.push(EUROPE_LAYER_IDS.projects);
     }
-    if (toggles.plants) ids.push(EUROPE_LAYER_IDS.plants);
+    if (toggles.plants) ids.push(EUROPE_LAYER_IDS.plants50Hz, EUROPE_LAYER_IDS.plants);
     if (grid && toggles.substations) ids.push("be-substations-dots");
     if (toggles.substations) ids.push("oim-substations");
     if (toggles.windSolar) ids.push("oim-wind-turbines", "oim-solar-farms");
@@ -185,31 +196,31 @@ export default function MapView({
           const lid = euHit.layer?.id ?? "";
           const p = (euHit.properties ?? {}) as Record<string, unknown>;
           const osm = "OpenStreetMap (ODbL) · PyPSA-Eur";
-          if (lid === EUROPE_LAYER_IDS.plants) {
+          if (lid === EUROPE_LAYER_IDS.plants || lid === EUROPE_LAYER_IDS.plants50Hz) {
             onInspectAsset({
               name: String(p.name ?? "Power plant"),
               kind: EUROPE_FUEL_LABELS[String(p.fuel)] ?? String(p.fuel ?? "Plant"),
-              operator: String(p.country ?? ""),
+              operator: p.tso ? String(p.tso) : String(p.country ?? ""),
               metric: `${Number(p.mw ?? 0).toLocaleString("en")} MW`,
               status: "ACTIVE",
               source: "powerplantmatching (fleet-ppm-v1)",
               coords: coordsText,
             });
-          } else if (lid === EUROPE_LAYER_IDS.substations) {
+          } else if (lid === EUROPE_LAYER_IDS.substations || lid === EUROPE_LAYER_IDS.substations50Hz) {
             onInspectAsset({
               name: String(p.name ?? "Substation"),
-              kind: "Substation",
-              operator: `${String(p.country ?? "")} TSO`,
+              kind: p.fifty_hertz ? "50Hertz Substation" : "Substation",
+              operator: p.tso ? String(p.tso) : `${String(p.country ?? "")} TSO`,
               metric: `${String(p.kv)} kV`,
               status: p.uc ? "UNDER CONST." : "ACTIVE",
               source: osm,
               coords: coordsText,
             });
-          } else if (lid === EUROPE_LAYER_IDS.hvdc) {
+          } else if (lid === EUROPE_LAYER_IDS.hvdc || lid === EUROPE_LAYER_IDS.hvdcElia) {
             onInspectAsset({
               name: String(p.name ?? "HVDC link"),
-              kind: "HVDC",
-              operator: "Interconnector",
+              kind: p.elia_group ? "Elia Group HVDC" : "HVDC Interconnector",
+              operator: p.operators ? String(p.operators) : "Interconnector",
               metric: `${Number(p.mw ?? 0).toLocaleString("en")} MW · ${String(p.km ?? "?")} km`,
               status: p.uc ? "UNDER CONST." : "ACTIVE",
               source: osm,
@@ -230,8 +241,12 @@ export default function MapView({
             const to = p.to ? String(p.to) : null;
             onInspectAsset({
               name: from && to ? `${from} – ${to}` : "Transmission line",
-              kind: p.tie ? "Cross-border line" : "TSO line",
-              operator: `${String(p.countries ?? "")} TSO`,
+              kind: p.tie
+                ? "Cross-border line"
+                : p.fifty_hertz
+                  ? "50Hertz TSO line"
+                  : "TSO line",
+              operator: p.tso ? String(p.tso) : `${String(p.countries ?? "")} TSO`,
               metric: `${String(p.kv)} kV · ${String(p.circuits ?? 1)}× · ${Number(p.mva ?? 0).toLocaleString("en")} MVA`,
               status: p.uc ? "UNDER CONST." : "ACTIVE",
               source: osm,
@@ -320,6 +335,11 @@ export default function MapView({
         onInspectAsset={(a) => onInspectAsset(a)}
       />
       <EventRadiusLayers events={events} visible={toggles.events && simStage === 0} />
+      <WeatherLayers
+        items={weather}
+        visible={toggles.weather && simStage === 0}
+        onInspect={onInspectAsset}
+      />
       <AttributionControl
         compact
         position="bottom-right"

@@ -9,6 +9,7 @@ import { useShell } from "@/components/shell-context";
 import type { Bounds, Focus, Layers, Toggle } from "@/components/intel-map";
 import { WX_SHOW } from "@/components/intel-map";
 import { IncidentReportButtons } from "@/components/incident-report";
+import { WeatherIcon } from "@/components/weather-icons";
 import { Badge, ErrorState, OriginBadge, PriorityBadge, Select, StatusBadge } from "@/components/ui";
 
 const IntelMap = dynamic(() => import("@/components/intel-map").then((m) => m.IntelMap), { ssr: false, loading: () => <div className="flex h-full items-center justify-center text-[12px] text-faint">Loading map…</div> });
@@ -20,7 +21,7 @@ const LAYERS: { key: keyof Toggle; label: string; swatch: string; note: string }
   { key: "projects", label: "Our projects", swatch: "bg-warn", note: "Ring colour = risk level (synthetic)." },
   { key: "assets", label: "Grid assets", swatch: "bg-cyan", note: "Synthetic substations, storage and generation." },
   { key: "lines", label: "Transmission lines", swatch: "bg-cyan", note: "Synthetic 380 kV model lines, not real routes." },
-  { key: "weather", label: "Extreme weather forecast", swatch: "bg-warn", note: "Next 7 days in BE, NL, DE, FR and DK. Size = ensemble probability (ECMWF ENS, ICON-EPS, GloFAS). Colour = SOP rulebook level: red pops up, amber is on the map, grey is noise. Model output, refreshed daily." },
+  { key: "weather", label: "Extreme weather forecast", swatch: "bg-warn", note: "Next 7 days in BE, NL, DE, FR and DK. Icon = hazard (wind storm, snowflake icing, thermometer cold or heat, flame wildfire, cloud snow or rain, waves river flood). Size = ensemble probability (ECMWF ENS, ICON-EPS, GloFAS). Colour = SOP rulebook level: red pops up, amber is on the map, grey is noise. Model output, refreshed daily." },
   { key: "plants", label: "Power plants (real)", swatch: "bg-warn", note: "Plants ≥ 50 MW in BE, DE and neighbours. WRI Global Power Plant Database, CC BY 4.0, data to 2021. Colour = fuel, size = capacity." },
 ];
 
@@ -83,7 +84,7 @@ export default function MapPage() {
     const geo = Object.fromEntries(Object.entries(layers.data).filter(([k]) => k !== "unlocated_events")) as Layers;
     const weather: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: (wx.data?.items ?? []).filter((i) => wxNoise || i.show !== "noise").map((i) => ({
       type: "Feature", geometry: { type: "Point", coordinates: [i.lon, i.lat] },
-      properties: { id: i.id, label: i.label, place: i.place, day: i.day, pct: i.pct, ics: i.ics, show: i.show, level: i.sop.level, validation: i.validation } })) };
+      properties: { id: i.id, kind: i.kind, label: i.label, place: i.place, day: i.day, pct: i.pct, ics: i.ics, show: i.show, level: i.sop.level, validation: i.validation } })) };
     return { ...geo, events: spread(events)!, plants: plants.data ?? { type: "FeatureCollection", features: [] }, weather };
   }, [layers.data, plants.data, category, wx.data, wxNoise]);
   const q = { ...layers, data };
@@ -240,7 +241,7 @@ function WeatherPanel({ wx, noise, setNoise, selected, onPick }: {
           {rows.map((i) => (
             <li key={i.id}>
               <button onClick={() => onPick(i)} className={`w-full rounded border px-2 py-1.5 text-left text-[12px] hover:bg-panel-2 ${selected === i.id ? "border-line-strong bg-panel-2" : "border-line"}`}>
-                <div className="flex items-center gap-1.5"><Badge tone={pctTone(i.show)}>{i.pct} %</Badge><span className="font-medium">{i.label}</span></div>
+                <div className="flex items-center gap-1.5"><span className="grid h-5 w-5 shrink-0 place-items-center rounded-full text-white" style={{ background: WX_SHOW[i.show].color }}><WeatherIcon kind={i.kind} className="h-3 w-3" /></span><Badge tone={pctTone(i.show)}>{i.pct} %</Badge><span className="font-medium">{i.label}</span></div>
                 <div className="mt-0.5 text-[11px] text-faint">{i.place} ({i.country}) · {dayLabel(i.day)} · SOP {i.sop.level} · {i.validation}</div>
               </button>
             </li>
@@ -261,7 +262,7 @@ function WeatherDetail({ item, onClose }: { item?: WxItem; onClose: () => void }
       <div className="mb-1 flex items-center justify-between"><span className="text-[11px] uppercase tracking-wide text-faint">Weather forecast</span><button onClick={onClose} className="text-[11px] text-faint hover:text-fg">close</button></div>
       <div className="flex flex-wrap gap-1"><Badge tone={pctTone(item.show)}>{item.show === "popup" ? "POP-UP" : item.show === "map" ? "ON MAP" : "NOISE"}</Badge><Badge>SOP {item.sop.level}</Badge>
         <Badge tone={item.validation === "reported" ? "blue" : "warn"}>{item.validation.toUpperCase()}</Badge><Badge>ICS {item.ics}</Badge><OriginBadge o="model" /></div>
-      <div className="mt-1.5 font-medium">{item.label}: {item.pct} % · {item.place}</div>
+      <div className="mt-1.5 flex items-center gap-1.5 font-medium"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-white" style={{ background: WX_SHOW[item.show].color }}><WeatherIcon kind={item.kind} /></span>{item.label}: {item.pct} % · {item.place}</div>
       <p className="text-[11.5px] text-muted">{dayLabel(item.day)}{item.days_over.length > 1 ? ` (also ${item.days_over.filter((d) => d !== item.day).map(dayLabel).join(", ")})` : ""} · in {Math.round(item.hours_to_event)} h · severe level {item.severe_pct} %</p>
       <p className="mt-1 text-[11px] text-faint">Rule: {item.rule}</p>
       <table className="mt-1.5 w-full text-[11px]">

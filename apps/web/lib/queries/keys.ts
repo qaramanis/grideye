@@ -25,6 +25,11 @@ export const queryKeys = {
     /** The active events with a point, for the pins of the map. */
     map: () => [...queryKeys.events.all, "map"] as const,
   },
+  weather: {
+    all: ["weather"] as const,
+    /** The extreme-weather forecast items of the map (wx-forecast-v1). */
+    map: () => [...queryKeys.weather.all, "map"] as const,
+  },
   scenarioChats: {
     all: ["scenario-chats"] as const,
     /** All stored chats of the Scenario Builder (the full history). */

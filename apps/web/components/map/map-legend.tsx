@@ -1,10 +1,19 @@
 "use client";
 
 import type { BelgiumGridData } from "./belgium-grid-layers";
+import type { WeatherKind } from "@/lib/queries/weather";
 import { EUROPE_FUEL_COLORS, EUROPE_FUEL_LABELS, EVENT_LEVEL_COLORS } from "./europe-grid-layers";
+import { WEATHER_ICONS, WEATHER_LABELS } from "./weather-layers";
 
 /** Compact visual legend for Belgium's full real infrastructure (TSO, 70–150 kV, DSO, Plants, Wind/Solar). */
-export function MapLegend({ gridSummary }: { gridSummary?: BelgiumGridData["summary"] }) {
+export function MapLegend({
+  gridSummary,
+  weatherKinds = [],
+}: {
+  gridSummary?: BelgiumGridData["summary"];
+  /** The forecast hazards on the map now. */
+  weatherKinds?: WeatherKind[];
+}) {
   return (
     <div
       role="region"
@@ -82,21 +91,25 @@ export function MapLegend({ gridSummary }: { gridSummary?: BelgiumGridData["summ
         </span>
       </div>
 
-      {/* Central Europe (grid-osm-v1, fleet-ppm-v1) */}
+      {/* 50Hertz & Connected Central Europe (grid-osm-v1, fleet-ppm-v1) */}
       <div className="mt-2 border-t border-border pt-2">
         <div className="font-mono text-[9.5px] font-bold tracking-wider uppercase text-foreground">
-          Central Europe
+          50Hertz &amp; Connected Europe
         </div>
         <div className="mt-1 space-y-1 text-[10.5px] text-foreground-soft">
           <div className="flex items-center gap-2">
-            <span className="inline-block h-0.5 w-5 rounded-full bg-[#1660ca]" />
+            <span className="inline-block h-1 w-5 rounded-full bg-[#ea580c]" />
+            <span>50Hertz (Elia Group DE) 380 / 220 kV</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="inline-block h-0.5 w-5 rounded-full bg-[#1660ca]/60" />
             <span>380 kV</span>
-            <span className="ml-2 inline-block h-px w-5 rounded-full bg-[#3d7bd9]" />
-            <span>220 kV (OSM)</span>
+            <span className="ml-2 inline-block h-px w-5 rounded-full bg-[#3d7bd9]/60" />
+            <span>220 kV (NL/FR/DE/LU/DK/PL/CZ/AT/CH)</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="inline-block h-0.5 w-5 border-t-2 border-dashed border-[#694daf]" />
-            <span>HVDC interconnectors</span>
+            <span>21 HVDC interconnectors</span>
           </div>
         </div>
         <div className="mt-1 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] text-foreground-soft">
@@ -133,6 +146,29 @@ export function MapLegend({ gridSummary }: { gridSummary?: BelgiumGridData["summ
           probability.
         </div>
       </div>
+
+      {/* Weather forecast (wx-forecast-v1): icon = hazard, colour = level of the rules heatmap */}
+      {weatherKinds.length > 0 ? (
+        <div className="mt-2 border-t border-border pt-2">
+          <div className="font-mono text-[9.5px] font-bold tracking-wider uppercase text-foreground">
+            Weather forecast
+          </div>
+          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-foreground-soft">
+            {weatherKinds.map((kind) => {
+              const Icon = WEATHER_ICONS[kind];
+              return (
+                <span key={kind} className="inline-flex items-center gap-1.5">
+                  <Icon className="size-3 text-foreground-soft" />
+                  {WEATHER_LABELS[kind]}
+                </span>
+              );
+            })}
+          </div>
+          <div className="mt-0.5 text-[9.5px] text-muted-foreground">
+            Red Act, orange Prepare. % = share of ensemble members (ECMWF, ICON), a model output.
+          </div>
+        </div>
+      ) : null}
 
       <div className="mt-2 border-t border-border pt-1.5 font-mono text-[9.5px] text-muted-foreground">
         Click any plant, turbine, line or DSO to inspect.

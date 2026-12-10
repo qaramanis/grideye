@@ -1,0 +1,530 @@
+{
+ "version": "wx-forecast-v1",
+ "generatedAt": "2026-12-10T14:30:38.573777+00:00",
+ "dataOrigin": "model",
+ "sources": [
+  "ECMWF IFS ENS via Open-Meteo ensemble API",
+  "DWD ICON-EPS via Open-Meteo ensemble API",
+  "GloFAS v4 (Copernicus Emergency Management Service) via Open-Meteo flood API"
+ ],
+ "items": [
+  {
+   "id": "wx-icing-DK-AAL-20261213",
+   "kind": "icing",
+   "label": "Line icing",
+   "place": "Aalborg",
+   "country": "DK",
+   "lat": 57.05,
+   "lon": 9.92,
+   "day": "2026-12-13",
+   "pct": 78,
+   "severePct": 12,
+   "ics": 2,
+   "unit": "h of icing chance >= 50 %",
+   "models": {
+    "ECMWF IFS ENS": {
+     "pct": 71,
+     "members": 51
+    },
+    "DWD ICON-EPS": {
+     "pct": 85,
+     "members": 40
+    }
+   },
+   "agree": true,
+   "validation": "reported",
+   "show": "popup",
+   "noiseReason": null,
+   "sop": {
+    "level": "Act",
+    "ruleId": "SOP-023",
+    "rule": "Severe icing / freezing rain warning (red/orange) on overhead line corridors",
+    "firstActions": [
+     "Message + call",
+     "Field crews on stand-by"
+    ]
+   }
+  },
+  {
+   "id": "wx-icing-DK-AAR-20261213",
+   "kind": "icing",
+   "label": "Line icing",
+   "place": "Aarhus",
+   "country": "DK",
+   "lat": 56.16,
+   "lon": 10.2,
+   "day": "2026-12-13",
+   "pct": 60,
+   "severePct": 6,
+   "ics": 2,
+   "unit": "h of icing chance >= 50 %",
+   "models": {
+    "ECMWF IFS ENS": {
+     "pct": 31,
+     "members": 51
+    },
+    "DWD ICON-EPS": {
+     "pct": 88,
+     "members": 40
+    }
+   },
+   "agree": true,
+   "validation": "reported",
+   "show": "popup",
+   "noiseReason": null,
+   "sop": {
+    "level": "Act",
+    "ruleId": "SOP-023",
+    "rule": "Severe icing / freezing rain warning (red/orange) on overhead line corridors",
+    "firstActions": [
+     "Message + call",
+     "Field crews on stand-by"
+    ]
+   }
+  },
+  {
+   "id": "wx-icing-DE-KIE-20261213",
+   "kind": "icing",
+   "label": "Line icing",
+   "place": "Kiel (Schleswig-Holstein)",
+   "country": "DE",
+   "lat": 54.32,
+   "lon": 10.13,
+   "day": "2026-12-13",
+   "pct": 54,
+   "severePct": 12,
+   "ics": 2,
+   "unit": "h of icing chance >= 50 %",
+   "models": {
+    "ECMWF IFS ENS": {
+     "pct": 65,
+     "members": 51
+    },
+    "DWD ICON-EPS": {
+     "pct": 42,
+     "members": 40
+    }
+   },
+   "agree": true,
+   "validation": "reported",
+   "show": "popup",
+   "noiseReason": null,
+   "sop": {
+    "level": "Act",
+    "ruleId": "SOP-023",
+    "rule": "Severe icing / freezing rain warning (red/orange) on overhead line corridors",
+    "firstActions": [
+     "Message + call",
+     "Field crews on stand-by"
+    ]
+   }
+  },
+  {
+   "id": "wx-icing-DK-CPH-20261213",
+   "kind": "icing",
+   "label": "Line icing",
+   "place": "Copenhagen",
+   "country": "DK",
+   "lat": 55.68,
+   "lon": 12.57,
+   "day": "2026-12-13",
+   "pct": 48,
+   "severePct": 8,
+   "ics": 2,
+   "unit": "h of icing chance >= 50 %",
+   "models": {
+    "ECMWF IFS ENS": {
+     "pct": 55,
+     "members": 51
+    },
+    "DWD ICON-EPS": {
+     "pct": 42,
+     "members": 40
+    }
+   },
+   "agree": true,
+   "validation": "reported",
+   "show": "popup",
+   "noiseReason": null,
+   "sop": {
+    "level": "Act",
+    "ruleId": "SOP-023",
+    "rule": "Severe icing / freezing rain warning (red/orange) on overhead line corridors",
+    "firstActions": [
+     "Message + call",
+     "Field crews on stand-by"
+    ]
+   }
+  },
+  {
+   "id": "wx-icing-DE-ROS-20261213",
+   "kind": "icing",
+   "label": "Line icing",
+   "place": "Rostock",
+   "country": "DE",
+   "lat": 54.09,
+   "lon": 12.1,
+   "day": "2026-12-13",
+   "pct": 46,
+   "severePct": 7,
+   "ics": 2,
+   "unit": "h of icing chance >= 50 %",
+   "models": {
+    "ECMWF IFS ENS": {
+     "pct": 71,
+     "members": 51
+    },
+    "DWD ICON-EPS": {
+     "pct": 20,
+     "members": 40
+    }
+   },
+   "agree": true,
+   "validation": "reported",
+   "show": "popup",
+   "noiseReason": null,
+   "sop": {
+    "level": "Act",
+    "ruleId": "SOP-023",
+    "rule": "Severe icing / freezing rain warning (red/orange) on overhead line corridors",
+    "firstActions": [
+     "Message + call",
+     "Field crews on stand-by"
+    ]
+   }
+  },
+  {
+   "id": "wx-icing-DK-ESB-20261213",
+   "kind": "icing",
+   "label": "Line icing",
+   "place": "Esbjerg (North Sea landfall)",
+   "country": "DK",
+   "lat": 55.48,
+   "lon": 8.45,
+   "day": "2026-12-13",
+   "pct": 46,
+   "severePct": 11,
+   "ics": 2,
+   "unit": "h of icing chance >= 50 %",
+   "models": {
+    "ECMWF IFS ENS": {
+     "pct": 51,
+     "members": 51
+    },
+    "DWD ICON-EPS": {
+     "pct": 40,
+     "members": 40
+    }
+   },
+   "agree": true,
+   "validation": "reported",
+   "show": "popup",
+   "noiseReason": null,
+   "sop": {
+    "level": "Act",
+    "ruleId": "SOP-023",
+    "rule": "Severe icing / freezing rain warning (red/orange) on overhead line corridors",
+    "firstActions": [
+     "Message + call",
+     "Field crews on stand-by"
+    ]
+   }
+  },
+  {
+   "id": "wx-icing-DE-BER-20261214",
+   "kind": "icing",
+   "label": "Line icing",
+   "place": "Berlin",
+   "country": "DE",
+   "lat": 52.52,
+   "lon": 13.4,
+   "day": "2026-12-14",
+   "pct": 54,
+   "severePct": 28,
+   "ics": 2,
+   "unit": "h of icing chance >= 50 %",
+   "models": {
+    "ECMWF IFS ENS": {
+     "pct": 82,
+     "members": 51
+    },
+    "DWD ICON-EPS": {
+     "pct": 25,
+     "members": 40
+    }
+   },
+   "agree": true,
+   "validation": "reported",
+   "show": "map",
+   "noiseReason": null,
+   "sop": {
+    "level": "Prepare",
+    "ruleId": "SOP-023",
+    "rule": "Severe icing / freezing rain warning (red/orange) on overhead line corridors",
+    "firstActions": [
+     "Message + call",
+     "Field crews on stand-by"
+    ]
+   }
+  },
+  {
+   "id": "wx-icing-DE-COT-20261214",
+   "kind": "icing",
+   "label": "Line icing",
+   "place": "Cottbus (Lusatia)",
+   "country": "DE",
+   "lat": 51.76,
+   "lon": 14.33,
+   "day": "2026-12-14",
+   "pct": 52,
+   "severePct": 20,
+   "ics": 2,
+   "unit": "h of icing chance >= 50 %",
+   "models": {
+    "ECMWF IFS ENS": {
+     "pct": 65,
+     "members": 51
+    },
+    "DWD ICON-EPS": {
+     "pct": 38,
+     "members": 40
+    }
+   },
+   "agree": true,
+   "validation": "reported",
+   "show": "map",
+   "noiseReason": null,
+   "sop": {
+    "level": "Prepare",
+    "ruleId": "SOP-023",
+    "rule": "Severe icing / freezing rain warning (red/orange) on overhead line corridors",
+    "firstActions": [
+     "Message + call",
+     "Field crews on stand-by"
+    ]
+   }
+  },
+  {
+   "id": "wx-icing-DE-CHE-20261212",
+   "kind": "icing",
+   "label": "Line icing",
+   "place": "Chemnitz (Erzgebirge foothills)",
+   "country": "DE",
+   "lat": 50.83,
+   "lon": 12.92,
+   "day": "2026-12-12",
+   "pct": 50,
+   "severePct": 0,
+   "ics": 2,
+   "unit": "h of icing chance >= 50 %",
+   "models": {
+    "ECMWF IFS ENS": {
+     "pct": 86,
+     "members": 51
+    },
+    "DWD ICON-EPS": {
+     "pct": 15,
+     "members": 40
+    }
+   },
+   "agree": false,
+   "validation": "unconfirmed",
+   "show": "map",
+   "noiseReason": null,
+   "sop": {
+    "level": "Prepare",
+    "ruleId": "SOP-023",
+    "rule": "Severe icing / freezing rain warning (red/orange) on overhead line corridors",
+    "firstActions": [
+     "Message + call",
+     "Field crews on stand-by"
+    ]
+   }
+  },
+  {
+   "id": "wx-icing-DE-LUB-20261213",
+   "kind": "icing",
+   "label": "Line icing",
+   "place": "Lubmin (Baltic landfall)",
+   "country": "DE",
+   "lat": 54.14,
+   "lon": 13.61,
+   "day": "2026-12-13",
+   "pct": 42,
+   "severePct": 12,
+   "ics": 2,
+   "unit": "h of icing chance >= 50 %",
+   "models": {
+    "ECMWF IFS ENS": {
+     "pct": 75,
+     "members": 51
+    },
+    "DWD ICON-EPS": {
+     "pct": 8,
+     "members": 40
+    }
+   },
+   "agree": false,
+   "validation": "unconfirmed",
+   "show": "map",
+   "noiseReason": null,
+   "sop": {
+    "level": "Prepare",
+    "ruleId": "SOP-023",
+    "rule": "Severe icing / freezing rain warning (red/orange) on overhead line corridors",
+    "firstActions": [
+     "Message + call",
+     "Field crews on stand-by"
+    ]
+   }
+  },
+  {
+   "id": "wx-icing-DE-MAG-20261214",
+   "kind": "icing",
+   "label": "Line icing",
+   "place": "Magdeburg",
+   "country": "DE",
+   "lat": 52.13,
+   "lon": 11.63,
+   "day": "2026-12-14",
+   "pct": 28,
+   "severePct": 11,
+   "ics": 2,
+   "unit": "h of icing chance >= 50 %",
+   "models": {
+    "ECMWF IFS ENS": {
+     "pct": 41,
+     "members": 51
+    },
+    "DWD ICON-EPS": {
+     "pct": 15,
+     "members": 40
+    }
+   },
+   "agree": false,
+   "validation": "unconfirmed",
+   "show": "map",
+   "noiseReason": null,
+   "sop": {
+    "level": "Prepare",
+    "ruleId": "SOP-023",
+    "rule": "Severe icing / freezing rain warning (red/orange) on overhead line corridors",
+    "firstActions": [
+     "Message + call",
+     "Field crews on stand-by"
+    ]
+   }
+  },
+  {
+   "id": "wx-icing-DE-HH-20261214",
+   "kind": "icing",
+   "label": "Line icing",
+   "place": "Hamburg",
+   "country": "DE",
+   "lat": 53.55,
+   "lon": 10.0,
+   "day": "2026-12-14",
+   "pct": 27,
+   "severePct": 9,
+   "ics": 2,
+   "unit": "h of icing chance >= 50 %",
+   "models": {
+    "ECMWF IFS ENS": {
+     "pct": 49,
+     "members": 51
+    },
+    "DWD ICON-EPS": {
+     "pct": 5,
+     "members": 40
+    }
+   },
+   "agree": false,
+   "validation": "unconfirmed",
+   "show": "map",
+   "noiseReason": null,
+   "sop": {
+    "level": "Prepare",
+    "ruleId": "SOP-023",
+    "rule": "Severe icing / freezing rain warning (red/orange) on overhead line corridors",
+    "firstActions": [
+     "Message + call",
+     "Field crews on stand-by"
+    ]
+   }
+  },
+  {
+   "id": "wx-icing-DK-ODE-20261213",
+   "kind": "icing",
+   "label": "Line icing",
+   "place": "Odense (Funen)",
+   "country": "DK",
+   "lat": 55.4,
+   "lon": 10.39,
+   "day": "2026-12-13",
+   "pct": 41,
+   "severePct": 6,
+   "ics": 2,
+   "unit": "h of icing chance >= 50 %",
+   "models": {
+    "ECMWF IFS ENS": {
+     "pct": 4,
+     "members": 51
+    },
+    "DWD ICON-EPS": {
+     "pct": 78,
+     "members": 40
+    }
+   },
+   "agree": false,
+   "validation": "disputed",
+   "show": "noise",
+   "noiseReason": "Inconsistent: the ensembles disagree (one is below 5 %)",
+   "sop": {
+    "level": "Prepare",
+    "ruleId": "SOP-023",
+    "rule": "Severe icing / freezing rain warning (red/orange) on overhead line corridors",
+    "firstActions": [
+     "Message + call",
+     "Field crews on stand-by"
+    ]
+   }
+  },
+  {
+   "id": "wx-storm-FR-MRS-20261211",
+   "kind": "storm",
+   "label": "Storm gusts",
+   "place": "Marseille (Provence)",
+   "country": "FR",
+   "lat": 43.3,
+   "lon": 5.37,
+   "day": "2026-12-11",
+   "pct": 30,
+   "severePct": 0,
+   "ics": 2,
+   "unit": "m/s gust",
+   "models": {
+    "ECMWF IFS ENS": {
+     "pct": 0,
+     "members": 51
+    },
+    "DWD ICON-EPS": {
+     "pct": 60,
+     "members": 40
+    }
+   },
+   "agree": false,
+   "validation": "disputed",
+   "show": "noise",
+   "noiseReason": "Inconsistent: the ensembles disagree (one is below 5 %)",
+   "sop": {
+    "level": "Prepare",
+    "ruleId": "SOP-024",
+    "rule": "Storm with gusts >100 km/h",
+    "firstActions": [
+     "Message + call",
+     "Crews ready"
+    ]
+   }
+  }
+ ]
+}

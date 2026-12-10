@@ -45,10 +45,15 @@ const FUEL_EXPR = [
 
 /** The ids of the layers that answer a click (map-view.tsx). */
 export const EUROPE_LAYER_IDS = {
+  lines50Hz380: "eu-50hertz-380",
+  lines50Hz220: "eu-50hertz-220",
   lines380: "eu-lines-380",
   lines220: "eu-lines-220",
+  hvdcElia: "eu-hvdc-elia",
   hvdc: "eu-hvdc",
+  substations50Hz: "eu-50hertz-substations",
   substations: "eu-substations",
+  plants50Hz: "eu-50hertz-plants",
   plants: "eu-plants",
   projects: "eu-projects",
 } as const;
@@ -57,6 +62,29 @@ export function EuropeGridLayers({ toggles, dimmed }: { toggles: LayerToggles; d
   const grid = toggles.europeGrid ? "visible" : "none";
   return (
     <>
+      <Source id="eu-50hertz-zone-src" type="geojson" data="/grid/fiftyhertz-zone.geojson">
+        <Layer
+          id="eu-50hertz-zone-fill"
+          type="fill"
+          layout={{ visibility: grid }}
+          paint={{
+            "fill-color": "#ea580c",
+            "fill-opacity": dimmed ? 0.015 : 0.035,
+          }}
+        />
+        <Layer
+          id="eu-50hertz-zone-border"
+          type="line"
+          layout={{ visibility: grid }}
+          paint={{
+            "line-color": "#ea580c",
+            "line-width": 1.1,
+            "line-dasharray": [4, 3],
+            "line-opacity": dimmed ? 0.14 : 0.32,
+          }}
+        />
+      </Source>
+
       <Source id="eu-projects-src" type="geojson" data="/grid/projects.geojson">
         <Layer
           id={EUROPE_LAYER_IDS.projects}
@@ -68,49 +96,88 @@ export function EuropeGridLayers({ toggles, dimmed }: { toggles: LayerToggles; d
             visibility: toggles.europeGrid && toggles.inactiveLines ? "visible" : "none",
           }}
           paint={{
-            "line-color": "#7b8491",
-            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1, 9, 2.2],
+            "line-color": "#94a3b8",
+            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.8, 9, 1.7],
             "line-dasharray": [2.2, 2.2],
-            "line-opacity": 0.7,
+            "line-opacity": 0.22,
           }}
         />
       </Source>
 
       <Source id="eu-lines-src" type="geojson" data="/grid/lines.geojson">
+        {/* Connected partner European grids: intentionally lighter so Elia BE + 50Hertz stand out */}
         <Layer
           id={EUROPE_LAYER_IDS.lines220}
           type="line"
-          filter={["==", ["get", "kv"], 220]}
+          filter={["all", ["==", ["get", "kv"], 220], ["!=", ["get", "fifty_hertz"], true]]}
           layout={{ "line-cap": "round", "line-join": "round", visibility: grid }}
           paint={{
-            "line-color": "#3d7bd9",
-            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.6, 8, 1.4, 11, 2.2],
-            "line-opacity": dimmed ? 0.3 : 0.7,
+            "line-color": "#6b8fbf",
+            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.45, 8, 1.0, 11, 1.5],
+            "line-opacity": dimmed ? 0.09 : 0.18,
           }}
         />
         <Layer
           id={EUROPE_LAYER_IDS.lines380}
           type="line"
-          filter={["!=", ["get", "kv"], 220]}
+          filter={["all", ["!=", ["get", "kv"], 220], ["!=", ["get", "fifty_hertz"], true]]}
           layout={{ "line-cap": "round", "line-join": "round", visibility: grid }}
           paint={{
-            "line-color": "#1660ca",
-            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.9, 8, 2, 11, 3.2],
-            "line-opacity": dimmed ? 0.35 : 0.82,
+            "line-color": "#4b78b8",
+            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.65, 8, 1.4, 11, 2.2],
+            "line-opacity": dimmed ? 0.12 : 0.25,
+          }}
+        />
+        {/* 50Hertz Transmission (Elia Group DE) — highlighted alongside Elia Belgium */}
+        <Layer
+          id={EUROPE_LAYER_IDS.lines50Hz220}
+          type="line"
+          filter={["all", ["==", ["get", "kv"], 220], ["==", ["get", "fifty_hertz"], true]]}
+          layout={{ "line-cap": "round", "line-join": "round", visibility: grid }}
+          paint={{
+            "line-color": "#f97316",
+            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 0.85, 8, 1.7, 11, 2.6],
+            "line-opacity": dimmed ? 0.3 : 0.72,
+          }}
+        />
+        <Layer
+          id={EUROPE_LAYER_IDS.lines50Hz380}
+          type="line"
+          filter={["all", ["!=", ["get", "kv"], 220], ["==", ["get", "fifty_hertz"], true]]}
+          layout={{ "line-cap": "round", "line-join": "round", visibility: grid }}
+          paint={{
+            "line-color": "#ea580c",
+            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.2, 8, 2.3, 11, 3.5],
+            "line-opacity": dimmed ? 0.35 : 0.85,
           }}
         />
       </Source>
 
       <Source id="eu-hvdc-src" type="geojson" data="/grid/hvdc.geojson">
+        {/* Partner European HVDC interconnectors: lighter so Elia Group links stand out */}
         <Layer
           id={EUROPE_LAYER_IDS.hvdc}
           type="line"
+          filter={["!=", ["get", "elia_group"], true]}
           layout={{ "line-cap": "butt", "line-join": "round", visibility: grid }}
           paint={{
-            "line-color": "#694daf",
-            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.4, 8, 2.5, 11, 3.6],
+            "line-color": "#7c6ca8",
+            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.0, 8, 1.8, 11, 2.5],
             "line-dasharray": [4, 2, 1, 2],
-            "line-opacity": 0.95,
+            "line-opacity": dimmed ? 0.16 : 0.32,
+          }}
+        />
+        {/* Elia Group HVDC interconnectors (Nemo Link, ALEGrO, Kontek) */}
+        <Layer
+          id={EUROPE_LAYER_IDS.hvdcElia}
+          type="line"
+          filter={["==", ["get", "elia_group"], true]}
+          layout={{ "line-cap": "butt", "line-join": "round", visibility: grid }}
+          paint={{
+            "line-color": "#6d28d9",
+            "line-width": ["interpolate", ["linear"], ["zoom"], 4, 1.6, 8, 2.7, 11, 3.8],
+            "line-dasharray": [4, 2, 1, 2],
+            "line-opacity": dimmed ? 0.4 : 0.88,
           }}
         />
       </Source>
@@ -120,12 +187,30 @@ export function EuropeGridLayers({ toggles, dimmed }: { toggles: LayerToggles; d
           id={EUROPE_LAYER_IDS.substations}
           type="circle"
           minzoom={6.5}
+          filter={["!=", ["get", "fifty_hertz"], true]}
           layout={{ visibility: toggles.europeGrid && toggles.substations ? "visible" : "none" }}
           paint={{
-            "circle-radius": ["interpolate", ["linear"], ["zoom"], 6.5, 1.6, 9, 2.8, 11, 4.4],
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 6.5, 1.3, 9, 2.3, 11, 3.6],
             "circle-color": "#ffffff",
-            "circle-stroke-color": "#131b27",
-            "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6.5, 0.8, 9, 1.4],
+            "circle-stroke-color": "#475569",
+            "circle-opacity": 0.35,
+            "circle-stroke-opacity": 0.25,
+            "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6.5, 0.7, 9, 1.2],
+          }}
+        />
+        <Layer
+          id={EUROPE_LAYER_IDS.substations50Hz}
+          type="circle"
+          minzoom={6.5}
+          filter={["==", ["get", "fifty_hertz"], true]}
+          layout={{ visibility: toggles.europeGrid && toggles.substations ? "visible" : "none" }}
+          paint={{
+            "circle-radius": ["interpolate", ["linear"], ["zoom"], 6.5, 1.8, 9, 3.0, 11, 4.4],
+            "circle-color": "#ffffff",
+            "circle-stroke-color": "#ea580c",
+            "circle-opacity": 0.92,
+            "circle-stroke-opacity": 0.92,
+            "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 6.5, 1.0, 9, 1.6],
           }}
         />
       </Source>
@@ -134,6 +219,7 @@ export function EuropeGridLayers({ toggles, dimmed }: { toggles: LayerToggles; d
         <Layer
           id={EUROPE_LAYER_IDS.plants}
           type="circle"
+          filter={["!=", ["get", "fifty_hertz"], true]}
           layout={{ visibility: toggles.plants ? "visible" : "none" }}
           paint={{
             "circle-radius": [
@@ -141,16 +227,41 @@ export function EuropeGridLayers({ toggles, dimmed }: { toggles: LayerToggles; d
               ["linear"],
               ["get", "mw"],
               100,
-              2.5,
+              2.0,
               1000,
-              4.5,
+              3.8,
               4000,
-              8,
+              6.8,
             ],
             "circle-color": FUEL_EXPR,
-            "circle-opacity": dimmed ? 0.45 : 0.9,
+            "circle-opacity": dimmed ? 0.16 : 0.32,
+            "circle-stroke-opacity": 0.28,
             "circle-stroke-color": "#ffffff",
             "circle-stroke-width": 1,
+          }}
+        />
+        <Layer
+          id={EUROPE_LAYER_IDS.plants50Hz}
+          type="circle"
+          filter={["==", ["get", "fifty_hertz"], true]}
+          layout={{ visibility: toggles.plants ? "visible" : "none" }}
+          paint={{
+            "circle-radius": [
+              "interpolate",
+              ["linear"],
+              ["get", "mw"],
+              100,
+              2.6,
+              1000,
+              4.6,
+              4000,
+              8.0,
+            ],
+            "circle-color": FUEL_EXPR,
+            "circle-opacity": dimmed ? 0.38 : 0.82,
+            "circle-stroke-opacity": 0.85,
+            "circle-stroke-color": "#ffffff",
+            "circle-stroke-width": 1.2,
           }}
         />
       </Source>
@@ -257,7 +368,7 @@ export function EventRadiusLayers({ events, visible }: { events: MapEvent[]; vis
           layout={{ visibility }}
           paint={{
             "fill-color": ["get", "color"],
-            "fill-opacity": ["match", ["get", "precision"], "country", 0.05, "region", 0.08, 0.14],
+            "fill-opacity": ["match", ["get", "precision"], "country", 0.03, "region", 0.05, 0.08],
           }}
         />
         <Layer
@@ -267,7 +378,7 @@ export function EventRadiusLayers({ events, visible }: { events: MapEvent[]; vis
           paint={{
             "line-color": ["get", "color"],
             "line-width": 1.2,
-            "line-opacity": 0.85,
+            "line-opacity": 0.5,
             "line-dasharray": [3, 2],
           }}
         />

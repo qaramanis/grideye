@@ -6,12 +6,14 @@ import {
   Droplets,
   Flame,
   Leaf,
+  Network,
   Sun,
   Wind,
   X,
   Zap,
 } from "lucide-react";
 import { useEffect, useMemo } from "react";
+import Link from "next/link";
 import { Layer, Marker, Source, useMap } from "react-map-gl/maplibre";
 import {
   type ScenarioLine,
@@ -91,6 +93,8 @@ export type LayerToggles = {
   europeGrid: boolean;
   /** The active events, as radius circles (europe-grid-layers.tsx). */
   events: boolean;
+  /** The extreme-weather forecast icons (weather-layers.tsx, wx-forecast-v1). */
+  weather: boolean;
 };
 
 export type CameraTarget = {
@@ -109,6 +113,10 @@ export type InspectedAsset = {
   status: string;
   source: string;
   coords?: string;
+  /** A next step for the item, such as the scenario chat of a forecast. */
+  action?: { label: string; href: string };
+  /** The names of the two fact boxes, when they are not a grid asset's. */
+  labels?: { metric: string; operator: string };
 };
 
 function PlantFuelIcon({ fuel, className = "size-3" }: { fuel: BelgiumPlant["fuel"]; className?: string }) {
@@ -267,11 +275,15 @@ export function AssetInspectorCard({
 
       <div className="mt-2 grid grid-cols-2 gap-1.5 font-mono text-[10.5px]">
         <div className="rounded border border-border bg-background px-2 py-1">
-          <div className="text-[8.5px] uppercase text-muted-foreground">Capacity / kV</div>
+          <div className="text-[8.5px] uppercase text-muted-foreground">
+            {asset.labels?.metric ?? "Capacity / kV"}
+          </div>
           <div className="font-bold text-foreground">{asset.metric}</div>
         </div>
         <div className="rounded border border-border bg-background px-2 py-1">
-          <div className="text-[8.5px] uppercase text-muted-foreground">Operator</div>
+          <div className="text-[8.5px] uppercase text-muted-foreground">
+            {asset.labels?.operator ?? "Operator"}
+          </div>
           <div className="truncate font-bold text-foreground">{asset.operator}</div>
         </div>
       </div>
@@ -280,6 +292,15 @@ export function AssetInspectorCard({
         <span className="truncate">{asset.source}</span>
         {asset.coords ? <span className="shrink-0">{asset.coords}</span> : null}
       </div>
+      {asset.action ? (
+        <Link
+          href={asset.action.href}
+          prefetch={false}
+          className="mt-2 inline-block text-[11px] font-medium text-primary hover:text-primary-hover hover:underline"
+        >
+          {asset.action.label}
+        </Link>
+      ) : null}
     </div>
   );
 }
@@ -439,9 +460,11 @@ export function BelgiumGridLayers({
                       source: customers,
                     });
                   }}
-                  className="cursor-pointer rounded border border-border-strong bg-card px-1.5 py-0.5 font-mono text-[9.5px] font-bold tracking-wider uppercase text-foreground-soft shadow-xs hover:border-primary hover:text-primary"
+                  title={`DSO · ${name}`}
+                  aria-label={`DSO ${name}`}
+                  className="cursor-pointer rounded-full border border-border-strong bg-card p-1 text-foreground-soft shadow-xs hover:border-primary hover:text-primary"
                 >
-                  DSO · {name}
+                  <Network className="size-3" />
                 </button>
               </Marker>
             );
@@ -911,16 +934,13 @@ export function BelgiumGridLayers({
                       coords: `${p.lat.toFixed(3)}°N, ${p.lon.toFixed(3)}°E`,
                     });
                   }}
-                  className={`group flex cursor-pointer items-center gap-1 rounded-full border shadow-xs transition-transform hover:scale-115 ${
-                    isFlagship ? "px-1.5 py-0.5" : "p-1"
+                  aria-label={`${p.name}, ${p.capacity_mw} MW`}
+                  className={`group flex cursor-pointer items-center rounded-full border shadow-xs transition-transform hover:scale-115 ${
+                    isFlagship ? "p-1.5" : "p-1"
                   } ${style.bg}`}
                 >
+                  {/* Icon only (user request, 2026-12-10): the name and MW are in the tooltip and the inspector. */}
                   <PlantFuelIcon fuel={p.fuel} className="size-3 shrink-0" />
-                  {isFlagship ? (
-                    <span className="font-mono text-[9px] font-bold whitespace-nowrap">
-                      {p.name.split(" ")[0]} {p.status === "active" ? `${p.capacity_mw}` : ""}
-                    </span>
-                  ) : null}
                 </button>
               </Marker>
             );
