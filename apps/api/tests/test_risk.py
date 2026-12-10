@@ -257,3 +257,26 @@ def test_redispatch_physics_backfeed_frequency_and_cables():
 
     with pytest.raises(ValueError):
         redispatch.run({"disruption": "interconnector_outage", "interconnector": "Atlantis"})
+
+
+def test_frequency_timeline_and_time_simulation_export(db, client, as_user):
+    from app.risk import dynamics
+
+    # Physics sanity: a bigger loss gives a deeper nadir; frequency recovers once aFRR has replaced the loss.
+    small = dynamics.simulate(500, 1.4e6, 120_000)
+    big = dynamics.simulate(3000, 1.4e6, 120_000)
+    assert big["nadir_hz"] < small["nadir_hz"] < 50 and big["rocof_hz_s"] < small["rocof_hz_s"] < 0
+    assert abs(big["series"][-1]["f_hz"] - 50) < 0.01 and not big["ufls_risk"]
+    h = as_user("pieter.claes")
+    r = client.post("/v1/risk/scenario/redispatch", json={"disruption": "interconnector_outage", "interconnector": "Nemo", "duration_hours": 1}, headers=h)
+    assert r.status_code == 200, r.text
+    ft = r.json()["physics"]["frequency_timeline"]
+    assert ft["version"] == "freq-timeline-v1" and 49.8 < ft["nadir_hz"] < 50 and len(ft["series"]) > 800
+    x = client.post("/v1/risk/scenario/export", json={"disruption": "substation_outage", "bus_id": 853, "duration_hours": 1}, headers=h)
+    assert x.status_code == 200, x.text
+    pack = x.json()
+    assert pack["contract"] == "grid-timeline-input-v1" and pack["event"]["lost_bus_indices"]
+    nb, ng = len(pack["network"]["buses"]), len(pack["generators"])
+    hr = pack["hours"][0]
+    assert len(hr["base"]["load_mw"]) == nb and len(hr["scenario"]["p_market_mw"]) == ng
+    assert len(hr["scenario"]["flow_mw"]) == len(pack["network"]["branches"]) and pack["reserves"]["fcr_mw"] == 3000

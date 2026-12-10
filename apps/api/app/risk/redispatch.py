@@ -43,6 +43,7 @@ from sqlalchemy.orm import Session
 
 from ..infra import load_allocation
 from ..infra.network import BASE_MVA, _km, network, station_buses
+from . import dynamics
 
 log = logging.getLogger(__name__)
 
@@ -819,7 +820,16 @@ def solve(case: Case, ev: Event | None = None, month: int | None = None) -> dict
         "redispatch_up_by_tso_mw": {t: float((up * (g_tso == t)).sum()) for t in ("Elia", "50Hertz", "other")},
         "hvdc_change_mw": link_change,
         "shed_by_country_mw": shed_cc, "island_unserved_by_country_mw": island_cc, "market_shortfall_mw": shortfall,
+        # Arrays for the time-simulation export: per generator row and per bus.
+        "p_market": p_market, "up": up, "dn": dn, "cap_after": cap, "load_after": load_live, "ext_after": ext,
+        "shed_bus": _scatter(live, shed, n), "lost_bus": lost_bus,
     }
+
+
+def _scatter(idx: np.ndarray, vals: np.ndarray, n: int) -> np.ndarray:
+    out = np.zeros(n)
+    out[idx] = vals
+    return out
 
 
 def _backfeed(case: Case, load: np.ndarray, lost_bus: np.ndarray, p: np.ndarray) -> tuple[np.ndarray, float]:
@@ -1082,6 +1092,7 @@ def run(params: dict, db: Session | None = None, top: int = 15, n_hours: int = 6
             "backfed_mw": scen["backfed_mw"], "infeed_loss_mw": scen["infeed_loss_mw"],
             "n1_lines_base": len(base["n1_lines"]), "n1_lines_scenario": len(scen["n1_lines"] - ev.open_branches),
             "n1_new_lines": len(scen["n1_lines"] - base["n1_lines"] - ev.open_branches),
+            "ek_mws": dynamics.kinetic_energy_mws(case.g_group, case.g_p0), "model_load_mw": float(case.load.sum()),
         })
 
     def med(key: str) -> float:
@@ -1117,6 +1128,8 @@ def run(params: dict, db: Session | None = None, top: int = 15, n_hours: int = 6
     }
     spread = {k: _pct([h[k] for h in per_hour]) for k in ("redispatch_mw", "redispatch_eur_h", "curtailment_mw", "co2_t_h", "unserved_mw")}
     loss = med("infeed_loss_mw")
+    ref = min(per_hour, key=lambda h: abs(h["infeed_loss_mw"] - loss))  # the hour whose loss is the median one
+    timeline = dynamics.simulate(loss, ref["ek_mws"], ref["model_load_mw"]) if abs(loss) >= 1 else None
     physics = {
         "unserved_mw": {"with_backfeed": round(max(0.0, med("unserved_mw")), 1), "without_backfeed": round(max(0.0, med("unserved_no_backfeed_mw")), 1),
                         "backfed_mw": round(med("backfed_mw"), 1),
@@ -1127,6 +1140,8 @@ def run(params: dict, db: Session | None = None, top: int = 15, n_hours: int = 6
                       "definition": ("Quasi-steady frequency after the sudden loss (MW of generation and imports lost minus load lost), with Continental Europe's "
                                      "FCR of 3,000 MW at 200 mHz (15,000 MW/Hz, SOGL); load self-regulation ignored. The nadir in the first seconds is lower and is not modelled. "
                                      "A loss within the 3,000 MW reference incident is covered by FCR without load shedding.")},
+        "frequency_timeline": ({k: v for k, v in timeline.items() if k != "series"} | {"hour": ref["t"], "series_every_s": 1, "series": timeline["series"]})
+        if timeline else None,
         "n1_margin": {"lines_above_pct": N1_SHARE_PCT, "base_lines": int(med("n1_lines_base")), "scenario_lines": int(med("n1_lines_scenario")),
                       "new_lines": int(med("n1_new_lines")),
                       "definition": f"Lines in BE, NL, LU and DE loaded above {N1_SHARE_PCT:g}% of their rating after redispatch (median hour): a proxy for lines that may not survive the next outage (N-1)."},
@@ -1246,6 +1261,80 @@ def validate(db: Session | None, n_hours: int = 6) -> dict:
         "targets": {"lines_over_rating_after_redispatch": 0, "border_sign_agreement_pct": ">= 80",
                     "de_redispatch_reference_mw": "about 3,400 MW average (30.3 TWh in 2025, Bundesnetzagentur; all German congestion management)"},
         "definition": "Base-case checks: model flows on each border before redispatch vs observed physical flows (Energy-Charts / ENTSO-E), lines over their rating before and after redispatch, and the redispatch the model needs.",
+    }
+
+
+#: Typical ramp rates (% of rated power per minute) and minimum stable output (% of rating) by fuel: planning values
+#: (Agora Energiewende "Flexibility in thermal power plants" 2017; IEA). For a time simulation, not for dispatch here.
+RAMP_PCT_PER_MIN = {"nuclear": 2.0, "coal": 3.0, "gas": 8.0, "oil": 10.0, "hydro": 50.0, "biomass": 3.0, "other": 5.0,
+                    "wind_onshore": 100.0, "wind_offshore": 100.0, "solar": 100.0, "storage": 100.0}
+MIN_STABLE_PCT = {"nuclear": 50.0, "coal": 35.0, "gas": 40.0, "oil": 30.0, "hydro": 10.0, "biomass": 40.0, "other": 30.0,
+                  "wind_onshore": 0.0, "wind_offshore": 0.0, "solar": 0.0, "storage": 0.0}
+EXPORT_CONTRACT = "grid-timeline-input-v1"
+
+
+def _r(a: np.ndarray, nd: int = 1) -> list[float]:
+    return [round(float(v), nd) for v in a]
+
+
+def export(params: dict, db: Session | None = None, n_hours: int = 6) -> dict:
+    """Everything a time simulation needs for one scenario (``grid-timeline-input-v1``): the network, the generator rows
+    with their dynamic parameters, the disruption resolved to network elements, and per observed hour the base and the
+    scenario state (market response, redispatch, load shed, flows). Arrays are indexed like ``network.buses`` /
+    ``network.lines`` / ``generators`` (position in the list, not the id)."""
+    net = network()
+    point_loads = load_allocation.data_centre_loads(load_allocation.data_centre_rows(db)) if db is not None else []
+    snaps = snapshots(db, n=n_hours)
+    tso = _bus_tso()
+    hours = []
+    gens = None
+    ev_out = None
+    for s in snaps:
+        case = _case(s, point_loads)
+        month = int(s.t[5:7]) if len(s.t) >= 7 else None
+        base = _solve_cached(s, case, month)
+        ev = to_event(params, case)
+        scen = solve(case, ev, month)
+        if gens is None:
+            gens = [{"bus_index": int(case.g_bus[i]), "country": str(case.g_cc[i]), "group": str(case.g_group[i]), "capacity_mw": round(float(case.g_cap[i]), 1),
+                     "marginal_cost_eur_mwh": MARGINAL_COST[case.g_group[i]], "inertia_h_s": dynamics.INERTIA_H_S.get(case.g_group[i], 0.0),
+                     "ramp_pct_per_min": RAMP_PCT_PER_MIN.get(case.g_group[i], 5.0), "min_stable_pct": MIN_STABLE_PCT.get(case.g_group[i], 0.0),
+                     "up_availability": UP_AVAILABILITY.get(case.g_group[i], 0.0)} for i in range(len(case.g_bus))]
+            ev_out = {"open_branch_indices": sorted(int(k) for k in ev.open_branches), "lost_bus_indices": sorted(int(net.idx[b]) for b in ev.lost_buses if b in net.idx),
+                      "capacity_lost_mw": {int(i): round(v, 1) for i, v in ev.cap_loss.items()}, "import_lost_mw": {int(b): round(v, 1) for b, v in ev.ext_loss.items()},
+                      "extra_load_mw": {int(b): round(v, 1) for b, v in ev.extra_load.items()}, "rating_factor": {int(k): v for k, v in ev.rating_factor.items()},
+                      "demand_factor": ev.demand_factor, "output_factor": ev.output_factor, "shared_loss_mw": ev.shared_loss_mw, "notes": ev.notes}
+        hours.append({
+            "t": s.t, "label": s.label, "origin": s.origin,
+            "base": {"load_mw": _r(case.load), "import_mw": _r(case.ext), "p_mw": _r(case.g_p0), "redispatch_up_mw": _r(base["up"]), "redispatch_down_mw": _r(base["dn"]),
+                     "flow_mw": _r(base["flows"]), "kinetic_energy_mws": round(dynamics.kinetic_energy_mws(case.g_group, case.g_p0))},
+            "scenario": {"load_mw": _r(scen["load_after"]), "import_mw": _r(scen["ext_after"]), "p_market_mw": _r(scen["p_market"]), "capacity_mw": _r(scen["cap_after"]),
+                         "redispatch_up_mw": _r(scen["up"]), "redispatch_down_mw": _r(scen["dn"]), "shed_mw": _r(scen["shed_bus"]),
+                         "bus_lost": [bool(v) for v in scen["lost_bus"]], "flow_before_redispatch_mw": _r(scen["pre_flows"]), "flow_mw": _r(scen["flows"]),
+                         "infeed_loss_mw": round(scen["infeed_loss_mw"], 1), "backfed_mw": round(scen["backfed_mw"], 1),
+                         "unserved_mw": round(scen["shed_mw"] + scen["island_unserved_mw"], 1), "redispatch_eur_h": round(scen["redispatch_eur_h"])},
+        })
+    season = {m: (WINTER_RATING if m in (11, 12, 1, 2, 3) else 1.0) for m in range(1, 13)}
+    return {
+        "contract": EXPORT_CONTRACT, "engine": VERSION, "data_origin": "model", "params": params, "base_mva": BASE_MVA, "f0_hz": dynamics.F0,
+        "network": {
+            "source": "PyPSA-Eur OSM prebuilt network (grid-osm-v1, ODbL)",
+            "buses": [{"id": int(b), "name": net.buses[b]["name"], "country": net.buses[b].get("country"), "tso": str(tso[i]), "kv": net.buses[b].get("kv"),
+                       "lat": net.buses[b]["lat"], "lon": net.buses[b]["lon"]} for i, b in enumerate(net.bus_ids)],
+            "branches": [net.branch_info(k) | {"from_index": int(net.f[k]), "to_index": int(net.t[k]), "x_pu": round(float(net.x[k]), 6),
+                                               "limited": bool(np.isfinite(net.rating[k]) and (net.country[net.f[k]] in CORE or net.country[net.t[k]] in CORE))}
+                         for k in range(net.m)],
+            "hvdc_links": [{"from_index": int(a), "to_index": int(b), "mw": mw, "name": name} for a, b, mw, name in _links()],
+            "rating_season_factor_by_month": season,
+        },
+        "generators": gens or [], "event": ev_out, "hours": hours,
+        "reserves": {"fcr_mw": dynamics.FCR_MW, "fcr_full_at_hz": dynamics.FCR_FULL_HZ, "fcr_full_within_s": 30, "afrr_full_activation_s": dynamics.AFRR_FAT_S,
+                     "mfrr_full_activation_s": dynamics.MFRR_FAT_S, "load_self_regulation_per_hz": dynamics.LOAD_SELF_REG_PER_HZ,
+                     "continental_europe_load_mw": dynamics.CE_LOAD_MW, "ufls_starts_hz": dynamics.UFLS_HZ,
+                     "sources": "SOGL (EU) 2017/1485 Annex V and Art. 153-158; NC ER (EU) 2017/2196; PICASSO/MARI FAT 5 / 12.5 min"},
+        "units": {"power": "MW", "flow": "MW, positive from from_index to to_index", "x_pu": f"per unit on {BASE_MVA:g} MVA", "inertia_h_s": "s on rated MVA",
+                  "kinetic_energy_mws": "MWs (H x MVA online)", "ramp": "% of rated power per minute"},
+        "assumptions": ASSUMPTIONS + dynamics.ASSUMPTIONS, "limitations": LIMITATIONS,
     }
 
 
