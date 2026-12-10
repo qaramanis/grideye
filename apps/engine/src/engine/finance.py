@@ -9,8 +9,8 @@ Rules (CLAUDE.md §7 & §11):
 * Stateless, deterministic Python only — no LLM arithmetic, no invented probabilities.
 * Expected exposure `Σ w_i * ΔNPV_i` is computed ONLY when the caller passes explicit user
   weights summing to 1.0 (weights not summing to 1.0 are rejected with HTTP 422).
-* Exact discounted present value of mitigation spend is used for BCR so
-  `benefit_cost_ratio > 1.0` holds if and only if `net_npv_gain_m_eur > 0`.
+* Mitigation decisions use unrounded discounted values. The reported BCR and
+  reported net benefit are rounded independently.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import json
 import math
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from engine.delay import KIND_SCREENING_DEFAULTS, ProjectKind
 from engine.models import (
@@ -28,6 +28,7 @@ from engine.models import (
     SOURCE_REQUEST,
     Assumption,
     EngineResponse,
+    reject_boolean_input,
 )
 
 FINANCE_MODEL_VERSION = "delay-cost-v1"
@@ -44,6 +45,7 @@ class WeightedCaseInput(BaseModel):
     """One user-weighted scenario case for expected financial exposure."""
 
     model_config = ConfigDict(extra="forbid")
+    _reject_booleans = field_validator("*", mode="before")(reject_boolean_input)
 
     name: str = Field(min_length=1, max_length=80)
     weight: float = Field(ge=0.0, le=1.0, description="Explicit user weight in [0, 1].")
@@ -57,6 +59,7 @@ class FinanceCompareRequest(BaseModel):
     """Input payload for POST /v1/finance/compare (`delay-cost-v1`)."""
 
     model_config = ConfigDict(extra="forbid")
+    _reject_booleans = field_validator("*", mode="before")(reject_boolean_input)
 
     project_kind: ProjectKind = Field(
         default="onshore_line",
@@ -278,13 +281,13 @@ def _capex_breakdown(
     delay_months: float,
     delay_cost_m_eur_per_month: float,
     mitigation_cost_m_eur: float,
-) -> CapexBreakdown:
+) -> tuple[CapexBreakdown, float]:
     equip_shock = capex_m_eur * (equipment_share_pct / 100.0) * (equipment_price_shock_pct / 100.0)
     delay_carrying = delay_months * delay_cost_m_eur_per_month
     total = capex_m_eur + equip_shock + delay_carrying + mitigation_cost_m_eur
     overrun = total - capex_m_eur
     overrun_pct = (overrun / capex_m_eur * 100.0) if capex_m_eur > 0.0 else 0.0
-    return CapexBreakdown(
+    breakdown = CapexBreakdown(
         baseline_capex_m_eur=round(capex_m_eur, 2),
         equipment_shock_m_eur=round(equip_shock, 2),
         delay_carrying_m_eur=round(delay_carrying, 2),
@@ -293,6 +296,7 @@ def _capex_breakdown(
         overrun_m_eur=round(overrun, 2),
         overrun_pct=round(overrun_pct, 1),
     )
+    return breakdown, total
 
 
 def _cash_flows(
@@ -330,8 +334,8 @@ def _eval_case(
     equipment_price_shock_pct: float,
     disruption_cost_m_eur: float,
     mitigation_cost_m_eur: float,
-) -> ScenarioOutcome:
-    bd = _capex_breakdown(
+) -> tuple[ScenarioOutcome, float]:
+    bd, exact_capex = _capex_breakdown(
         capex_m_eur=capex_m_eur,
         equipment_share_pct=equipment_share_pct,
         equipment_price_shock_pct=equipment_price_shock_pct,
@@ -350,7 +354,12 @@ def _eval_case(
     )
     rate = discount_rate_pct / 100.0
     case_irr = irr(flows)
-    return ScenarioOutcome(
+    # Keep the existing screening cash-flow presentation and timing. Use the same
+    # schedule with unrounded CAPEX for decision calculations.
+    exact_flows = flows.copy()
+    exact_flows[:construction_years] = [-(exact_capex / construction_years)] * construction_years
+    exact_npv = npv(rate, exact_flows) - disruption_cost_m_eur
+    outcome = ScenarioOutcome(
         label=label,
         delay_months=delay_months,
         equipment_price_shock_pct=equipment_price_shock_pct,
@@ -362,6 +371,7 @@ def _eval_case(
         capex_breakdown=bd,
         cash_flows_m_eur=[round(f, 2) for f in flows],
     )
+    return outcome, exact_npv
 
 
 def compare_finance(req: FinanceCompareRequest) -> FinanceCompareResponse:
@@ -462,7 +472,7 @@ def compare_finance(req: FinanceCompareRequest) -> FinanceCompareResponse:
         ]
     )
 
-    baseline = _eval_case(
+    baseline, _ = _eval_case(
         label="Baseline (on schedule)",
         capex_m_eur=capex,
         annual_revenue_m_eur=revenue,
@@ -479,7 +489,7 @@ def compare_finance(req: FinanceCompareRequest) -> FinanceCompareResponse:
         mitigation_cost_m_eur=0.0,
     )
 
-    unmitigated = _eval_case(
+    unmitigated, unmitigated_npv = _eval_case(
         label="Unmitigated Risk",
         capex_m_eur=capex,
         annual_revenue_m_eur=revenue,
@@ -507,7 +517,7 @@ def compare_finance(req: FinanceCompareRequest) -> FinanceCompareResponse:
     )
     mit_disruption = round(req.disruption_cost_m_eur * (1.0 - delay_cut), 2)
 
-    mitigated = _eval_case(
+    mitigated, _ = _eval_case(
         label="Mitigated Case",
         capex_m_eur=capex,
         annual_revenue_m_eur=revenue,
@@ -523,7 +533,7 @@ def compare_finance(req: FinanceCompareRequest) -> FinanceCompareResponse:
         disruption_cost_m_eur=mit_disruption,
         mitigation_cost_m_eur=mit_cost,
     )
-    mit_no_spend = _eval_case(
+    _, gross_mitigated_npv = _eval_case(
         label="Mitigated (gross before spend)",
         capex_m_eur=capex,
         annual_revenue_m_eur=revenue,
@@ -540,23 +550,31 @@ def compare_finance(req: FinanceCompareRequest) -> FinanceCompareResponse:
         mitigation_cost_m_eur=0.0,
     )
 
-    pv_mit_cost = round(mit_no_spend.npv_m_eur - mitigated.npv_m_eur, 2)
-    gross_avoided = round(mit_no_spend.npv_m_eur - unmitigated.npv_m_eur, 1)
-    net_gain = round(mitigated.npv_m_eur - unmitigated.npv_m_eur, 1)
-    bcr = round(gross_avoided / pv_mit_cost, 2) if pv_mit_cost > 0.0 else None
+    # Mitigation CAPEX is spread across construction years in the legacy model.
+    # Discount it directly to avoid subtracting two nearly equal project NPVs.
+    pv_mit_cost = mit_cost * (sum((1 + discount / 100) ** -year for year in range(build)) / build)
+    gross_avoided = gross_mitigated_npv - unmitigated_npv
+    net_gain = gross_avoided - pv_mit_cost
+    bcr = gross_avoided / pv_mit_cost if pv_mit_cost > 0.0 else None
+    if bcr is not None and not math.isfinite(bcr):
+        bcr = None
 
-    if mit_cost <= 0.0:
-        mit_reason = "No mitigation spend specified; provide mitigation_cost_m_eur for BCR."
+    if bcr is None:
+        mit_reason = (
+            "No mitigation spend specified; provide mitigation_cost_m_eur for BCR."
+            if mit_cost == 0.0
+            else "Mitigation benefit-cost ratio exceeds the supported numerical range."
+        )
         recommended = False
     elif net_gain > 0.0:
         mit_reason = (
-            f"Mitigation spend of EUR {mit_cost:.1f}m (PV EUR {pv_mit_cost:.1f}m) improves "
+            f"Mitigation spend of EUR {mit_cost:.6g}m (PV EUR {pv_mit_cost:.6g}m) improves "
             f"risk-case NPV by +{net_gain:.1f} EUR m (discounted BCR {bcr:.2f}x)."
         )
         recommended = True
     else:
         mit_reason = (
-            f"Mitigation spend of EUR {mit_cost:.1f}m (PV EUR {pv_mit_cost:.1f}m) exceeds "
+            f"Mitigation spend of EUR {mit_cost:.6g}m (PV EUR {pv_mit_cost:.6g}m) exceeds "
             f"avoided NPV loss by {abs(net_gain):.1f} EUR m (discounted BCR {bcr:.2f}x)."
         )
         recommended = False
@@ -582,7 +600,7 @@ def compare_finance(req: FinanceCompareRequest) -> FinanceCompareResponse:
         exp_npv = exp_delta = exp_overrun = 0.0
         for wc in req.weighted_cases:
             # Unmitigated exposure cases never inherit mitigation_cost_m_eur.
-            oc = _eval_case(
+            oc, _ = _eval_case(
                 label=wc.name,
                 capex_m_eur=capex,
                 annual_revenue_m_eur=revenue,
@@ -647,7 +665,7 @@ def compare_finance(req: FinanceCompareRequest) -> FinanceCompareResponse:
             continue
         for pct in (-20, -10, 10, 20):
             factor = 1.0 + pct / 100.0
-            s_out = _eval_case(
+            s_out, _ = _eval_case(
                 label="sens",
                 capex_m_eur=capex * factor if var_name == "capex_m_eur" else capex,
                 annual_revenue_m_eur=(
@@ -673,7 +691,7 @@ def compare_finance(req: FinanceCompareRequest) -> FinanceCompareResponse:
                 )
             )
     for delta_pt in (-1.0, 1.0):
-        s_out = _eval_case(
+        s_out, _ = _eval_case(
             label="sens",
             capex_m_eur=capex,
             annual_revenue_m_eur=revenue,
@@ -710,12 +728,12 @@ def compare_finance(req: FinanceCompareRequest) -> FinanceCompareResponse:
         delta_unmitigated_vs_baseline=delta,
         mitigation_analysis=MitigationAnalysis(
             mitigation_cost_m_eur=round(mit_cost, 2),
-            pv_mitigation_cost_m_eur=pv_mit_cost,
+            pv_mitigation_cost_m_eur=round(pv_mit_cost, 2) or pv_mit_cost,
             delay_reduction_pct=round(req.mitigation_delay_reduction_pct, 1),
             equip_reduction_pct=round(req.mitigation_equip_reduction_pct, 1),
-            avoided_npv_loss_m_eur=gross_avoided,
-            net_npv_gain_m_eur=net_gain,
-            benefit_cost_ratio=bcr,
+            avoided_npv_loss_m_eur=round(gross_avoided, 1),
+            net_npv_gain_m_eur=round(net_gain, 1),
+            benefit_cost_ratio=round(bcr, 2) if bcr is not None else None,
             recommended=recommended,
             reason=mit_reason,
         ),

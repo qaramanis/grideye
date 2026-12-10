@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Annotated, Any, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from engine.financial_analysis import disruption_reference as reference
 from engine.financial_analysis.disruption_sensitivity import (
@@ -32,11 +32,12 @@ from engine.financial_analysis.macro_data import BORROWING_SERIES, FORECAST_SERI
 from engine.financial_analysis.risk import RISK_VERSION, calculate_risk_exposure, compare_mitigation
 from engine.financial_analysis.valuation import (
     VALUATION_MODEL_VERSION,
+    _evaluate_with_unrounded_delta,
     cash_flow_schedule,
-    evaluate_scenario_assumptions,
     npv,
+    validate_finite_results,
 )
-from engine.models import Assumption, EngineResponse
+from engine.models import Assumption, EngineResponse, reject_boolean_input
 from engine.scenario.costs import CostItem
 from engine.scenario.run import DelayFinance, ScenarioOutputs, ScenarioRunResponse
 from engine.scenario.spec import ScenarioType, spec_hash
@@ -54,6 +55,8 @@ class _Model(BaseModel):
 
 
 class ProjectInputs(_Model):
+    _reject_booleans = field_validator("*", mode="before")(reject_boolean_input)
+
     valuation_perspective: Literal["full_project", "forward_looking"] | None = None
     capex_m_eur: Nonnegative | None = None
     approved_capex_m_eur: Annotated[float, Field(gt=0)] | None = None
@@ -116,6 +119,10 @@ class ProjectProfile(_Model):
 
 
 class CostOfDisruptionRequest(_Model):
+    _reject_booleans = field_validator(
+        "residual_project_npv_loss_m_eur", "event_probability_pct", mode="before"
+    )(reject_boolean_input)
+
     scenario: ScenarioRunResponse
     as_of: date = date.fromisoformat(reference.REFERENCE_VINTAGE)
     project_assumptions: ProjectProfile | None = None
@@ -376,7 +383,7 @@ def _valuation(
     analysis: _Analysis,
     project: ProjectMetrics,
     delay: float,
-) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None, float | None]:
     data = analysis.values()
     perspective = data.get("valuation_perspective", "forward_looking")
     if "valuation_perspective" not in data:
@@ -391,7 +398,7 @@ def _valuation(
             missing,
             "Supply project assumptions or explicitly select a mock profile.",
         )
-        return [], None
+        return [], None, None
 
     params = {name: data[name] for name in required}
     params.update(valuation_perspective=perspective, delay_months=delay)
@@ -431,7 +438,7 @@ def _valuation(
         "derived",
         "Other incremental CAPEX plus explicitly specified equipment uplift",
     )
-    result = evaluate_scenario_assumptions(params)
+    result, delta = _evaluate_with_unrounded_delta(params)
     project.valuation = {key: value for key, value in result.items() if key != "sensitivity"}
     project.capex_exposure = result["budget_exposure"]
     project.delay_carrying_m_eur = result["capex_breakdown"]["delay_expenditure_m_eur"]
@@ -449,7 +456,7 @@ def _valuation(
         start = max(1, build) + months / 12
         revenue_pvs.append(npv(rate, annual, [start + y for y in range(len(annual))]))
     project.deferred_revenue_pv_loss_m_eur = revenue_pvs[0] - revenue_pvs[1]
-    return list(result["sensitivity"]), before_uplift
+    return list(result["sensitivity"]), before_uplift, -delta
 
 
 def _financing(analysis: _Analysis, project: ProjectMetrics) -> None:
@@ -518,10 +525,11 @@ def _financing(analysis: _Analysis, project: ProjectMetrics) -> None:
         )
 
 
-def _risk(req: CostOfDisruptionRequest, analysis: _Analysis, project: ProjectMetrics) -> None:
+def _risk(
+    req: CostOfDisruptionRequest, analysis: _Analysis, project: ProjectMetrics, loss: float
+) -> None:
     if project.valuation is None:
         return
-    loss = -project.valuation["delta_vs_baseline"]["npv_m_eur"]
     basis = f"{project.valuation['valuation_perspective']} project NPV loss"
     probability = req.event_probability_pct
     cases: list[dict[str, Any]] = [
@@ -739,10 +747,10 @@ def analyze_cost_of_disruption(req: CostOfDisruptionRequest) -> CostOfDisruption
             project=req.project_assumptions,
             overrides=req.overrides,
         )
-        sensitivity, sensitivity_inputs = _valuation(analysis, project, delay)
-        if project.valuation is not None:
+        sensitivity, sensitivity_inputs, loss = _valuation(analysis, project, delay)
+        if loss is not None:
             _financing(analysis, project)
-            _risk(req, analysis, project)
+            _risk(req, analysis, project, loss)
             versions += [VALUATION_MODEL_VERSION, RISK_VERSION]
             if project.funding or project.interest:
                 versions.append(FINANCING_VERSION)
@@ -799,7 +807,7 @@ def analyze_cost_of_disruption(req: CostOfDisruptionRequest) -> CostOfDisruption
     }
     if req.sensitivity_options.model_fields_set:
         digest_input["sensitivity_options"] = req.sensitivity_options.model_dump(mode="json")
-    return CostOfDisruptionResponse(
+    result = CostOfDisruptionResponse(
         status=status,
         scenario_type=scenario.type,
         scenario_spec_hash=scenario.spec_hash,
@@ -824,3 +832,5 @@ def analyze_cost_of_disruption(req: CostOfDisruptionRequest) -> CostOfDisruption
         limitations=list(dict.fromkeys([*analysis.limitations, *scenario.notes])),
         model_versions=list(dict.fromkeys([*versions, SENSITIVITY_VERSION])),
     )
+    validate_finite_results(result.model_dump())
+    return result

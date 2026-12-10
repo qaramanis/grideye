@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from engine.financial_analysis.department_reports import (
     DepartmentReportsRequest,
@@ -37,19 +37,31 @@ from engine.financial_analysis.risk import (
 from engine.financial_analysis.valuation import (
     calculate_capex_exposure,
     evaluate_scenario_assumptions,
+    validate_finite_results,
 )
 from engine.models import (
     ILLUSTRATIVE_SCREENING_DEFAULT,
     SOURCE_REQUEST,
     Assumption,
     EngineResponse,
+    reject_boolean_input,
 )
 
 router = APIRouter(prefix="/v1/financial-analysis", tags=["financial-analysis"])
 
 
 def _validation_error(exc: Exception) -> HTTPException:
-    return HTTPException(status_code=422, detail=str(exc))
+    detail = (
+        "Calculation exceeds numerical range. Check input scale, discount rate and horizon."
+        if isinstance(exc, ArithmeticError)
+        else str(exc)
+    )
+    return HTTPException(status_code=422, detail=detail)
+
+
+class _FinancialRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    _reject_booleans = field_validator("*", mode="before")(reject_boolean_input)
 
 
 @router.post(
@@ -60,7 +72,7 @@ def _validation_error(exc: Exception) -> HTTPException:
 def post_cost_of_disruption(body: CostOfDisruptionRequest) -> CostOfDisruptionResponse:
     try:
         return analyze_cost_of_disruption(body)
-    except (ValueError, OverflowError) as exc:
+    except (ValueError, ArithmeticError) as exc:
         raise _validation_error(exc) from exc
 
 
@@ -72,7 +84,7 @@ def post_cost_of_disruption(body: CostOfDisruptionRequest) -> CostOfDisruptionRe
 def post_department_reports(body: DepartmentReportsRequest) -> DepartmentReportsResponse:
     try:
         return generate_department_reports(body)
-    except ValueError as exc:
+    except (ValueError, ArithmeticError) as exc:
         raise _validation_error(exc) from exc
 
 
@@ -81,10 +93,8 @@ def post_department_reports(body: DepartmentReportsRequest) -> DepartmentReports
 # ---------------------------------------------------------------------------
 
 
-class ValuationRequest(BaseModel):
+class ValuationRequest(_FinancialRequest):
     """Inputs for `POST /v1/financial-analysis/valuation` (`finance-v4`)."""
-
-    model_config = ConfigDict(extra="forbid")
 
     valuation_perspective: Literal["full_project", "forward_looking"] = "full_project"
     capex_m_eur: float | None = Field(default=None, ge=0.0)
@@ -149,7 +159,7 @@ async def post_valuation(body: ValuationRequest) -> ValuationResponse:
 
     try:
         raw = evaluate_scenario_assumptions(payload)
-    except (ValueError, OverflowError) as exc:
+    except (ValueError, ArithmeticError) as exc:
         raise _validation_error(exc) from exc
 
     assumptions_list = [
@@ -212,9 +222,7 @@ async def post_valuation(body: ValuationRequest) -> ValuationResponse:
 # ---------------------------------------------------------------------------
 
 
-class CapexExposureRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class CapexExposureRequest(_FinancialRequest):
     approved_capex_m_eur: float | None = Field(default=None, gt=0.0)
     actual_capex_m_eur: float = Field(ge=0.0)
     remaining_capex_m_eur: float = Field(ge=0.0)
@@ -249,7 +257,8 @@ async def post_capex(body: CapexExposureRequest) -> CapexExposureResponse:
             body.remaining_capex_m_eur,
             body.incremental_capex_m_eur,
         )
-    except ValueError as exc:
+        validate_finite_results(raw)
+    except (ValueError, ArithmeticError) as exc:
         raise _validation_error(exc) from exc
 
     assumptions = [
@@ -304,17 +313,13 @@ async def post_capex(body: CapexExposureRequest) -> CapexExposureResponse:
 # ---------------------------------------------------------------------------
 
 
-class SystemRunInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class SystemRunInput(_FinancialRequest):
     hours: float = Field(ge=1.0)
     system_cost_meur: float
     shed_mwh: float = Field(ge=0.0)
 
 
-class SystemImpactRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class SystemImpactRequest(_FinancialRequest):
     baseline: SystemRunInput
     scenario: SystemRunInput
     model_penalty_eur_mwh: float = Field(ge=0.0)
@@ -334,7 +339,8 @@ async def post_system_impact(body: SystemImpactRequest) -> SystemImpactResponse:
             body.model_penalty_eur_mwh,
             body.voll_eur_mwh,
         )
-    except ValueError as exc:
+        validate_finite_results(raw)
+    except (ValueError, ArithmeticError) as exc:
         raise _validation_error(exc) from exc
 
     assumptions = [
@@ -363,9 +369,7 @@ async def post_system_impact(body: SystemImpactRequest) -> SystemImpactResponse:
     return SystemImpactResponse(**raw, assumptions=assumptions)
 
 
-class DeferredBenefitsRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class DeferredBenefitsRequest(_FinancialRequest):
     annual_benefit_m_eur: float = Field(ge=0.0)
     lifetime_years: int = Field(ge=1, le=150)
     delay_months: float = Field(ge=0.0)
@@ -399,7 +403,8 @@ async def post_deferred_benefits(body: DeferredBenefitsRequest) -> DeferredBenef
             body.discount_rate_pct,
             body.planned_commissioning_years,
         )
-    except ValueError as exc:
+        validate_finite_results(raw)
+    except (ValueError, ArithmeticError) as exc:
         raise _validation_error(exc) from exc
 
     assumptions = [
@@ -433,9 +438,7 @@ async def post_deferred_benefits(body: DeferredBenefitsRequest) -> DeferredBenef
 # ---------------------------------------------------------------------------
 
 
-class FundingRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class FundingRequest(_FinancialRequest):
     additional_expenditure_m_eur: float = Field(ge=0.0)
     debt_funding_pct: float = Field(ge=0.0, le=100.0)
 
@@ -458,7 +461,8 @@ async def post_funding(body: FundingRequest) -> FundingResponse:
         raw = calculate_funding_requirements(
             body.additional_expenditure_m_eur, body.debt_funding_pct
         )
-    except ValueError as exc:
+        validate_finite_results(raw)
+    except (ValueError, ArithmeticError) as exc:
         raise _validation_error(exc) from exc
 
     return FundingResponse(
@@ -480,9 +484,7 @@ async def post_funding(body: FundingRequest) -> FundingResponse:
     )
 
 
-class InterestExposureRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class InterestExposureRequest(_FinancialRequest):
     existing_fixed_debt_m_eur: float = Field(ge=0.0)
     existing_fixed_rate_pct: float
     existing_floating_debt_m_eur: float = Field(ge=0.0)
@@ -516,7 +518,8 @@ class InterestExposureResponse(EngineResponse):
 async def post_interest_exposure(body: InterestExposureRequest) -> InterestExposureResponse:
     try:
         raw = calculate_interest_exposure(**body.model_dump())
-    except ValueError as exc:
+        validate_finite_results(raw)
+    except (ValueError, ArithmeticError) as exc:
         raise _validation_error(exc) from exc
 
     return InterestExposureResponse(
@@ -551,17 +554,13 @@ async def post_interest_exposure(body: InterestExposureRequest) -> InterestExpos
 # ---------------------------------------------------------------------------
 
 
-class RiskScenarioInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class RiskScenarioInput(_FinancialRequest):
     name: str = Field(min_length=1)
     loss_m_eur: float
     probability_pct: float | None = Field(default=None, ge=0.0, le=100.0)
 
 
-class RiskExposureRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class RiskExposureRequest(_FinancialRequest):
     scenarios: list[RiskScenarioInput] = Field(min_length=1)
     loss_basis: str = Field(min_length=1)
 
@@ -591,7 +590,8 @@ async def post_risk_exposure(body: RiskExposureRequest) -> RiskExposureResponse:
             [item.model_dump() for item in body.scenarios],
             body.loss_basis,
         )
-    except ValueError as exc:
+        validate_finite_results(raw)
+    except (ValueError, ArithmeticError) as exc:
         raise _validation_error(exc) from exc
 
     return RiskExposureResponse(
@@ -603,9 +603,7 @@ async def post_risk_exposure(body: RiskExposureRequest) -> RiskExposureResponse:
     )
 
 
-class MitigationRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class MitigationRequest(_FinancialRequest):
     unmitigated_loss_m_eur: float = Field(ge=0.0)
     residual_loss_m_eur: float = Field(ge=0.0)
     mitigation_cost_m_eur: float = Field(ge=0.0)
@@ -645,7 +643,8 @@ async def post_mitigation(body: MitigationRequest) -> MitigationResponse:
             body.loss_basis,
             body.probability_pct,
         )
-    except ValueError as exc:
+        validate_finite_results(raw)
+    except (ValueError, ArithmeticError) as exc:
         raise _validation_error(exc) from exc
 
     assumptions = [

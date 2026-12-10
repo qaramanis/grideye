@@ -5,9 +5,9 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Final, Literal
+from typing import Annotated, Any, Final, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
 from engine.financial_analysis.financing import calculate_interest_exposure
 from engine.financial_analysis.risk import compare_mitigation
@@ -16,9 +16,10 @@ from engine.financial_analysis.valuation import (
     sensitivity_npv,
     sensitivity_valuation,
 )
-from engine.models import Assumption
+from engine.models import Assumption, reject_boolean_input
 
 SENSITIVITY_VERSION: Final = "disruption-sensitivity-v1"
+_SensitivityNumber = Annotated[float, BeforeValidator(reject_boolean_input)]
 Origin = Literal["user_input", "project", "mock", "reference", "scenario", "derived", "default"]
 Mode = Literal["relative_pct", "percentage_points", "value"]
 MatrixMetric = Literal["npv_m_eur", "npv_loss_m_eur", "additional_expenditure_m_eur"]
@@ -64,12 +65,12 @@ class InputProvenance(Assumption):
 class SensitivityRange(_Model):
     parameter: str = Field(min_length=1, max_length=80)
     mode: Mode
-    changes: list[float] = Field(min_length=1, max_length=8)
+    changes: list[_SensitivityNumber] = Field(min_length=1, max_length=8)
 
 
 class TwoWayOptions(_Model):
-    delay_months: list[float] = Field(min_length=1, max_length=8)
-    equipment_price_shock_pct: list[float] = Field(min_length=1, max_length=8)
+    delay_months: list[_SensitivityNumber] = Field(min_length=1, max_length=8)
+    equipment_price_shock_pct: list[_SensitivityNumber] = Field(min_length=1, max_length=8)
     metrics: list[MatrixMetric] = Field(
         default_factory=lambda: list(DEFAULT_MATRIX_METRICS),
         min_length=1,

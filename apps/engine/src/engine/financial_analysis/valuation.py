@@ -26,6 +26,17 @@ EXCLUSIONS: tuple[str, ...] = (
 )
 
 
+def validate_finite_results(value: object) -> None:
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError("Calculation produced a non-finite result. Check input scale and horizon.")
+    if isinstance(value, Mapping):
+        for item in value.values():
+            validate_finite_results(item)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            validate_finite_results(item)
+
+
 def _number(value: object, name: str, minimum: float | None = None) -> float:
     """Validate and convert a scalar input to a finite float."""
     if isinstance(value, bool) or value is None:
@@ -36,7 +47,9 @@ def _number(value: object, name: str, minimum: float | None = None) -> float:
         numeric = float(value)
     except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError(f"{name} must be a finite number.") from exc
-    if not math.isfinite(numeric) or (minimum is not None and numeric < minimum):
+    if not math.isfinite(numeric):
+        raise ValueError(f"{name} must be finite. Check input scale and horizon.")
+    if minimum is not None and numeric < minimum:
         raise ValueError(f"Invalid {name}; minimum is {minimum}.")
     return numeric
 
@@ -99,7 +112,13 @@ def npv(rate: float, flows: Sequence[float], times: Sequence[float] | None = Non
     if discount <= -1.0:
         raise ValueError("Discount rate must be greater than -100%.")
     values, dates = _timed_inputs(flows, times)
-    return math.fsum(cf / (1.0 + discount) ** t for cf, t in zip(values, dates, strict=True))
+    try:
+        discounted = math.fsum(
+            cf / (1.0 + discount) ** t for cf, t in zip(values, dates, strict=True) if cf != 0.0
+        )
+    except ArithmeticError as exc:
+        raise ValueError("NPV exceeds numerical range for this discount rate and horizon.") from exc
+    return _number(discounted, "discounted cash-flow total")
 
 
 def irr(
@@ -501,11 +520,22 @@ def sensitivity(
 
 def evaluate_scenario_assumptions(assumptions: Mapping[str, Any]) -> dict[str, Any]:
     """Evaluate baseline vs risk scenario with budget variance, timing, and sensitivity."""
+    result, _ = _evaluate_with_unrounded_delta(assumptions)
+    return result
+
+
+def _evaluate_with_unrounded_delta(
+    assumptions: Mapping[str, Any],
+) -> tuple[dict[str, Any], float]:
     rate = _discount(assumptions)
     schedule = cash_flow_schedule(assumptions)
     base = cash_flow_schedule(_baseline(assumptions))
     actual_metrics = _metrics(schedule, rate)
     base_metrics = _metrics(base, rate)
+    delta = _number(
+        float(actual_metrics["npv_m_eur"]) - float(base_metrics["npv_m_eur"]),
+        "scenario NPV change",
+    )
     capital = schedule["capital"]
     base_capital = base["capital"]
 
@@ -538,7 +568,7 @@ def evaluate_scenario_assumptions(assumptions: Mapping[str, Any]) -> dict[str, A
         ),
     }
 
-    return {
+    result = {
         "engine_version": VALUATION_MODEL_VERSION,
         "inputs_hash": hashlib.sha256(
             json.dumps(dict(assumptions), sort_keys=True, default=str).encode("utf-8")
@@ -546,11 +576,7 @@ def evaluate_scenario_assumptions(assumptions: Mapping[str, Any]) -> dict[str, A
         **_display_metrics(actual_metrics),
         "total_capex_m_eur": round(scenario_total, 1),
         "baseline": _display_metrics(base_metrics),
-        "delta_vs_baseline": {
-            "npv_m_eur": round(
-                float(actual_metrics["npv_m_eur"]) - float(base_metrics["npv_m_eur"]), 1
-            )
-        },
+        "delta_vs_baseline": {"npv_m_eur": round(delta, 1)},
         "cash_flows_m_eur": [round(f, 2) for f in _annual_reporting(schedule)],
         "cash_flow_schedule": {
             "times_years": schedule["times_years"],
@@ -588,3 +614,5 @@ def evaluate_scenario_assumptions(assumptions: Mapping[str, Any]) -> dict[str, A
         "sensitivity": sensitivity(assumptions),
         "exclusions": list(EXCLUSIONS),
     }
+    validate_finite_results(result)
+    return result, delta

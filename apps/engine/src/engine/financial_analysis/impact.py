@@ -33,7 +33,11 @@ def calculate_system_impact(
     model_penalty_eur_mwh: float,
     voll_eur_mwh: float | None = None,
 ) -> dict[str, Any]:
-    """Compare baseline and disrupted electricity-system outputs without double-counting VoLL."""
+    """Compare verified matched runs without double-counting VoLL.
+
+    The caller must verify snapshot identity and weights, the embedded penalty,
+    and that the supplied VoLL and shedding refer to the same jurisdiction.
+    """
     base_hours = _number(baseline.get("hours"), "baseline hours", 1.0)
     scenario_hours = _number(scenario.get("hours"), "scenario hours", 1.0)
     if base_hours != scenario_hours:

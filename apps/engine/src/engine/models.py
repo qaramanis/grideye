@@ -16,6 +16,12 @@ ILLUSTRATIVE_SCREENING_DEFAULT = "illustrative_screening_default"
 SOURCE_REQUEST = "request"
 
 
+def reject_boolean_input(value: object) -> object:
+    if isinstance(value, bool):
+        raise ValueError("A boolean is not a numeric financial input.")
+    return value
+
+
 class Assumption(BaseModel):
     """One input value that a result depends on, with the place it comes from."""
 

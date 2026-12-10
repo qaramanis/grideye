@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from typing import Any, Final, Literal
@@ -616,7 +617,12 @@ def _operational_metrics(
             item.unit,
             item.value,
             "operator_financial",
-            basis=f"Screening proxy. {item.formula}",
+            basis=(
+                f"Screening proxy over {scenario.outputs.elia_cost_eur.period_hours:g} hours. "
+                f"{item.formula}"
+                if item.kind == "operating"
+                else f"Screening proxy. {item.formula}"
+            ),
             source=item.source,
             source_url=item.url,
         )
@@ -898,6 +904,7 @@ def _alternatives(
 
 
 def validate_analysis_run(scenario: ScenarioRunResponse, analysis: CostOfDisruptionResponse) -> str:
+    """Verify run association. The caller must supply a trusted server-produced analysis."""
     digest = scenario_run_hash(scenario)
     if (
         scenario.spec_hash != spec_hash(scenario.spec)
@@ -954,7 +961,9 @@ def generate_department_reports(
         if department in ("procurement", "economics_system_planning")
     ):
         metrics.extend(_historical_metrics(analysis, assumptions))
-    by_id = {metric.id: metric for metric in metrics}
+    by_id: dict[str, list[ReportMetric]] = defaultdict(list)
+    for metric in metrics:
+        by_id[metric.id].append(metric)
     mitigation = None
     if analysis.project_financial and analysis.project_financial.mitigation:
         raw = analysis.project_financial.mitigation
@@ -1007,13 +1016,13 @@ def generate_department_reports(
 def _make_report(
     department: Department,
     req: DepartmentReportsRequest,
-    metrics: dict[str, ReportMetric],
+    metrics: dict[str, list[ReportMetric]],
     mitigation: ConditionalMitigation | None,
     evidence_status: EvidenceStatus | None,
     report_key: bytes,
 ) -> DepartmentReport:
     scenario, analysis = req.scenario, req.analysis
-    selected = [metrics[key] for key in _SELECTION[department] if key in metrics]
+    selected = [metric for key in _SELECTION[department] for metric in metrics.get(key, ())]
     enhanced = analysis.enhanced_sensitivity
     bars = (
         [bar for bar in enhanced.tornado if _bar_matches(department, bar)][:5] if enhanced else []

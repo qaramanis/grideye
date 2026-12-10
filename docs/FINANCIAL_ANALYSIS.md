@@ -107,6 +107,140 @@ Example response excerpts follow.
 | **68 · Cost classification** | Departmental metric definitions and lenses for project, operator, system and societal cost | Per-metric departments and comparison basis, with financing identified separately and matched non-shedding cost kept distinct. System and operator integration still depends on scoped outputs. | Financial side implemented |
 | **69 · Financial reassessment** | Run identity and reusable calculation requests | Snapshot comparison recommends which inputs to recalculate. Persistence and rerun decisions remain application responsibilities. | Financial side implemented |
 
+## Saved Scenario Builder demo handoff
+
+The demo target is `apps/web`. Its server already stores the engine's full
+`ScenarioRunResponse` in `sim_run.outputs`. Reuse it through
+`apps/web/lib/server/scenarios.ts::getScenarioRun`; keep the returned `runId` for the
+application and `scenario_run_hash` for finance binding. The technical solver runs only
+when the user runs or changes the scenario.
+
+### Reusable demonstration fixtures
+
+Each JSON fixture contains the scenario request, exact stored-engine response shape,
+finance inputs, Cost of Disruption response, departmental report, eligibility and
+materiality. These are offline exports. To rehearse the real saved-run flow, submit the
+fixture's `scenario_request.spec` through the existing Builder and use the database run
+ID that it returns. Use the resulting stored response for the finance call.
+
+| Fixture | Inputs and verified outputs | Analyst decision and limits |
+|---|---|---|
+| [Project delay](../apps/engine/tests/fixtures/financial-demo/project-delay.json) | Six months, explicit `mock_onshore_line` profile, scenario NPV **€369.2m**, signed ΔNPV **−€42.9m**, incremental CAPEX **€9.6m**, net additional expenditure **€19.2m**. Funding **€11.52m debt / €7.68m non-debt** and **€3.43752m** incremental interest. At a discount rate one percentage point above the central value, NPV is **€278.76m**. Finance report. | Compare schedule recovery against carrying and deferred revenue. A residual NPV loss is needed to price a mitigation alternative. |
+| [Project delay and equipment shock](../apps/engine/tests/fixtures/financial-demo/project-delay-and-equipment-shock.json) | Same profile and delay, plus explicit **+10%** equipment price override on **€189m** exposed spend. Equipment uplift **€18.9m**, incremental CAPEX **€28.5m**, net additional expenditure **€38.1m**, scenario NPV **€350.9m** and signed ΔNPV **−€61.2m**. Funding **€22.86m debt / €15.24m non-debt** and **€4.01586m** incremental interest. At a discount rate one percentage point above central, NPV is **€260.52m**. Finance report. | Validate which procurement packages remain exposed. Compare an indexed bid or earlier procurement using approved assumptions and a separate residual-loss case. |
+| [Substation outage](../apps/engine/tests/fixtures/financial-demo/substation-outage.json) | Hypothetical 24-hour Belgian 380 kV outage on a real modelled asset, Drogenbos, from `dcflow-gridkit-v3`. **11,818.4 MWh** screened Belgian unserved energy and **€151.65938m** societal reliability proxy at **€12,832.48/MWh**. The redispatch screening item is **€0**. Changing the VoLL benchmark by ±20% gives **€121.33m–€181.99m**. Economics and System Planning report. | Review duration and backfeed assumptions and request matched dispatch before pricing system impact. CAPEX, project NPV, funding and interest are inapplicable here. Matched system costs, zonal baseline/scenario shedding and embedded penalties are missing. |
+
+Both project cases are `eligible_ready` and `assessed` on illustrative inputs. They use
+the same **€412.2m** on-schedule NPV. The engine rounds the baseline, case and signed
+delta independently. In both cases carrying cost is **€19.2m**, of which **€9.6m** is
+capitalised. The remaining carrying cost adds to cash expenditure. The cases use a
+generic mock profile and pinned macro benchmarks, with an explicit user-input price
+shock in the second case. Risk and report calculations retain the unrounded NPV losses
+of approximately **€42.919017m** and **€61.242256m**. The outage is `eligible_ready`
+for screening and `partial` for materiality. Its reliability value is societal and
+conditional. All three are
+hypothetical scenarios and have no source event. The full exports retain per-input
+origin, sensitivity status, method limitations and missing inputs.
+
+Regenerate from `apps/engine` with
+`uv run python scripts/export_financial_demo.py --output-dir tests/fixtures/financial-demo`.
+The exporter fixes the reference date and report generation time for repeatability.
+
+### Financial validation safeguards
+
+The scenario run hash binds an analysis to a run. It does not authenticate the financial
+outputs. Keep the engine's analysis-to-report chain server-side. The application must
+load the authorised saved scenario, execute Cost of Disruption, and pass the server's
+analysis directly into reporting and materiality. Accept only scenario IDs, validated
+assumptions and display options from the browser. Keep the engine report endpoint on
+the application server's private service path. The stateless engine cannot establish
+who created a supplied analysis object.
+
+Equal simulation durations are a basic check. For confirmed operational economics,
+verify the paired run identities, matched snapshots and interval weights, actual embedded
+shedding penalties, unserved energy by jurisdiction, applicable dated VoLL and model and
+input provenance. The operational Cost of Disruption path remains partial without these
+inputs. Its pinned Belgian financial benchmark is **€12,832.48/MWh**. The legacy grid
+screen can contain a separate technical benchmark. Use the financial estimate once, under
+societal reliability, and keep it separate from operator expenditure.
+
+The detailed valuation displays NPV and its change to €0.1m. Risk, expected loss and
+mitigation use the unrounded valuation change. The legacy comparison uses unrounded
+discounted values for mitigation decisions. Its annual delay buckets and the exclusion of
+the separately applied disruption charge from legacy IRR and payback remain screening
+conventions. The extended valuation is the demo path.
+
+### Minimal proposed web contract
+
+Implement after web ownership is agreed. Use
+`POST /api/scenarios/runs/[id]/finance` in
+`apps/web/app/api/scenarios/runs/[id]/finance/route.ts`. Reuse UUID validation and
+the saved-run access path from `apps/web/app/api/scenarios/runs/[id]/route.ts`.
+Current v1 saved-run GET has no per-user lookup. Keep the demo endpoint behind the
+same application access boundary, with public reference data and a server allowlist
+of mock profiles. Approved project records require the application's authorised
+project lookup before they can be enabled. Do not accept client-supplied run payloads
+or profile identifiers that bypass project permissions.
+
+```ts
+type DemoFinanceRequest = {
+  inputs:
+    | {
+        kind: "mock";
+        mockProjectId: "mock_onshore_line";
+        overrides?: { equipment_price_shock_pct?: number };
+      }
+    | { kind: "operational_screen" };
+  department?: "finance" | "economics_system_planning" | null;
+};
+
+type DemoFinanceResponse = {
+  runId: string;
+  analysis: CostOfDisruptionResponse;
+  report: DepartmentReportsResponse | null;
+  reportState: "available" | "not_requested" | "not_applicable" | "unavailable";
+};
+```
+
+1. **Engine client.** In `packages/engine-client/src/index.ts`, export
+   `CostOfDisruptionRequest`, `CostOfDisruptionResponse`,
+   `DepartmentReportsRequest` and `DepartmentReportsResponse` from generated
+   `components["schemas"]`. Add `costOfDisruption` and `departmentReports` to
+   `ENGINE_PATHS`. Regenerate `src/schema.d.ts` from OpenAPI when the engine
+   contract changes. The first demo can display existing typed HTTP outputs.
+2. **Server.** In `apps/web/lib/server/scenarios.ts`, add a helper using the existing
+   `getScenarioRun` and `callEngine`. Validate the request with a strict discriminated
+   schema. Require an explicit compatible mock for project delay. Operational screening
+   accepts no project profile or shock. Use a server-pinned `as_of` of `2026-12-09`
+   for these fixtures. Send `{ scenario: run.result, as_of, mock_project_id, overrides }`
+   with the project-only fields omitted for operations. Require the exact persisted
+   result that passed the saved-run read checks. For an incompatible older payload,
+   explain that a compatible run is needed and leave the stored result intact.
+3. **Departmental report.** If the caller requests a supported department and receives
+   valid analysis, call `/v1/financial-analysis/department-reports` with
+   `{ scenario: run.result, analysis, department }`. Omit evidence in the fixture.
+   Attach evidence in a later integration only when it matches the run. A separate
+   report failure leaves analysis visible with `reportState: "unavailable"`.
+4. **UI.** In `apps/web/lib/queries/scenarios.ts`, add the action as a mutation,
+   keyed to the selected run in client state. In
+   `apps/web/components/scenarios/scenario-result.tsx`, show **Analyse finances**,
+   an explicit mock selector on project delay and an optional equipment shock.
+   Disable duplicate submissions while loading. Display available metrics for
+   `partial` results and list missing inputs. For `unavailable`, show the reason.
+   Preserve numeric zero and signed ΔNPV. Label model output, mock assumptions,
+   published benchmarks, duration and valuation date. Show operator and societal
+   costs separately. The sampled reliability valuation belongs in the societal
+   section. Use a 400 response for invalid bodies or IDs, 404 for an inaccessible
+   or missing run, 422 for rejected finance inputs, and a retryable 503 for engine
+   failure. Finance failures leave the existing scenario result available. Return
+   the response with `Cache-Control: no-store`.
+
+The demo uses one web action and the existing engine endpoints. Eligibility and
+materiality are verified in the fixture exports. Live reassessment, analyst queue
+sorting, incident PDF integration and matched operational economics can follow
+after the scenario demo. For matched economics the simulation owner still needs
+to provide matched run identity, weighted intervals, zonal shedding, embedded
+penalties and relevant model/input versions.
+
 ## Wave 2 — Cost of Disruption in Scenario Lab
 
 The backend adds `POST /v1/financial-analysis/cost-of-disruption` (OpenAPI operation `analyzeCostOfDisruption`). The existing `/v1/scenario/run` contract stays intact. The Scenario Lab server can send the successful **engine-produced** `ScenarioRunResponse` to the new endpoint after the scenario run. It should use the result of its own engine call or a stored run, since the financial endpoint consumes the supplied technical results without rerunning the grid solver.

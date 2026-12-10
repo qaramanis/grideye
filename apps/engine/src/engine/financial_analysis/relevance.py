@@ -460,7 +460,10 @@ def _material_metric(
 
 
 def assess_financial_materiality(req: MaterialityRequest) -> MaterialityAssessment:
-    """Project validated outputs into independently comparable, signed metrics."""
+    """Project trusted server-produced outputs into comparable, signed metrics.
+
+    Run binding checks association. The caller owns authorisation and result integrity.
+    """
     scenario, analysis = req.scenario, req.analysis
     context = _context(req.context, scenario.spec.event_id if scenario else None)
     if analysis is None:

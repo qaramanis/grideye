@@ -1,0 +1,2798 @@
+{
+  "scenario_request": {
+    "spec": {
+      "title": "Hypothetical Belgian 380 kV substation outage",
+      "duration_hours": 24.0,
+      "conditions": "normal",
+      "event_id": null,
+      "why": {},
+      "type": "outage",
+      "params": {
+        "disruption": "substation_outage",
+        "line_id": null,
+        "bus_id": 5103,
+        "plant_name": null,
+        "capacity_reduction_pct": null,
+        "country": null,
+        "mw": null
+      }
+    },
+    "event": null,
+    "grid": {
+      "live_load_mw": {},
+      "be_average_load_mw": null
+    },
+    "projects": []
+  },
+  "stored_engine_response": {
+    "engine_version": "engine-0.3.0",
+    "data_origin": "model",
+    "assumptions": [
+      {
+        "name": "grid_topology",
+        "value": "GridKit extract of the ENTSO-E interactive map (March 2022), via PyPSA-Eur, 220-380 kV",
+        "unit": null,
+        "source": "Unofficial ENTSO-E map extract processed by GridKit, redistributed by the PyPSA-Eur authors (CC BY 4.0). Not approved or endorsed by ENTSO-E."
+      },
+      {
+        "name": "plant_list",
+        "value": "WRI Global Power Plant Database v1.3.0 (CC BY 4.0, data to 2021), capacities calibrated to the 2026 fleet (fleet-calibration-v1)",
+        "unit": null,
+        "source": "WRI Global Power Plant Database v1.3.0 (CC BY 4.0, data to 2021), capacities calibrated to the 2026 fleet (fleet-calibration-v1)"
+      },
+      {
+        "name": "load_allocation",
+        "value": "load-allocation-v1",
+        "unit": null,
+        "source": "Estimated load = the total load of the country, divided over its substations: 40% by population and 60% by population^1.15 (a proxy for economic activity) in the catchment of each substation (the nearest substation in the same country). Model estimate, not a measurement."
+      },
+      {
+        "name": "plant_max_distance_to_substation",
+        "value": 60.0,
+        "unit": "km",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "demand_factor",
+        "value": 1.0,
+        "unit": "x the base load",
+        "source": "conditions: normal"
+      },
+      {
+        "name": "availability_nuclear",
+        "value": 0.75,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_coal",
+        "value": 0.3,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_gas",
+        "value": 0.25,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_oil",
+        "value": 0.05,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_hydro",
+        "value": 0.35,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_wind",
+        "value": 0.22,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_solar",
+        "value": 0.11,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_biomass",
+        "value": 0.6,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_waste",
+        "value": 0.6,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_cogeneration",
+        "value": 0.5,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_storage",
+        "value": 0.0,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_wave_and_tidal",
+        "value": 0.2,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_other",
+        "value": 0.3,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "line_reactance_220_kv",
+        "value": 0.301,
+        "unit": "ohm/km for each circuit",
+        "source": "PyPSA standard line types (typical value for the voltage level)"
+      },
+      {
+        "name": "line_rating_220_kv",
+        "value": 490.0,
+        "unit": "MVA for each circuit",
+        "source": "PyPSA standard line types (typical value for the voltage level)"
+      },
+      {
+        "name": "line_reactance_300_kv",
+        "value": 0.27,
+        "unit": "ohm/km for each circuit",
+        "source": "PyPSA standard line types (typical value for the voltage level)"
+      },
+      {
+        "name": "line_rating_300_kv",
+        "value": 1000.0,
+        "unit": "MVA for each circuit",
+        "source": "PyPSA standard line types (typical value for the voltage level)"
+      },
+      {
+        "name": "line_reactance_380_kv",
+        "value": 0.25,
+        "unit": "ohm/km for each circuit",
+        "source": "PyPSA standard line types (typical value for the voltage level)"
+      },
+      {
+        "name": "line_rating_380_kv",
+        "value": 1700.0,
+        "unit": "MVA for each circuit",
+        "source": "PyPSA standard line types (typical value for the voltage level)"
+      },
+      {
+        "name": "value_of_lost_load_be",
+        "value": 16033.0,
+        "unit": "EUR/MWh",
+        "source": "Belgian VoLL, Commission Decision (EU) 2022/639"
+      },
+      {
+        "name": "fleet_2026",
+        "value": "fleet-calibration-v1",
+        "unit": null,
+        "source": "powerplantmatching (PyPSA, 2026 build; MIT code, data under the licences of its sources): installed capacity by country and fuel. Belgian hydro includes Coo-Trois-Ponts pumped storage."
+      },
+      {
+        "name": "availability",
+        "value": "availability-2024-v1",
+        "unit": null,
+        "source": "Rounded annual capacity factors 2023-2024 (Energy-Charts, ENTSO-E statistics), availability-2024-v1"
+      },
+      {
+        "name": "dispatch",
+        "value": "merit-order-response-v1",
+        "unit": null,
+        "source": "Typical short-run marginal costs by fuel (fuel and CO2 at about 75 EUR/t); illustrative screening default. Units of the same country with free capacity replace a lost output, cheapest first; what they cannot cover comes from neighbours, pro rata to their free capacity."
+      },
+      {
+        "name": "max_output_share",
+        "value": 0.9,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "load_cap_share",
+        "value": 0.7,
+        "unit": "share of the summed branch ratings of a substation",
+        "source": "load-cap-v1; illustrative_screening_default"
+      },
+      {
+        "name": "rating_factor",
+        "value": 1.0,
+        "unit": "x the typical rating",
+        "source": "typical rating of the voltage level"
+      },
+      {
+        "name": "new_overload_rule",
+        "value": ">= 105 %, +5 points, +10 MW",
+        "unit": null,
+        "source": "materiality-v1; illustrative_screening_default"
+      },
+      {
+        "name": "backfeed_range",
+        "value": 30.0,
+        "unit": "km",
+        "source": "backfeed-v1; illustrative_screening_default"
+      },
+      {
+        "name": "backfeed_share",
+        "value": 0.5,
+        "unit": "share of the receiving substation's own load",
+        "source": "backfeed-v1; illustrative_screening_default"
+      },
+      {
+        "name": "redispatch_cost",
+        "value": 101.29,
+        "unit": "EUR/MWh",
+        "source": "German congestion management 2025: EUR 3,071m for 30,319 GWh (Bundesnetzagentur, provisional). Used until a Belgian value has a source."
+      },
+      {
+        "name": "duration",
+        "value": 24.0,
+        "unit": "h",
+        "source": "request"
+      }
+    ],
+    "model_version": "scenario-engine-v2",
+    "spec_version": "scenario-spec-v3",
+    "type": "outage",
+    "type_label": "Line, substation or plant outage",
+    "title": "Hypothetical Belgian 380 kV substation outage",
+    "spec": {
+      "title": "Hypothetical Belgian 380 kV substation outage",
+      "duration_hours": 24.0,
+      "conditions": "normal",
+      "event_id": null,
+      "why": {},
+      "type": "outage",
+      "params": {
+        "disruption": "substation_outage",
+        "line_id": null,
+        "bus_id": 5103,
+        "plant_name": null,
+        "capacity_reduction_pct": null,
+        "country": null,
+        "mw": null
+      }
+    },
+    "spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+    "engines": [
+      "dcflow-gridkit-v3",
+      "elia-cost-v2",
+      "actions-v1"
+    ],
+    "headline": "Hypothetical Belgian 380 kV substation outage: 0 lines newly overloaded, about EUR 189.5m for Elia over 24 h, 11,818 MWh unserved.",
+    "outputs": {
+      "elia_cost_eur": {
+        "value": 189484208.0,
+        "unit": "EUR",
+        "definition": "Operating cost for Elia from elia-cost-v2: redispatch + unserved energy at the value of lost load + grid-loss purchases, over the scenario duration (one year for a price shock). One-off capex (reinforcement, new connections) is shown next to it and is never added to it. Each item has its formula and its source.",
+        "engine": "elia-cost-v2",
+        "breakdown": [
+          {
+            "item": "Redispatch",
+            "kind": "operating",
+            "value": 0.0,
+            "unit": "EUR",
+            "formula": "0 MWh above typical ratings (0 newly overloaded lines x 24 h) x 101 EUR/MWh",
+            "source": "German congestion management 2025: EUR 3,071m for 30,319 GWh (Bundesnetzagentur, provisional). Used until a Belgian value has a source.",
+            "url": "https://www.renewable-energy-industry.com/news/world/article-7332-grid-congestion-management-2025-power-grid-stable-costs-slightly-up-amid-strong-renewable-expansion"
+          },
+          {
+            "item": "Unserved energy (BE)",
+            "kind": "operating",
+            "value": 189484208.0,
+            "unit": "EUR",
+            "formula": "11,818 MWh x 16,033 EUR/MWh VoLL",
+            "source": "Belgian VoLL, Commission Decision (EU) 2022/639",
+            "url": "https://eur-lex.europa.eu/eli/dec/2022/639/oj"
+          }
+        ],
+        "one_off_capex_eur": null,
+        "period_hours": 24.0
+      },
+      "overloaded_lines": {
+        "value": [],
+        "unit": "lines",
+        "definition": "Lines above 100 % of their typical thermal rating in the scenario that were not overloaded in the baseline (DC load flow).",
+        "engine": "dcflow-gridkit-v3"
+      },
+      "unserved_mwh": {
+        "value": 11818.4,
+        "unit": "MWh",
+        "definition": "Demand that the modelled grid cannot supply over the duration.",
+        "engine": "dcflow-gridkit-v3"
+      },
+      "price_change_eur_mwh": {
+        "value": null,
+        "unit": "EUR/MWh",
+        "definition": "Change of the average day-ahead price of a zone against the base case, from the stated merit-order rule. Model output, not a forecast.",
+        "engine": null,
+        "formula": null
+      },
+      "tariff_eur_mwh": {
+        "value": null,
+        "unit": "EUR/MWh",
+        "definition": "Effect on the Belgian transmission tariffs: annuity of the one-off capex (reinforcement and new connections) / Belgian offtake of one year (elia-cost-v2).",
+        "engine": null
+      }
+    },
+    "sites": [],
+    "load_flow": {
+      "model_version": "dcflow-gridkit-v3",
+      "duration_hours": 24.0,
+      "conditions": "normal",
+      "open_branches": [
+        {
+          "kind": "line",
+          "id": 5384,
+          "name": "Drogenbos - near Brussels (18 km)",
+          "kv": 380,
+          "rating_mw": 1700.0,
+          "countries": [
+            "BE"
+          ],
+          "from_bus": 5103,
+          "to_bus": 7422,
+          "coords": [
+            [
+              4.3492,
+              50.7721
+            ],
+            [
+              4.169,
+              50.7313
+            ]
+          ]
+        }
+      ],
+      "lost_plants": [],
+      "lost_substations": [
+        {
+          "bus_id": 5103,
+          "name": "Drogenbos",
+          "kv": 380,
+          "lat": 50.7721,
+          "lon": 4.3492
+        }
+      ],
+      "derated_lines": [],
+      "generation_trip": null,
+      "baseline_overloaded_lines": 67,
+      "risk_overloaded_lines": 66,
+      "countries": [
+        {
+          "country": "PL",
+          "demand_mw": 7530.0,
+          "load_source": "balanced_to_modelled_generation",
+          "plants_running": 60,
+          "plants_lost": 0
+        },
+        {
+          "country": "FR",
+          "demand_mw": 65515.0,
+          "load_source": "balanced_to_modelled_generation",
+          "plants_running": 135,
+          "plants_lost": 0
+        },
+        {
+          "country": "DE",
+          "demand_mw": 56233.0,
+          "load_source": "balanced_to_modelled_generation",
+          "plants_running": 254,
+          "plants_lost": 0
+        },
+        {
+          "country": "BE",
+          "demand_mw": 4834.0,
+          "load_source": "balanced_to_modelled_generation",
+          "plants_running": 26,
+          "plants_lost": 1
+        },
+        {
+          "country": "NL",
+          "demand_mw": 9171.0,
+          "load_source": "balanced_to_modelled_generation",
+          "plants_running": 25,
+          "plants_lost": 0
+        },
+        {
+          "country": "CZ",
+          "demand_mw": 6584.0,
+          "load_source": "balanced_to_modelled_generation",
+          "plants_running": 32,
+          "plants_lost": 0
+        },
+        {
+          "country": "LU",
+          "demand_mw": 550.0,
+          "load_source": "balanced_to_modelled_generation",
+          "plants_running": 2,
+          "plants_lost": 0
+        },
+        {
+          "country": "CH",
+          "demand_mw": 5460.0,
+          "load_source": "balanced_to_modelled_generation",
+          "plants_running": 52,
+          "plants_lost": 0
+        },
+        {
+          "country": "AT",
+          "demand_mw": 3351.0,
+          "load_source": "balanced_to_modelled_generation",
+          "plants_running": 43,
+          "plants_lost": 0
+        },
+        {
+          "country": "DK",
+          "demand_mw": 1536.0,
+          "load_source": "balanced_to_modelled_generation",
+          "plants_running": 17,
+          "plants_lost": 0
+        }
+      ],
+      "islanded_substations": 1,
+      "unserved_mw": 492.4,
+      "unserved_mwh": 11818.4,
+      "value_of_lost_load": [
+        {
+          "country": "BE",
+          "unserved_mwh": 11818.4,
+          "voll_eur_mwh": 16033.0,
+          "eur": 189484208.0,
+          "source": "Belgian VoLL, Commission Decision (EU) 2022/639",
+          "url": "https://eur-lex.europa.eu/eli/dec/2022/639/oj"
+        }
+      ],
+      "value_of_lost_load_note": "Unserved energy x the official value of lost load (EUR/MWh) of its country, where one is published. A cost for society, not a forecast of the costs of Elia.",
+      "new_overloads": [],
+      "largest_flow_changes": [
+        {
+          "kind": "line",
+          "id": 5384,
+          "name": "Drogenbos - near Brussels (18 km)",
+          "kv": 380,
+          "rating_mw": 1700.0,
+          "countries": [
+            "BE"
+          ],
+          "from_bus": 5103,
+          "to_bus": 7422,
+          "coords": [
+            [
+              4.3492,
+              50.7721
+            ],
+            [
+              4.169,
+              50.7313
+            ]
+          ],
+          "base_mw": -570.7,
+          "risk_mw": 0.0,
+          "delta_mw": -570.7,
+          "base_loading_pct": 33.6,
+          "risk_loading_pct": 0.0,
+          "out_of_service": true
+        },
+        {
+          "kind": "line",
+          "id": 11203,
+          "name": "near Brussels (9 km) - near Mechelen (19 km)",
+          "kv": 380,
+          "rating_mw": 3400.0,
+          "countries": [
+            "BE"
+          ],
+          "from_bus": 5102,
+          "to_bus": 8295,
+          "coords": [
+            [
+              4.2201,
+              50.8649
+            ],
+            [
+              4.2119,
+              51.012
+            ]
+          ],
+          "base_mw": -359.2,
+          "risk_mw": -57.4,
+          "delta_mw": -301.8,
+          "base_loading_pct": 10.6,
+          "risk_loading_pct": 1.7,
+          "out_of_service": false
+        },
+        {
+          "kind": "line",
+          "id": 14011,
+          "name": "near Brussels (9 km) - near Brussels (18 km)",
+          "kv": 380,
+          "rating_mw": 3400.0,
+          "countries": [
+            "BE"
+          ],
+          "from_bus": 5102,
+          "to_bus": 7422,
+          "coords": [
+            [
+              4.2201,
+              50.8649
+            ],
+            [
+              4.169,
+              50.7313
+            ]
+          ],
+          "base_mw": 275.6,
+          "risk_mw": -68.5,
+          "delta_mw": -207.0,
+          "base_loading_pct": 8.1,
+          "risk_loading_pct": 2.0,
+          "out_of_service": false
+        },
+        {
+          "kind": "line",
+          "id": 14010,
+          "name": "near Charleroi (15 km) - near Brussels (18 km)",
+          "kv": 380,
+          "rating_mw": 3400.0,
+          "countries": [
+            "BE"
+          ],
+          "from_bus": 5153,
+          "to_bus": 7422,
+          "coords": [
+            [
+              4.3547,
+              50.5291
+            ],
+            [
+              4.169,
+              50.7313
+            ]
+          ],
+          "base_mw": 403.4,
+          "risk_mw": 231.1,
+          "delta_mw": -172.3,
+          "base_loading_pct": 11.9,
+          "risk_loading_pct": 6.8,
+          "out_of_service": false
+        },
+        {
+          "kind": "line",
+          "id": 13923,
+          "name": "near Charleroi (15 km) - near Charleroi (10 km)",
+          "kv": 380,
+          "rating_mw": 3400.0,
+          "countries": [
+            "BE"
+          ],
+          "from_bus": 5153,
+          "to_bus": 7421,
+          "coords": [
+            [
+              4.3547,
+              50.5291
+            ],
+            [
+              4.5201,
+              50.4886
+            ]
+          ],
+          "base_mw": -381.0,
+          "risk_mw": -226.9,
+          "delta_mw": -154.1,
+          "base_loading_pct": 11.2,
+          "risk_loading_pct": 6.7,
+          "out_of_service": false
+        },
+        {
+          "kind": "line",
+          "id": 13922,
+          "name": "near Charleroi (10 km) - near Namur (6 km)",
+          "kv": 380,
+          "rating_mw": 3400.0,
+          "countries": [
+            "BE"
+          ],
+          "from_bus": 7421,
+          "to_bus": 8710,
+          "coords": [
+            [
+              4.5201,
+              50.4886
+            ],
+            [
+              4.8745,
+              50.5257
+            ]
+          ],
+          "base_mw": -467.1,
+          "risk_mw": -313.5,
+          "delta_mw": -153.6,
+          "base_loading_pct": 13.7,
+          "risk_loading_pct": 9.2,
+          "out_of_service": false
+        },
+        {
+          "kind": "line",
+          "id": 4628,
+          "name": "near Tihange (9 km) - near Namur (6 km)",
+          "kv": 380,
+          "rating_mw": 3400.0,
+          "countries": [
+            "BE"
+          ],
+          "from_bus": 5164,
+          "to_bus": 8710,
+          "coords": [
+            [
+              5.2171,
+              50.461
+            ],
+            [
+              4.8745,
+              50.5257
+            ]
+          ],
+          "base_mw": 570.3,
+          "risk_mw": 417.1,
+          "delta_mw": -153.2,
+          "base_loading_pct": 16.8,
+          "risk_loading_pct": 12.3,
+          "out_of_service": false
+        },
+        {
+          "kind": "line",
+          "id": 14758,
+          "name": "Van Eyck - Claus A",
+          "kv": 380,
+          "rating_mw": 3400.0,
+          "countries": [
+            "BE",
+            "NL"
+          ],
+          "from_bus": 4686,
+          "to_bus": 4687,
+          "coords": [
+            [
+              5.717,
+              51.094
+            ],
+            [
+              5.8969,
+              51.1406
+            ]
+          ],
+          "base_mw": 328.6,
+          "risk_mw": 461.0,
+          "delta_mw": 132.3,
+          "base_loading_pct": 9.7,
+          "risk_loading_pct": 13.6,
+          "out_of_service": false
+        },
+        {
+          "kind": "line",
+          "id": 4634,
+          "name": "near Antwerp (17 km) - near Mechelen (19 km)",
+          "kv": 380,
+          "rating_mw": 3400.0,
+          "countries": [
+            "BE"
+          ],
+          "from_bus": 5085,
+          "to_bus": 8295,
+          "coords": [
+            [
+              4.1776,
+              51.1621
+            ],
+            [
+              4.2119,
+              51.012
+            ]
+          ],
+          "base_mw": 700.0,
+          "risk_mw": 569.0,
+          "delta_mw": -131.0,
+          "base_loading_pct": 20.6,
+          "risk_loading_pct": 16.7,
+          "out_of_service": false
+        },
+        {
+          "kind": "line",
+          "id": 13753,
+          "name": "near Antwerp (17 km) - near Ghent (9 km)",
+          "kv": 380,
+          "rating_mw": 3400.0,
+          "countries": [
+            "BE"
+          ],
+          "from_bus": 5085,
+          "to_bus": 7323,
+          "coords": [
+            [
+              4.1776,
+              51.1621
+            ],
+            [
+              3.7652,
+              51.1297
+            ]
+          ],
+          "base_mw": 52.4,
+          "risk_mw": 178.9,
+          "delta_mw": 126.5,
+          "base_loading_pct": 1.5,
+          "risk_loading_pct": 5.3,
+          "out_of_service": false
+        },
+        {
+          "kind": "line",
+          "id": 13752,
+          "name": "Ringvaart - near Ghent (9 km)",
+          "kv": 380,
+          "rating_mw": 3400.0,
+          "countries": [
+            "BE"
+          ],
+          "from_bus": 5082,
+          "to_bus": 7323,
+          "coords": [
+            [
+              3.5733,
+              51.0163
+            ],
+            [
+              3.7652,
+              51.1297
+            ]
+          ],
+          "base_mw": -218.7,
+          "risk_mw": -344.6,
+          "delta_mw": 125.8,
+          "base_loading_pct": 6.4,
+          "risk_loading_pct": 10.1,
+          "out_of_service": false
+        },
+        {
+          "kind": "line",
+          "id": 14752,
+          "name": "Claus A - near Aachen (25 km)",
+          "kv": 380,
+          "rating_mw": 3400.0,
+          "countries": [
+            "NL"
+          ],
+          "from_bus": 4687,
+          "to_bus": 8842,
+          "coords": [
+            [
+              5.8969,
+              51.1406
+            ],
+            [
+              6.2279,
+              50.9826
+            ]
+          ],
+          "base_mw": -354.4,
+          "risk_mw": -231.0,
+          "delta_mw": -123.4,
+          "base_loading_pct": 10.4,
+          "risk_loading_pct": 6.8,
+          "out_of_service": false
+        },
+        {
+          "kind": "line",
+          "id": 5233,
+          "name": "Weisweiler - near Aachen (25 km)",
+          "kv": 380,
+          "rating_mw": 3400.0,
+          "countries": [
+            "DE",
+            "NL"
+          ],
+          "from_bus": 4709,
+          "to_bus": 8842,
+          "coords": [
+            [
+              6.4655,
+              50.8311
+            ],
+            [
+              6.2279,
+              50.9826
+            ]
+          ],
+          "base_mw": 696.1,
+          "risk_mw": 573.1,
+          "delta_mw": -122.9,
+          "base_loading_pct": 20.5,
+          "risk_loading_pct": 16.9,
+          "out_of_service": false
+        },
+        {
+          "kind": "line",
+          "id": 11204,
+          "name": "near Kortrijk (13 km) - Ringvaart",
+          "kv": 380,
+          "rating_mw": 3400.0,
+          "countries": [
+            "BE"
+          ],
+          "from_bus": 5075,
+          "to_bus": 5082,
+          "coords": [
+            [
+              3.4291,
+              50.7738
+            ],
+            [
+              3.5733,
+              51.0163
+            ]
+          ],
+          "base_mw": -988.9,
+          "risk_mw": -1111.7,
+          "delta_mw": 122.8,
+          "base_loading_pct": 29.1,
+          "risk_loading_pct": 32.7,
+          "out_of_service": false
+        },
+        {
+          "kind": "line",
+          "id": 5287,
+          "name": "near Kortrijk (13 km) - near Lille (16 km)",
+          "kv": 380,
+          "rating_mw": 3400.0,
+          "countries": [
+            "BE",
+            "FR"
+          ],
+          "from_bus": 5075,
+          "to_bus": 8632,
+          "coords": [
+            [
+              3.4291,
+              50.7738
+            ],
+            [
+              3.2767,
+              50.5754
+            ]
+          ],
+          "base_mw": 566.6,
+          "risk_mw": 688.9,
+          "delta_mw": 122.3,
+          "base_loading_pct": 16.7,
+          "risk_loading_pct": 20.3,
+          "out_of_service": false
+        }
+      ],
+      "flow_change_by_country_mw": {
+        "DE": 4212,
+        "BE": 4008,
+        "FR": 3486,
+        "NL": 1194,
+        "CH": 326,
+        "CZ": 205,
+        "PL": 158,
+        "LU": 134,
+        "AT": 104,
+        "DK": 29
+      },
+      "headline": "492 MW of load is cut off from the modelled grid (11,818 MWh over 24 h); 284 MW of the cut-off load can be fed from substations within 30 km through the lower-voltage network (without it, 776 MW would be unserved); no modelled line goes over its typical rating; the largest change is Drogenbos - near Brussels (18 km) (-571 to +0 MW).",
+      "method": "Two DC load flows on the GridKit model: the baseline without the disruption and the risk case with it. Dispatch in merit order with imports from neighbours, load capped by the branch ratings, backfeed of cut-off load within 30 km, winter ratings in winter cases. Loading = |flow| / typical thermal rating. Model output for screening: real ratings, topology changes and remedial actions of the control room are not modelled.",
+      "limitations": [
+        "Topology from an unofficial 2022 extract of the ENTSO-E map (220-380 kV). The 150 kV grid and the lower voltage levels of Elia and 50Hertz are not in the model.",
+        "Lossless DC load flow with typical line values (reactance and thermal rating for each voltage level). Real ratings, phase shifters and HVDC set-points are not modelled.",
+        "Screening output of a model. It is not a connection study, a capacity offer or an operating instruction.",
+        "The base case is a stylised average hour, not the actual dispatch of today. Some baseline overloads are artefacts: compare the baseline with the risk case, not absolute values. A new overload counts only at 105 % or more, +5 points and +10 MW (materiality-v1).",
+        "Plant positions come from the WRI list (data to 2021); capacities are calibrated to the 2026 fleet by country and fuel (fleet-calibration-v1), so closures such as Doel 1-3, Tihange 1-2 and the German nuclear exit are in the model, but new sites since 2021 sit at the positions of older plants of the same fuel.",
+        "Frequency: one aggregated machine for Continental Europe (freq-timeline-v1). No voltage, rotor angles, protection or oscillations; the flows are steady state after the reserves.",
+        "Backfeed through the 150/70 kV and 110 kV networks is a rule (30 km, up to half of the receiving substation's load), not a model of those networks."
+      ]
+    },
+    "delay_finance": null,
+    "actions": {
+      "model_version": "actions-v1",
+      "definition": "Ranked actions from fixed rules (actions-v1) on the engine outputs of this scenario. Euros at stake are copied from the elia-cost-v2 breakdown. An action without an engine value shows none. Screening advice from a model, not an operating instruction.",
+      "evidence_status": null,
+      "gated": false,
+      "actions": [
+        {
+          "rank": 1,
+          "action": "Prepare restoration and load relief for the cut-off area; alert the distribution operators concerned.",
+          "owner": "National Control Centre",
+          "horizon": "now",
+          "horizon_label": "Now (within the hour)",
+          "why": [
+            "11,818 MWh of load is cut off in the model"
+          ],
+          "kind": "operate",
+          "conditional": false,
+          "eur_at_stake": 189484208.0,
+          "eur_basis": "Unserved energy (BE): 11,818 MWh x 16,033 EUR/MWh VoLL"
+        },
+        {
+          "rank": 2,
+          "action": "Check spare parts and repair crew availability for the affected asset and agree a return-to-service date.",
+          "owner": "Asset Management",
+          "horizon": "24h",
+          "horizon_label": "Within 24 h",
+          "why": [
+            "The outage changes flows; its duration drives the cost"
+          ],
+          "kind": "operate",
+          "conditional": false,
+          "eur_at_stake": null,
+          "eur_basis": "No engine value for this action."
+        }
+      ],
+      "eur_at_stake_total": 189484208.0
+    },
+    "notes": [
+      "Model estimate to compare scenarios. It is not a forecast of Elia's accounts."
+    ]
+  },
+  "finance_inputs": {
+    "as_of": "2026-12-09",
+    "overrides": {},
+    "sensitivity_options": {}
+  },
+  "cost_of_disruption": {
+    "engine_version": "engine-0.3.0",
+    "data_origin": "model",
+    "assumptions": [
+      {
+        "name": "grid_duration_hours",
+        "value": 24.0,
+        "unit": "hours",
+        "source": "dcflow-gridkit-v3",
+        "origin": "scenario",
+        "observation_period": null,
+        "retrieved_at": null,
+        "source_url": null,
+        "limitation": null
+      },
+      {
+        "name": "belgian_unserved_mwh",
+        "value": 11818.4,
+        "unit": "MWh",
+        "source": "dcflow-gridkit-v3",
+        "origin": "scenario",
+        "observation_period": null,
+        "retrieved_at": null,
+        "source_url": null,
+        "limitation": "Static islanding proxy for the scenario duration."
+      },
+      {
+        "name": "belgian_voll_eur_mwh",
+        "value": 12832.48,
+        "unit": "EUR/MWh",
+        "source": "be_voll_2022",
+        "origin": "reference",
+        "observation_period": "2022-09-04",
+        "retrieved_at": "2026-12-09",
+        "source_url": "https://www.ejustice.just.fgov.be/eli/besluit/2022/09/04/2022041878/staatsblad",
+        "limitation": "Belgian adequacy benchmark; no automatic indexation or application to Germany"
+      }
+    ],
+    "model_version": "cost-of-disruption-v1",
+    "status": "partial",
+    "scenario_type": "outage",
+    "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+    "scenario_run_hash": "47f2a966de0bd323da22689114f6b3a1ef0268ccb8bce3278d3b1accef177e0e",
+    "event_id": null,
+    "inputs_hash": "288aa40fcdf9dcc29ad1762a99925a06c03fa2a9e67f59ffc0daae413b4c2ee1",
+    "as_of": "2026-12-09",
+    "illustrative": false,
+    "project_financial": null,
+    "operator_financial": {
+      "expenditure_proxies": [
+        {
+          "item": "Redispatch",
+          "kind": "operating",
+          "value": 0.0,
+          "unit": "EUR",
+          "formula": "0 MWh above typical ratings (0 newly overloaded lines x 24 h) x 101 EUR/MWh",
+          "source": "German congestion management 2025: EUR 3,071m for 30,319 GWh (Bundesnetzagentur, provisional). Used until a Belgian value has a source.",
+          "url": "https://www.renewable-energy-industry.com/news/world/article-7332-grid-congestion-management-2025-power-grid-stable-costs-slightly-up-amid-strong-renewable-expansion"
+        }
+      ],
+      "investment_proxies": [],
+      "tariff_proxies": []
+    },
+    "system_economic": {
+      "status": "unavailable",
+      "adjusted_economic_cost_m_eur": null,
+      "unserved_mwh": 11818.4
+    },
+    "societal": {
+      "belgian_unserved_mwh": 11818.4,
+      "belgian_voll_eur_mwh": 12832.48,
+      "belgian_reliability_cost_m_eur": 151.659381632,
+      "deferred_benefits": null
+    },
+    "screening": {
+      "delay_finance": null,
+      "outputs": {
+        "elia_cost_eur": {
+          "value": 189484208.0,
+          "unit": "EUR",
+          "definition": "Operating cost for Elia from elia-cost-v2: redispatch + unserved energy at the value of lost load + grid-loss purchases, over the scenario duration (one year for a price shock). One-off capex (reinforcement, new connections) is shown next to it and is never added to it. Each item has its formula and its source.",
+          "engine": "elia-cost-v2",
+          "breakdown": [
+            {
+              "item": "Redispatch",
+              "kind": "operating",
+              "value": 0.0,
+              "unit": "EUR",
+              "formula": "0 MWh above typical ratings (0 newly overloaded lines x 24 h) x 101 EUR/MWh",
+              "source": "German congestion management 2025: EUR 3,071m for 30,319 GWh (Bundesnetzagentur, provisional). Used until a Belgian value has a source.",
+              "url": "https://www.renewable-energy-industry.com/news/world/article-7332-grid-congestion-management-2025-power-grid-stable-costs-slightly-up-amid-strong-renewable-expansion"
+            },
+            {
+              "item": "Unserved energy (BE)",
+              "kind": "operating",
+              "value": 189484208.0,
+              "unit": "EUR",
+              "formula": "11,818 MWh x 16,033 EUR/MWh VoLL",
+              "source": "Belgian VoLL, Commission Decision (EU) 2022/639",
+              "url": "https://eur-lex.europa.eu/eli/dec/2022/639/oj"
+            }
+          ],
+          "one_off_capex_eur": null,
+          "period_hours": 24.0
+        },
+        "overloaded_lines": {
+          "value": [],
+          "unit": "lines",
+          "definition": "Lines above 100 % of their typical thermal rating in the scenario that were not overloaded in the baseline (DC load flow).",
+          "engine": "dcflow-gridkit-v3"
+        },
+        "unserved_mwh": {
+          "value": 11818.4,
+          "unit": "MWh",
+          "definition": "Demand that the modelled grid cannot supply over the duration.",
+          "engine": "dcflow-gridkit-v3"
+        },
+        "price_change_eur_mwh": {
+          "value": null,
+          "unit": "EUR/MWh",
+          "definition": "Change of the average day-ahead price of a zone against the base case, from the stated merit-order rule. Model output, not a forecast.",
+          "engine": null,
+          "formula": null
+        },
+        "tariff_eur_mwh": {
+          "value": null,
+          "unit": "EUR/MWh",
+          "definition": "Effect on the Belgian transmission tariffs: annuity of the one-off capex (reinforcement and new connections) / Belgian offtake of one year (elia-cost-v2).",
+          "engine": null
+        }
+      },
+      "assumptions": [
+        {
+          "name": "grid_topology",
+          "value": "GridKit extract of the ENTSO-E interactive map (March 2022), via PyPSA-Eur, 220-380 kV",
+          "unit": null,
+          "source": "Unofficial ENTSO-E map extract processed by GridKit, redistributed by the PyPSA-Eur authors (CC BY 4.0). Not approved or endorsed by ENTSO-E."
+        },
+        {
+          "name": "plant_list",
+          "value": "WRI Global Power Plant Database v1.3.0 (CC BY 4.0, data to 2021), capacities calibrated to the 2026 fleet (fleet-calibration-v1)",
+          "unit": null,
+          "source": "WRI Global Power Plant Database v1.3.0 (CC BY 4.0, data to 2021), capacities calibrated to the 2026 fleet (fleet-calibration-v1)"
+        },
+        {
+          "name": "load_allocation",
+          "value": "load-allocation-v1",
+          "unit": null,
+          "source": "Estimated load = the total load of the country, divided over its substations: 40% by population and 60% by population^1.15 (a proxy for economic activity) in the catchment of each substation (the nearest substation in the same country). Model estimate, not a measurement."
+        },
+        {
+          "name": "plant_max_distance_to_substation",
+          "value": 60.0,
+          "unit": "km",
+          "source": "illustrative_screening_default"
+        },
+        {
+          "name": "demand_factor",
+          "value": 1.0,
+          "unit": "x the base load",
+          "source": "conditions: normal"
+        },
+        {
+          "name": "availability_nuclear",
+          "value": 0.75,
+          "unit": "share of the installed capacity",
+          "source": "illustrative_screening_default"
+        },
+        {
+          "name": "availability_coal",
+          "value": 0.3,
+          "unit": "share of the installed capacity",
+          "source": "illustrative_screening_default"
+        },
+        {
+          "name": "availability_gas",
+          "value": 0.25,
+          "unit": "share of the installed capacity",
+          "source": "illustrative_screening_default"
+        },
+        {
+          "name": "availability_oil",
+          "value": 0.05,
+          "unit": "share of the installed capacity",
+          "source": "illustrative_screening_default"
+        },
+        {
+          "name": "availability_hydro",
+          "value": 0.35,
+          "unit": "share of the installed capacity",
+          "source": "illustrative_screening_default"
+        },
+        {
+          "name": "availability_wind",
+          "value": 0.22,
+          "unit": "share of the installed capacity",
+          "source": "illustrative_screening_default"
+        },
+        {
+          "name": "availability_solar",
+          "value": 0.11,
+          "unit": "share of the installed capacity",
+          "source": "illustrative_screening_default"
+        },
+        {
+          "name": "availability_biomass",
+          "value": 0.6,
+          "unit": "share of the installed capacity",
+          "source": "illustrative_screening_default"
+        },
+        {
+          "name": "availability_waste",
+          "value": 0.6,
+          "unit": "share of the installed capacity",
+          "source": "illustrative_screening_default"
+        },
+        {
+          "name": "availability_cogeneration",
+          "value": 0.5,
+          "unit": "share of the installed capacity",
+          "source": "illustrative_screening_default"
+        },
+        {
+          "name": "availability_storage",
+          "value": 0.0,
+          "unit": "share of the installed capacity",
+          "source": "illustrative_screening_default"
+        },
+        {
+          "name": "availability_wave_and_tidal",
+          "value": 0.2,
+          "unit": "share of the installed capacity",
+          "source": "illustrative_screening_default"
+        },
+        {
+          "name": "availability_other",
+          "value": 0.3,
+          "unit": "share of the installed capacity",
+          "source": "illustrative_screening_default"
+        },
+        {
+          "name": "line_reactance_220_kv",
+          "value": 0.301,
+          "unit": "ohm/km for each circuit",
+          "source": "PyPSA standard line types (typical value for the voltage level)"
+        },
+        {
+          "name": "line_rating_220_kv",
+          "value": 490.0,
+          "unit": "MVA for each circuit",
+          "source": "PyPSA standard line types (typical value for the voltage level)"
+        },
+        {
+          "name": "line_reactance_300_kv",
+          "value": 0.27,
+          "unit": "ohm/km for each circuit",
+          "source": "PyPSA standard line types (typical value for the voltage level)"
+        },
+        {
+          "name": "line_rating_300_kv",
+          "value": 1000.0,
+          "unit": "MVA for each circuit",
+          "source": "PyPSA standard line types (typical value for the voltage level)"
+        },
+        {
+          "name": "line_reactance_380_kv",
+          "value": 0.25,
+          "unit": "ohm/km for each circuit",
+          "source": "PyPSA standard line types (typical value for the voltage level)"
+        },
+        {
+          "name": "line_rating_380_kv",
+          "value": 1700.0,
+          "unit": "MVA for each circuit",
+          "source": "PyPSA standard line types (typical value for the voltage level)"
+        },
+        {
+          "name": "value_of_lost_load_be",
+          "value": 16033.0,
+          "unit": "EUR/MWh",
+          "source": "Belgian VoLL, Commission Decision (EU) 2022/639"
+        },
+        {
+          "name": "fleet_2026",
+          "value": "fleet-calibration-v1",
+          "unit": null,
+          "source": "powerplantmatching (PyPSA, 2026 build; MIT code, data under the licences of its sources): installed capacity by country and fuel. Belgian hydro includes Coo-Trois-Ponts pumped storage."
+        },
+        {
+          "name": "availability",
+          "value": "availability-2024-v1",
+          "unit": null,
+          "source": "Rounded annual capacity factors 2023-2024 (Energy-Charts, ENTSO-E statistics), availability-2024-v1"
+        },
+        {
+          "name": "dispatch",
+          "value": "merit-order-response-v1",
+          "unit": null,
+          "source": "Typical short-run marginal costs by fuel (fuel and CO2 at about 75 EUR/t); illustrative screening default. Units of the same country with free capacity replace a lost output, cheapest first; what they cannot cover comes from neighbours, pro rata to their free capacity."
+        },
+        {
+          "name": "max_output_share",
+          "value": 0.9,
+          "unit": "share of the installed capacity",
+          "source": "illustrative_screening_default"
+        },
+        {
+          "name": "load_cap_share",
+          "value": 0.7,
+          "unit": "share of the summed branch ratings of a substation",
+          "source": "load-cap-v1; illustrative_screening_default"
+        },
+        {
+          "name": "rating_factor",
+          "value": 1.0,
+          "unit": "x the typical rating",
+          "source": "typical rating of the voltage level"
+        },
+        {
+          "name": "new_overload_rule",
+          "value": ">= 105 %, +5 points, +10 MW",
+          "unit": null,
+          "source": "materiality-v1; illustrative_screening_default"
+        },
+        {
+          "name": "backfeed_range",
+          "value": 30.0,
+          "unit": "km",
+          "source": "backfeed-v1; illustrative_screening_default"
+        },
+        {
+          "name": "backfeed_share",
+          "value": 0.5,
+          "unit": "share of the receiving substation's own load",
+          "source": "backfeed-v1; illustrative_screening_default"
+        },
+        {
+          "name": "redispatch_cost",
+          "value": 101.29,
+          "unit": "EUR/MWh",
+          "source": "German congestion management 2025: EUR 3,071m for 30,319 GWh (Bundesnetzagentur, provisional). Used until a Belgian value has a source."
+        },
+        {
+          "name": "duration",
+          "value": 24.0,
+          "unit": "h",
+          "source": "request"
+        }
+      ]
+    },
+    "sensitivity": [],
+    "enhanced_sensitivity": {
+      "model_version": "disruption-sensitivity-v1",
+      "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+      "status": "complete",
+      "available_parameters": [
+        {
+          "parameter": "grid_duration_hours",
+          "label": "Disruption duration",
+          "unit": "hours",
+          "original_value": 24.0,
+          "provenance": {
+            "name": "grid_duration_hours",
+            "value": 24.0,
+            "unit": "hours",
+            "source": "dcflow-gridkit-v3",
+            "origin": "scenario",
+            "observation_period": null,
+            "retrieved_at": null,
+            "source_url": null,
+            "limitation": null
+          },
+          "modes": [
+            "relative_pct",
+            "value"
+          ],
+          "metric": "belgian_reliability_cost_m_eur"
+        },
+        {
+          "parameter": "belgian_voll_eur_mwh",
+          "label": "Belgian value of lost load",
+          "unit": "EUR/MWh",
+          "original_value": 12832.48,
+          "provenance": {
+            "name": "belgian_voll_eur_mwh",
+            "value": 12832.48,
+            "unit": "EUR/MWh",
+            "source": "be_voll_2022",
+            "origin": "reference",
+            "observation_period": "2022-09-04",
+            "retrieved_at": "2026-12-09",
+            "source_url": "https://www.ejustice.just.fgov.be/eli/besluit/2022/09/04/2022041878/staatsblad",
+            "limitation": "Belgian adequacy benchmark; no automatic indexation or application to Germany"
+          },
+          "modes": [
+            "relative_pct",
+            "value"
+          ],
+          "metric": "belgian_reliability_cost_m_eur"
+        }
+      ],
+      "points": [
+        {
+          "parameter": "grid_duration_hours",
+          "label": "Disruption duration",
+          "unit": "hours",
+          "original_value": 24.0,
+          "mode": "relative_pct",
+          "requested_change": -20.0,
+          "effective_value": 19.200000000000003,
+          "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+          "provenance": {
+            "name": "grid_duration_hours",
+            "value": 24.0,
+            "unit": "hours",
+            "source": "dcflow-gridkit-v3",
+            "origin": "scenario",
+            "observation_period": null,
+            "retrieved_at": null,
+            "source_url": null,
+            "limitation": null
+          },
+          "status": "valid",
+          "reason": null,
+          "metric": "belgian_reliability_cost_m_eur",
+          "baseline_value_m_eur": 151.659381632,
+          "adjusted_value_m_eur": 121.32750530560001,
+          "change_m_eur": -30.33187632639998,
+          "baseline_npv_m_eur": null,
+          "adjusted_npv_m_eur": null,
+          "npv_change_m_eur": null,
+          "absolute_npv_change_m_eur": null,
+          "npv_change_pct": null
+        },
+        {
+          "parameter": "grid_duration_hours",
+          "label": "Disruption duration",
+          "unit": "hours",
+          "original_value": 24.0,
+          "mode": "relative_pct",
+          "requested_change": -10.0,
+          "effective_value": 21.6,
+          "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+          "provenance": {
+            "name": "grid_duration_hours",
+            "value": 24.0,
+            "unit": "hours",
+            "source": "dcflow-gridkit-v3",
+            "origin": "scenario",
+            "observation_period": null,
+            "retrieved_at": null,
+            "source_url": null,
+            "limitation": null
+          },
+          "status": "valid",
+          "reason": null,
+          "metric": "belgian_reliability_cost_m_eur",
+          "baseline_value_m_eur": 151.659381632,
+          "adjusted_value_m_eur": 136.49344346879997,
+          "change_m_eur": -15.165938163200025,
+          "baseline_npv_m_eur": null,
+          "adjusted_npv_m_eur": null,
+          "npv_change_m_eur": null,
+          "absolute_npv_change_m_eur": null,
+          "npv_change_pct": null
+        },
+        {
+          "parameter": "grid_duration_hours",
+          "label": "Disruption duration",
+          "unit": "hours",
+          "original_value": 24.0,
+          "mode": "relative_pct",
+          "requested_change": 10.0,
+          "effective_value": 26.400000000000002,
+          "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+          "provenance": {
+            "name": "grid_duration_hours",
+            "value": 24.0,
+            "unit": "hours",
+            "source": "dcflow-gridkit-v3",
+            "origin": "scenario",
+            "observation_period": null,
+            "retrieved_at": null,
+            "source_url": null,
+            "limitation": null
+          },
+          "status": "valid",
+          "reason": null,
+          "metric": "belgian_reliability_cost_m_eur",
+          "baseline_value_m_eur": 151.659381632,
+          "adjusted_value_m_eur": 166.8253197952,
+          "change_m_eur": 15.165938163199996,
+          "baseline_npv_m_eur": null,
+          "adjusted_npv_m_eur": null,
+          "npv_change_m_eur": null,
+          "absolute_npv_change_m_eur": null,
+          "npv_change_pct": null
+        },
+        {
+          "parameter": "grid_duration_hours",
+          "label": "Disruption duration",
+          "unit": "hours",
+          "original_value": 24.0,
+          "mode": "relative_pct",
+          "requested_change": 20.0,
+          "effective_value": 28.799999999999997,
+          "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+          "provenance": {
+            "name": "grid_duration_hours",
+            "value": 24.0,
+            "unit": "hours",
+            "source": "dcflow-gridkit-v3",
+            "origin": "scenario",
+            "observation_period": null,
+            "retrieved_at": null,
+            "source_url": null,
+            "limitation": null
+          },
+          "status": "valid",
+          "reason": null,
+          "metric": "belgian_reliability_cost_m_eur",
+          "baseline_value_m_eur": 151.659381632,
+          "adjusted_value_m_eur": 181.99125795839998,
+          "change_m_eur": 30.331876326399993,
+          "baseline_npv_m_eur": null,
+          "adjusted_npv_m_eur": null,
+          "npv_change_m_eur": null,
+          "absolute_npv_change_m_eur": null,
+          "npv_change_pct": null
+        },
+        {
+          "parameter": "belgian_voll_eur_mwh",
+          "label": "Belgian value of lost load",
+          "unit": "EUR/MWh",
+          "original_value": 12832.48,
+          "mode": "relative_pct",
+          "requested_change": -20.0,
+          "effective_value": 10265.984,
+          "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+          "provenance": {
+            "name": "belgian_voll_eur_mwh",
+            "value": 12832.48,
+            "unit": "EUR/MWh",
+            "source": "be_voll_2022",
+            "origin": "reference",
+            "observation_period": "2022-09-04",
+            "retrieved_at": "2026-12-09",
+            "source_url": "https://www.ejustice.just.fgov.be/eli/besluit/2022/09/04/2022041878/staatsblad",
+            "limitation": "Belgian adequacy benchmark; no automatic indexation or application to Germany"
+          },
+          "status": "valid",
+          "reason": null,
+          "metric": "belgian_reliability_cost_m_eur",
+          "baseline_value_m_eur": 151.659381632,
+          "adjusted_value_m_eur": 121.3275053056,
+          "change_m_eur": -30.331876326399993,
+          "baseline_npv_m_eur": null,
+          "adjusted_npv_m_eur": null,
+          "npv_change_m_eur": null,
+          "absolute_npv_change_m_eur": null,
+          "npv_change_pct": null
+        },
+        {
+          "parameter": "belgian_voll_eur_mwh",
+          "label": "Belgian value of lost load",
+          "unit": "EUR/MWh",
+          "original_value": 12832.48,
+          "mode": "relative_pct",
+          "requested_change": -10.0,
+          "effective_value": 11549.232,
+          "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+          "provenance": {
+            "name": "belgian_voll_eur_mwh",
+            "value": 12832.48,
+            "unit": "EUR/MWh",
+            "source": "be_voll_2022",
+            "origin": "reference",
+            "observation_period": "2022-09-04",
+            "retrieved_at": "2026-12-09",
+            "source_url": "https://www.ejustice.just.fgov.be/eli/besluit/2022/09/04/2022041878/staatsblad",
+            "limitation": "Belgian adequacy benchmark; no automatic indexation or application to Germany"
+          },
+          "status": "valid",
+          "reason": null,
+          "metric": "belgian_reliability_cost_m_eur",
+          "baseline_value_m_eur": 151.659381632,
+          "adjusted_value_m_eur": 136.4934434688,
+          "change_m_eur": -15.165938163199996,
+          "baseline_npv_m_eur": null,
+          "adjusted_npv_m_eur": null,
+          "npv_change_m_eur": null,
+          "absolute_npv_change_m_eur": null,
+          "npv_change_pct": null
+        },
+        {
+          "parameter": "belgian_voll_eur_mwh",
+          "label": "Belgian value of lost load",
+          "unit": "EUR/MWh",
+          "original_value": 12832.48,
+          "mode": "relative_pct",
+          "requested_change": 10.0,
+          "effective_value": 14115.728000000001,
+          "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+          "provenance": {
+            "name": "belgian_voll_eur_mwh",
+            "value": 12832.48,
+            "unit": "EUR/MWh",
+            "source": "be_voll_2022",
+            "origin": "reference",
+            "observation_period": "2022-09-04",
+            "retrieved_at": "2026-12-09",
+            "source_url": "https://www.ejustice.just.fgov.be/eli/besluit/2022/09/04/2022041878/staatsblad",
+            "limitation": "Belgian adequacy benchmark; no automatic indexation or application to Germany"
+          },
+          "status": "valid",
+          "reason": null,
+          "metric": "belgian_reliability_cost_m_eur",
+          "baseline_value_m_eur": 151.659381632,
+          "adjusted_value_m_eur": 166.82531979520002,
+          "change_m_eur": 15.165938163200025,
+          "baseline_npv_m_eur": null,
+          "adjusted_npv_m_eur": null,
+          "npv_change_m_eur": null,
+          "absolute_npv_change_m_eur": null,
+          "npv_change_pct": null
+        },
+        {
+          "parameter": "belgian_voll_eur_mwh",
+          "label": "Belgian value of lost load",
+          "unit": "EUR/MWh",
+          "original_value": 12832.48,
+          "mode": "relative_pct",
+          "requested_change": 20.0,
+          "effective_value": 15398.975999999999,
+          "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+          "provenance": {
+            "name": "belgian_voll_eur_mwh",
+            "value": 12832.48,
+            "unit": "EUR/MWh",
+            "source": "be_voll_2022",
+            "origin": "reference",
+            "observation_period": "2022-09-04",
+            "retrieved_at": "2026-12-09",
+            "source_url": "https://www.ejustice.just.fgov.be/eli/besluit/2022/09/04/2022041878/staatsblad",
+            "limitation": "Belgian adequacy benchmark; no automatic indexation or application to Germany"
+          },
+          "status": "valid",
+          "reason": null,
+          "metric": "belgian_reliability_cost_m_eur",
+          "baseline_value_m_eur": 151.659381632,
+          "adjusted_value_m_eur": 181.99125795839998,
+          "change_m_eur": 30.331876326399993,
+          "baseline_npv_m_eur": null,
+          "adjusted_npv_m_eur": null,
+          "npv_change_m_eur": null,
+          "absolute_npv_change_m_eur": null,
+          "npv_change_pct": null
+        }
+      ],
+      "tornado": [
+        {
+          "parameter": "belgian_voll_eur_mwh",
+          "label": "Belgian value of lost load",
+          "unit": "EUR/MWh",
+          "metric": "belgian_reliability_cost_m_eur",
+          "rank": 1,
+          "original_value": 12832.48,
+          "baseline_m_eur": 151.659381632,
+          "lower": {
+            "assumption_value": 10265.984,
+            "result_m_eur": 121.3275053056,
+            "change_m_eur": -30.331876326399993
+          },
+          "upper": {
+            "assumption_value": 15398.975999999999,
+            "result_m_eur": 181.99125795839998,
+            "change_m_eur": 30.331876326399993
+          },
+          "max_absolute_change_m_eur": 30.331876326399993,
+          "asymmetric": false
+        },
+        {
+          "parameter": "grid_duration_hours",
+          "label": "Disruption duration",
+          "unit": "hours",
+          "metric": "belgian_reliability_cost_m_eur",
+          "rank": 2,
+          "original_value": 24.0,
+          "baseline_m_eur": 151.659381632,
+          "lower": {
+            "assumption_value": 19.200000000000003,
+            "result_m_eur": 121.32750530560001,
+            "change_m_eur": -30.33187632639998
+          },
+          "upper": {
+            "assumption_value": 28.799999999999997,
+            "result_m_eur": 181.99125795839998,
+            "change_m_eur": 30.331876326399993
+          },
+          "max_absolute_change_m_eur": 30.331876326399993,
+          "asymmetric": false
+        }
+      ],
+      "two_way": null,
+      "limitations": [
+        "NPV percentage change requires a positive central NPV at finance-v4 reporting precision.",
+        "Tornado ranks are separate for each metric. Monetary results are in EUR million.",
+        "Operational sensitivity varies Belgian reliability screening only. Duration holds modelled unserved MW constant. Dispatch and operator costs stay outside this sweep."
+      ]
+    },
+    "missing_inputs": [
+      {
+        "field": "matched_system_costs_m_eur",
+        "calculation": "system economic impact",
+        "reason": "DC screening lacks matched dispatch costs and complete zonal energy.",
+        "required": true
+      },
+      {
+        "field": "baseline_unserved_mwh_by_zone",
+        "calculation": "system economic impact",
+        "reason": "DC screening lacks matched dispatch costs and complete zonal energy.",
+        "required": true
+      },
+      {
+        "field": "scenario_unserved_mwh_by_zone",
+        "calculation": "system economic impact",
+        "reason": "DC screening lacks matched dispatch costs and complete zonal energy.",
+        "required": true
+      },
+      {
+        "field": "embedded_shedding_penalty",
+        "calculation": "system economic impact",
+        "reason": "DC screening lacks matched dispatch costs and complete zonal energy.",
+        "required": true
+      }
+    ],
+    "limitations": [
+      "Legacy elia_cost_eur mixes cost perspectives. No operator cash total is inferred.",
+      "Redispatch proxies newly overloaded lines. Reinforcement uses straight-line length and ACER unit costs.",
+      "Connection CAPEX and tariff are screening estimates. Asset ownership and regulated recovery are unresolved.",
+      "Topology from an unofficial 2022 extract of the ENTSO-E map (220-380 kV). The 150 kV grid and the lower voltage levels of Elia and 50Hertz are not in the model.",
+      "Lossless DC load flow with typical line values (reactance and thermal rating for each voltage level). Real ratings, phase shifters and HVDC set-points are not modelled.",
+      "Screening output of a model. It is not a connection study, a capacity offer or an operating instruction.",
+      "The base case is a stylised average hour, not the actual dispatch of today. Some baseline overloads are artefacts: compare the baseline with the risk case, not absolute values. A new overload counts only at 105 % or more, +5 points and +10 MW (materiality-v1).",
+      "Plant positions come from the WRI list (data to 2021); capacities are calibrated to the 2026 fleet by country and fuel (fleet-calibration-v1), so closures such as Doel 1-3, Tihange 1-2 and the German nuclear exit are in the model, but new sites since 2021 sit at the positions of older plants of the same fuel.",
+      "Frequency: one aggregated machine for Continental Europe (freq-timeline-v1). No voltage, rotor angles, protection or oscillations; the flows are steady state after the reserves.",
+      "Backfeed through the 150/70 kV and 110 kV networks is a rule (30 km, up to half of the receiving substation's load), not a model of those networks.",
+      "Model estimate to compare scenarios. It is not a forecast of Elia's accounts."
+    ],
+    "model_versions": [
+      "dcflow-gridkit-v3",
+      "elia-cost-v2",
+      "actions-v1",
+      "cost-of-disruption-v1",
+      "disruption-sensitivity-v1"
+    ]
+  },
+  "departmental_report": {
+    "engine_version": "engine-0.3.0",
+    "data_origin": "model",
+    "assumptions": [
+      {
+        "name": "grid_duration_hours",
+        "value": 24.0,
+        "unit": "hours",
+        "source": "dcflow-gridkit-v3",
+        "origin": "scenario",
+        "observation_period": null,
+        "retrieved_at": null,
+        "source_url": null,
+        "limitation": null
+      },
+      {
+        "name": "belgian_unserved_mwh",
+        "value": 11818.4,
+        "unit": "MWh",
+        "source": "dcflow-gridkit-v3",
+        "origin": "scenario",
+        "observation_period": null,
+        "retrieved_at": null,
+        "source_url": null,
+        "limitation": "Static islanding proxy for the scenario duration."
+      },
+      {
+        "name": "belgian_voll_eur_mwh",
+        "value": 12832.48,
+        "unit": "EUR/MWh",
+        "source": "be_voll_2022",
+        "origin": "reference",
+        "observation_period": "2022-09-04",
+        "retrieved_at": "2026-12-09",
+        "source_url": "https://www.ejustice.just.fgov.be/eli/besluit/2022/09/04/2022041878/staatsblad",
+        "limitation": "Belgian adequacy benchmark; no automatic indexation or application to Germany"
+      }
+    ],
+    "model_version": "department-report-v1",
+    "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+    "scenario_run_hash": "47f2a966de0bd323da22689114f6b3a1ef0268ccb8bce3278d3b1accef177e0e",
+    "scenario_type": "outage",
+    "event_id": null,
+    "analysis_inputs_hash": "288aa40fcdf9dcc29ad1762a99925a06c03fa2a9e67f59ffc0daae413b4c2ee1",
+    "analysis_status": "partial",
+    "as_of": "2026-12-09",
+    "generated_at": "2026-12-09T12:00:00Z",
+    "model_versions": [
+      "dcflow-gridkit-v3",
+      "elia-cost-v2",
+      "actions-v1",
+      "cost-of-disruption-v1",
+      "disruption-sensitivity-v1",
+      "department-report-v1"
+    ],
+    "reports": [
+      {
+        "report_id": "d75a9f1e31c05b6a9323d89fd7cee741ef3c812d034f36be9808225c8ac1c944",
+        "department": "economics_system_planning",
+        "title": "Economics and System Planning | Hypothetical Belgian 380 kV substation outage",
+        "executive_summary": [
+          "Review of the line, substation or plant outage scenario.",
+          "Unserved energy is 11,818.4 MWh.",
+          "Belgian societal reliability loss is 151.659 EUR million.",
+          "Applicable Belgian VoLL is 12,832.48 EUR/MWh."
+        ],
+        "scenario_description": "492 MW of load is cut off from the modelled grid (11,818 MWh over 24 h); 284 MW of the cut-off load can be fed from substations within 30 km through the lower-voltage network (without it, 776 MW would be unserved); no modelled line goes over its typical rating; the largest change is Drogenbos - near Brussels (18 km) (-571 to +0 MW).",
+        "analysis_status": "partial",
+        "illustrative": false,
+        "metrics": [
+          {
+            "id": "system_cost",
+            "label": "Adjusted system economic cost",
+            "perspective": "system_economic",
+            "value": null,
+            "unit": "EUR million",
+            "origin": "model",
+            "status": "unavailable",
+            "basis": "Requires matched dispatch inputs and the embedded shedding penalty.",
+            "source": "impact-v1",
+            "source_url": null,
+            "observation_period": null,
+            "retrieved_at": null,
+            "licence": null,
+            "illustrative": false
+          },
+          {
+            "id": "unserved_energy",
+            "label": "Unserved energy",
+            "perspective": "technical",
+            "value": 11818.4,
+            "unit": "MWh",
+            "origin": "model",
+            "status": "available",
+            "basis": "Static islanding proxy for the scenario duration.",
+            "source": "dcflow-gridkit-v3",
+            "source_url": null,
+            "observation_period": null,
+            "retrieved_at": null,
+            "licence": null,
+            "illustrative": false
+          },
+          {
+            "id": "reliability_loss",
+            "label": "Belgian societal reliability loss",
+            "perspective": "societal",
+            "value": 151.659381632,
+            "unit": "EUR million",
+            "origin": "model",
+            "status": "available",
+            "basis": "Belgian modelled unserved energy valued at applicable Belgian VoLL.",
+            "source": "Cost of Disruption",
+            "source_url": null,
+            "observation_period": null,
+            "retrieved_at": null,
+            "licence": null,
+            "illustrative": false
+          },
+          {
+            "id": "voll",
+            "label": "Applicable Belgian VoLL",
+            "perspective": "societal",
+            "value": 12832.48,
+            "unit": "EUR/MWh",
+            "origin": "benchmark",
+            "status": "available",
+            "basis": "Belgian adequacy benchmark; no automatic indexation or application to Germany",
+            "source": "be_voll_2022",
+            "source_url": "https://www.ejustice.just.fgov.be/eli/besluit/2022/09/04/2022041878/staatsblad",
+            "observation_period": "2022-09-04",
+            "retrieved_at": "2026-12-09",
+            "licence": null,
+            "illustrative": false
+          },
+          {
+            "id": "historical_congestion_expenditure",
+            "label": "Observed Belgian system congestion expenditure",
+            "perspective": "historical_context",
+            "value": 26930.0,
+            "unit": "EUR/month",
+            "origin": "observed",
+            "status": "available",
+            "basis": "Activations and overlapping area/system totals; not modeled incremental cost. GRIDEYE filtered the period and reshaped source columns into component rows.",
+            "source": "Elia Transmission Belgium SA via Elia Open Data",
+            "source_url": "https://opendata.elia.be/api/explore/v2.1/catalog/datasets/ods074/exports/csv?timezone=Europe%2FBrussels&where=datetime+%3E%3D+%272021-01-01%27+AND+datetime+%3C+%272026-12-09%27&order_by=datetime",
+            "observation_period": "2026-10",
+            "retrieved_at": "2026-12-09T20:05:36+00:00",
+            "licence": "Elia Open Data Licence (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/); attribute Elia Transmission Belgium SA",
+            "illustrative": false
+          }
+        ],
+        "sensitivity_findings": [
+          {
+            "parameter": "belgian_voll_eur_mwh",
+            "label": "Belgian value of lost load",
+            "unit": "EUR/MWh",
+            "metric": "belgian_reliability_cost_m_eur",
+            "rank": 1,
+            "original_value": 12832.48,
+            "baseline_m_eur": 151.659381632,
+            "lower": {
+              "assumption_value": 10265.984,
+              "result_m_eur": 121.3275053056,
+              "change_m_eur": -30.331876326399993
+            },
+            "upper": {
+              "assumption_value": 15398.975999999999,
+              "result_m_eur": 181.99125795839998,
+              "change_m_eur": 30.331876326399993
+            },
+            "max_absolute_change_m_eur": 30.331876326399993,
+            "asymmetric": false
+          },
+          {
+            "parameter": "grid_duration_hours",
+            "label": "Disruption duration",
+            "unit": "hours",
+            "metric": "belgian_reliability_cost_m_eur",
+            "rank": 2,
+            "original_value": 24.0,
+            "baseline_m_eur": 151.659381632,
+            "lower": {
+              "assumption_value": 19.200000000000003,
+              "result_m_eur": 121.32750530560001,
+              "change_m_eur": -30.33187632639998
+            },
+            "upper": {
+              "assumption_value": 28.799999999999997,
+              "result_m_eur": 181.99125795839998,
+              "change_m_eur": 30.331876326399993
+            },
+            "max_absolute_change_m_eur": 30.331876326399993,
+            "asymmetric": false
+          }
+        ],
+        "evidence_status": null,
+        "evidence": null,
+        "recommended_actions": [],
+        "alternatives": [],
+        "mitigation": null,
+        "assumptions": [
+          {
+            "name": "grid_duration_hours",
+            "value": 24.0,
+            "unit": "hours",
+            "source": "dcflow-gridkit-v3",
+            "origin": "scenario",
+            "observation_period": null,
+            "retrieved_at": null,
+            "source_url": null,
+            "limitation": null
+          },
+          {
+            "name": "belgian_unserved_mwh",
+            "value": 11818.4,
+            "unit": "MWh",
+            "source": "dcflow-gridkit-v3",
+            "origin": "scenario",
+            "observation_period": null,
+            "retrieved_at": null,
+            "source_url": null,
+            "limitation": "Static islanding proxy for the scenario duration."
+          },
+          {
+            "name": "belgian_voll_eur_mwh",
+            "value": 12832.48,
+            "unit": "EUR/MWh",
+            "source": "be_voll_2022",
+            "origin": "reference",
+            "observation_period": "2022-09-04",
+            "retrieved_at": "2026-12-09",
+            "source_url": "https://www.ejustice.just.fgov.be/eli/besluit/2022/09/04/2022041878/staatsblad",
+            "limitation": "Belgian adequacy benchmark; no automatic indexation or application to Germany"
+          }
+        ],
+        "missing_information": [
+          {
+            "field": "matched_system_costs_m_eur",
+            "calculation": "system economic impact",
+            "reason": "DC screening lacks matched dispatch costs and complete zonal energy.",
+            "required": true
+          },
+          {
+            "field": "baseline_unserved_mwh_by_zone",
+            "calculation": "system economic impact",
+            "reason": "DC screening lacks matched dispatch costs and complete zonal energy.",
+            "required": true
+          },
+          {
+            "field": "scenario_unserved_mwh_by_zone",
+            "calculation": "system economic impact",
+            "reason": "DC screening lacks matched dispatch costs and complete zonal energy.",
+            "required": true
+          },
+          {
+            "field": "embedded_shedding_penalty",
+            "calculation": "system economic impact",
+            "reason": "DC screening lacks matched dispatch costs and complete zonal energy.",
+            "required": true
+          }
+        ],
+        "limitations": [
+          "Activations and overlapping area/system totals; not modeled incremental cost. GRIDEYE filtered the period and reshaped source columns into component rows.",
+          "Topology from an unofficial 2022 extract of the ENTSO-E map (220-380 kV). The 150 kV grid and the lower voltage levels of Elia and 50Hertz are not in the model.",
+          "Lossless DC load flow with typical line values (reactance and thermal rating for each voltage level). Real ratings, phase shifters and HVDC set-points are not modelled.",
+          "Screening output of a model. It is not a connection study, a capacity offer or an operating instruction.",
+          "The base case is a stylised average hour, not the actual dispatch of today. Some baseline overloads are artefacts: compare the baseline with the risk case, not absolute values. A new overload counts only at 105 % or more, +5 points and +10 MW (materiality-v1).",
+          "Plant positions come from the WRI list (data to 2021); capacities are calibrated to the 2026 fleet by country and fuel (fleet-calibration-v1), so closures such as Doel 1-3, Tihange 1-2 and the German nuclear exit are in the model, but new sites since 2021 sit at the positions of older plants of the same fuel.",
+          "Frequency: one aggregated machine for Continental Europe (freq-timeline-v1). No voltage, rotor angles, protection or oscillations; the flows are steady state after the reserves.",
+          "Backfeed through the 150/70 kV and 110 kV networks is a rule (30 km, up to half of the receiving substation's load), not a model of those networks.",
+          "System economics require matched dispatch runs and the shedding penalty."
+        ]
+      }
+    ],
+    "not_applicable_departments": []
+  },
+  "eligibility": {
+    "context": {
+      "event_id": null,
+      "scenario_id": "substation-outage",
+      "event_origin": "unknown",
+      "scenario_origin": "hypothetical"
+    },
+    "status": "eligible_ready",
+    "pathways": [
+      {
+        "pathway": "operational_disruption",
+        "exposure": "substation_outage: 5103",
+        "consequence": "Hypothetical Belgian 380 kV substation outage",
+        "source": "Validated scenario specification",
+        "confirmed": true
+      }
+    ],
+    "models": [
+      "cost-of-disruption-v1"
+    ],
+    "required_inputs": [
+      "technical_scenario_result"
+    ],
+    "available_inputs": [
+      {
+        "name": "technical_scenario_result",
+        "value": "dcflow-gridkit-v3",
+        "unit": null,
+        "source": "scenario-engine-v2",
+        "origin": "scenario",
+        "observation_period": null,
+        "retrieved_at": null,
+        "source_url": null,
+        "limitation": null
+      }
+    ],
+    "missing_inputs": [],
+    "mock_assumptions_available": false,
+    "analyst_confirmation_required": false,
+    "reasons": [
+      "substation_outage: 5103: Hypothetical Belgian 380 kV substation outage"
+    ],
+    "limitations": [
+      "Readiness checks supplied inputs. The selected model still validates their values."
+    ]
+  },
+  "materiality": {
+    "context": {
+      "event_id": null,
+      "scenario_id": "substation-outage",
+      "event_origin": "unknown",
+      "scenario_origin": "hypothetical"
+    },
+    "coverage": "partial",
+    "analysis_id": "288aa40fcdf9dcc29ad1762a99925a06c03fa2a9e67f59ffc0daae413b4c2ee1",
+    "scenario_run_hash": "47f2a966de0bd323da22689114f6b3a1ef0268ccb8bce3278d3b1accef177e0e",
+    "metrics": [
+      {
+        "id": "redispatch",
+        "label": "Redispatch",
+        "perspective": "operator_financial",
+        "value": 0.0,
+        "unit": "EUR",
+        "origin": "model",
+        "status": "available",
+        "basis": "Screening proxy over 24 hours. 0 MWh above typical ratings (0 newly overloaded lines x 24 h) x 101 EUR/MWh",
+        "source": "German congestion management 2025: EUR 3,071m for 30,319 GWh (Bundesnetzagentur, provisional). Used until a Belgian value has a source.",
+        "source_url": "https://www.renewable-energy-industry.com/news/world/article-7332-grid-congestion-management-2025-power-grid-stable-costs-slightly-up-amid-strong-renewable-expansion",
+        "observation_period": null,
+        "retrieved_at": null,
+        "licence": null,
+        "illustrative": true,
+        "category": "operator",
+        "currency": "EUR",
+        "horizon": {
+          "basis": "period",
+          "hours": 24.0,
+          "months": null,
+          "years": null,
+          "as_of": null
+        },
+        "scope": null,
+        "departments": [
+          "finance",
+          "grid_operations",
+          "security_risk"
+        ]
+      },
+      {
+        "id": "unserved_energy",
+        "label": "Unserved energy",
+        "perspective": "technical",
+        "value": 11818.4,
+        "unit": "MWh",
+        "origin": "model",
+        "status": "available",
+        "basis": "Static islanding proxy for the scenario duration.",
+        "source": "dcflow-gridkit-v3",
+        "source_url": null,
+        "observation_period": null,
+        "retrieved_at": null,
+        "licence": null,
+        "illustrative": false,
+        "category": "societal",
+        "currency": null,
+        "horizon": {
+          "basis": "period",
+          "hours": 24.0,
+          "months": null,
+          "years": null,
+          "as_of": null
+        },
+        "scope": null,
+        "departments": [
+          "grid_operations",
+          "economics_system_planning",
+          "security_risk"
+        ]
+      },
+      {
+        "id": "reliability_loss",
+        "label": "Belgian societal reliability loss",
+        "perspective": "societal",
+        "value": 151.659381632,
+        "unit": "EUR million",
+        "origin": "model",
+        "status": "available",
+        "basis": "Belgian modelled unserved energy valued at applicable Belgian VoLL.",
+        "source": "Cost of Disruption",
+        "source_url": null,
+        "observation_period": null,
+        "retrieved_at": null,
+        "licence": null,
+        "illustrative": false,
+        "category": "societal",
+        "currency": "EUR",
+        "horizon": {
+          "basis": "period",
+          "hours": 24.0,
+          "months": null,
+          "years": null,
+          "as_of": null
+        },
+        "scope": null,
+        "departments": [
+          "economics_system_planning",
+          "security_risk",
+          "executive_management",
+          "grid_operations"
+        ]
+      }
+    ],
+    "assumptions": [
+      {
+        "name": "grid_duration_hours",
+        "value": 24.0,
+        "unit": "hours",
+        "source": "dcflow-gridkit-v3",
+        "origin": "scenario",
+        "observation_period": null,
+        "retrieved_at": null,
+        "source_url": null,
+        "limitation": null
+      },
+      {
+        "name": "belgian_unserved_mwh",
+        "value": 11818.4,
+        "unit": "MWh",
+        "source": "dcflow-gridkit-v3",
+        "origin": "scenario",
+        "observation_period": null,
+        "retrieved_at": null,
+        "source_url": null,
+        "limitation": "Static islanding proxy for the scenario duration."
+      },
+      {
+        "name": "belgian_voll_eur_mwh",
+        "value": 12832.48,
+        "unit": "EUR/MWh",
+        "source": "be_voll_2022",
+        "origin": "reference",
+        "observation_period": "2022-09-04",
+        "retrieved_at": "2026-12-09",
+        "source_url": "https://www.ejustice.just.fgov.be/eli/besluit/2022/09/04/2022041878/staatsblad",
+        "limitation": "Belgian adequacy benchmark; no automatic indexation or application to Germany"
+      }
+    ],
+    "model_assumptions": [
+      {
+        "name": "grid_topology",
+        "value": "GridKit extract of the ENTSO-E interactive map (March 2022), via PyPSA-Eur, 220-380 kV",
+        "unit": null,
+        "source": "Unofficial ENTSO-E map extract processed by GridKit, redistributed by the PyPSA-Eur authors (CC BY 4.0). Not approved or endorsed by ENTSO-E."
+      },
+      {
+        "name": "plant_list",
+        "value": "WRI Global Power Plant Database v1.3.0 (CC BY 4.0, data to 2021), capacities calibrated to the 2026 fleet (fleet-calibration-v1)",
+        "unit": null,
+        "source": "WRI Global Power Plant Database v1.3.0 (CC BY 4.0, data to 2021), capacities calibrated to the 2026 fleet (fleet-calibration-v1)"
+      },
+      {
+        "name": "load_allocation",
+        "value": "load-allocation-v1",
+        "unit": null,
+        "source": "Estimated load = the total load of the country, divided over its substations: 40% by population and 60% by population^1.15 (a proxy for economic activity) in the catchment of each substation (the nearest substation in the same country). Model estimate, not a measurement."
+      },
+      {
+        "name": "plant_max_distance_to_substation",
+        "value": 60.0,
+        "unit": "km",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "demand_factor",
+        "value": 1.0,
+        "unit": "x the base load",
+        "source": "conditions: normal"
+      },
+      {
+        "name": "availability_nuclear",
+        "value": 0.75,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_coal",
+        "value": 0.3,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_gas",
+        "value": 0.25,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_oil",
+        "value": 0.05,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_hydro",
+        "value": 0.35,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_wind",
+        "value": 0.22,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_solar",
+        "value": 0.11,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_biomass",
+        "value": 0.6,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_waste",
+        "value": 0.6,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_cogeneration",
+        "value": 0.5,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_storage",
+        "value": 0.0,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_wave_and_tidal",
+        "value": 0.2,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "availability_other",
+        "value": 0.3,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "line_reactance_220_kv",
+        "value": 0.301,
+        "unit": "ohm/km for each circuit",
+        "source": "PyPSA standard line types (typical value for the voltage level)"
+      },
+      {
+        "name": "line_rating_220_kv",
+        "value": 490.0,
+        "unit": "MVA for each circuit",
+        "source": "PyPSA standard line types (typical value for the voltage level)"
+      },
+      {
+        "name": "line_reactance_300_kv",
+        "value": 0.27,
+        "unit": "ohm/km for each circuit",
+        "source": "PyPSA standard line types (typical value for the voltage level)"
+      },
+      {
+        "name": "line_rating_300_kv",
+        "value": 1000.0,
+        "unit": "MVA for each circuit",
+        "source": "PyPSA standard line types (typical value for the voltage level)"
+      },
+      {
+        "name": "line_reactance_380_kv",
+        "value": 0.25,
+        "unit": "ohm/km for each circuit",
+        "source": "PyPSA standard line types (typical value for the voltage level)"
+      },
+      {
+        "name": "line_rating_380_kv",
+        "value": 1700.0,
+        "unit": "MVA for each circuit",
+        "source": "PyPSA standard line types (typical value for the voltage level)"
+      },
+      {
+        "name": "value_of_lost_load_be",
+        "value": 16033.0,
+        "unit": "EUR/MWh",
+        "source": "Belgian VoLL, Commission Decision (EU) 2022/639"
+      },
+      {
+        "name": "fleet_2026",
+        "value": "fleet-calibration-v1",
+        "unit": null,
+        "source": "powerplantmatching (PyPSA, 2026 build; MIT code, data under the licences of its sources): installed capacity by country and fuel. Belgian hydro includes Coo-Trois-Ponts pumped storage."
+      },
+      {
+        "name": "availability",
+        "value": "availability-2024-v1",
+        "unit": null,
+        "source": "Rounded annual capacity factors 2023-2024 (Energy-Charts, ENTSO-E statistics), availability-2024-v1"
+      },
+      {
+        "name": "dispatch",
+        "value": "merit-order-response-v1",
+        "unit": null,
+        "source": "Typical short-run marginal costs by fuel (fuel and CO2 at about 75 EUR/t); illustrative screening default. Units of the same country with free capacity replace a lost output, cheapest first; what they cannot cover comes from neighbours, pro rata to their free capacity."
+      },
+      {
+        "name": "max_output_share",
+        "value": 0.9,
+        "unit": "share of the installed capacity",
+        "source": "illustrative_screening_default"
+      },
+      {
+        "name": "load_cap_share",
+        "value": 0.7,
+        "unit": "share of the summed branch ratings of a substation",
+        "source": "load-cap-v1; illustrative_screening_default"
+      },
+      {
+        "name": "rating_factor",
+        "value": 1.0,
+        "unit": "x the typical rating",
+        "source": "typical rating of the voltage level"
+      },
+      {
+        "name": "new_overload_rule",
+        "value": ">= 105 %, +5 points, +10 MW",
+        "unit": null,
+        "source": "materiality-v1; illustrative_screening_default"
+      },
+      {
+        "name": "backfeed_range",
+        "value": 30.0,
+        "unit": "km",
+        "source": "backfeed-v1; illustrative_screening_default"
+      },
+      {
+        "name": "backfeed_share",
+        "value": 0.5,
+        "unit": "share of the receiving substation's own load",
+        "source": "backfeed-v1; illustrative_screening_default"
+      },
+      {
+        "name": "redispatch_cost",
+        "value": 101.29,
+        "unit": "EUR/MWh",
+        "source": "German congestion management 2025: EUR 3,071m for 30,319 GWh (Bundesnetzagentur, provisional). Used until a Belgian value has a source."
+      },
+      {
+        "name": "duration",
+        "value": 24.0,
+        "unit": "h",
+        "source": "request"
+      }
+    ],
+    "matched_system_assumptions": [],
+    "illustrative": true,
+    "sensitivity": {
+      "model_version": "disruption-sensitivity-v1",
+      "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+      "status": "complete",
+      "available_parameters": [
+        {
+          "parameter": "grid_duration_hours",
+          "label": "Disruption duration",
+          "unit": "hours",
+          "original_value": 24.0,
+          "provenance": {
+            "name": "grid_duration_hours",
+            "value": 24.0,
+            "unit": "hours",
+            "source": "dcflow-gridkit-v3",
+            "origin": "scenario",
+            "observation_period": null,
+            "retrieved_at": null,
+            "source_url": null,
+            "limitation": null
+          },
+          "modes": [
+            "relative_pct",
+            "value"
+          ],
+          "metric": "belgian_reliability_cost_m_eur"
+        },
+        {
+          "parameter": "belgian_voll_eur_mwh",
+          "label": "Belgian value of lost load",
+          "unit": "EUR/MWh",
+          "original_value": 12832.48,
+          "provenance": {
+            "name": "belgian_voll_eur_mwh",
+            "value": 12832.48,
+            "unit": "EUR/MWh",
+            "source": "be_voll_2022",
+            "origin": "reference",
+            "observation_period": "2022-09-04",
+            "retrieved_at": "2026-12-09",
+            "source_url": "https://www.ejustice.just.fgov.be/eli/besluit/2022/09/04/2022041878/staatsblad",
+            "limitation": "Belgian adequacy benchmark; no automatic indexation or application to Germany"
+          },
+          "modes": [
+            "relative_pct",
+            "value"
+          ],
+          "metric": "belgian_reliability_cost_m_eur"
+        }
+      ],
+      "points": [
+        {
+          "parameter": "grid_duration_hours",
+          "label": "Disruption duration",
+          "unit": "hours",
+          "original_value": 24.0,
+          "mode": "relative_pct",
+          "requested_change": -20.0,
+          "effective_value": 19.200000000000003,
+          "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+          "provenance": {
+            "name": "grid_duration_hours",
+            "value": 24.0,
+            "unit": "hours",
+            "source": "dcflow-gridkit-v3",
+            "origin": "scenario",
+            "observation_period": null,
+            "retrieved_at": null,
+            "source_url": null,
+            "limitation": null
+          },
+          "status": "valid",
+          "reason": null,
+          "metric": "belgian_reliability_cost_m_eur",
+          "baseline_value_m_eur": 151.659381632,
+          "adjusted_value_m_eur": 121.32750530560001,
+          "change_m_eur": -30.33187632639998,
+          "baseline_npv_m_eur": null,
+          "adjusted_npv_m_eur": null,
+          "npv_change_m_eur": null,
+          "absolute_npv_change_m_eur": null,
+          "npv_change_pct": null
+        },
+        {
+          "parameter": "grid_duration_hours",
+          "label": "Disruption duration",
+          "unit": "hours",
+          "original_value": 24.0,
+          "mode": "relative_pct",
+          "requested_change": -10.0,
+          "effective_value": 21.6,
+          "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+          "provenance": {
+            "name": "grid_duration_hours",
+            "value": 24.0,
+            "unit": "hours",
+            "source": "dcflow-gridkit-v3",
+            "origin": "scenario",
+            "observation_period": null,
+            "retrieved_at": null,
+            "source_url": null,
+            "limitation": null
+          },
+          "status": "valid",
+          "reason": null,
+          "metric": "belgian_reliability_cost_m_eur",
+          "baseline_value_m_eur": 151.659381632,
+          "adjusted_value_m_eur": 136.49344346879997,
+          "change_m_eur": -15.165938163200025,
+          "baseline_npv_m_eur": null,
+          "adjusted_npv_m_eur": null,
+          "npv_change_m_eur": null,
+          "absolute_npv_change_m_eur": null,
+          "npv_change_pct": null
+        },
+        {
+          "parameter": "grid_duration_hours",
+          "label": "Disruption duration",
+          "unit": "hours",
+          "original_value": 24.0,
+          "mode": "relative_pct",
+          "requested_change": 10.0,
+          "effective_value": 26.400000000000002,
+          "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+          "provenance": {
+            "name": "grid_duration_hours",
+            "value": 24.0,
+            "unit": "hours",
+            "source": "dcflow-gridkit-v3",
+            "origin": "scenario",
+            "observation_period": null,
+            "retrieved_at": null,
+            "source_url": null,
+            "limitation": null
+          },
+          "status": "valid",
+          "reason": null,
+          "metric": "belgian_reliability_cost_m_eur",
+          "baseline_value_m_eur": 151.659381632,
+          "adjusted_value_m_eur": 166.8253197952,
+          "change_m_eur": 15.165938163199996,
+          "baseline_npv_m_eur": null,
+          "adjusted_npv_m_eur": null,
+          "npv_change_m_eur": null,
+          "absolute_npv_change_m_eur": null,
+          "npv_change_pct": null
+        },
+        {
+          "parameter": "grid_duration_hours",
+          "label": "Disruption duration",
+          "unit": "hours",
+          "original_value": 24.0,
+          "mode": "relative_pct",
+          "requested_change": 20.0,
+          "effective_value": 28.799999999999997,
+          "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+          "provenance": {
+            "name": "grid_duration_hours",
+            "value": 24.0,
+            "unit": "hours",
+            "source": "dcflow-gridkit-v3",
+            "origin": "scenario",
+            "observation_period": null,
+            "retrieved_at": null,
+            "source_url": null,
+            "limitation": null
+          },
+          "status": "valid",
+          "reason": null,
+          "metric": "belgian_reliability_cost_m_eur",
+          "baseline_value_m_eur": 151.659381632,
+          "adjusted_value_m_eur": 181.99125795839998,
+          "change_m_eur": 30.331876326399993,
+          "baseline_npv_m_eur": null,
+          "adjusted_npv_m_eur": null,
+          "npv_change_m_eur": null,
+          "absolute_npv_change_m_eur": null,
+          "npv_change_pct": null
+        },
+        {
+          "parameter": "belgian_voll_eur_mwh",
+          "label": "Belgian value of lost load",
+          "unit": "EUR/MWh",
+          "original_value": 12832.48,
+          "mode": "relative_pct",
+          "requested_change": -20.0,
+          "effective_value": 10265.984,
+          "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+          "provenance": {
+            "name": "belgian_voll_eur_mwh",
+            "value": 12832.48,
+            "unit": "EUR/MWh",
+            "source": "be_voll_2022",
+            "origin": "reference",
+            "observation_period": "2022-09-04",
+            "retrieved_at": "2026-12-09",
+            "source_url": "https://www.ejustice.just.fgov.be/eli/besluit/2022/09/04/2022041878/staatsblad",
+            "limitation": "Belgian adequacy benchmark; no automatic indexation or application to Germany"
+          },
+          "status": "valid",
+          "reason": null,
+          "metric": "belgian_reliability_cost_m_eur",
+          "baseline_value_m_eur": 151.659381632,
+          "adjusted_value_m_eur": 121.3275053056,
+          "change_m_eur": -30.331876326399993,
+          "baseline_npv_m_eur": null,
+          "adjusted_npv_m_eur": null,
+          "npv_change_m_eur": null,
+          "absolute_npv_change_m_eur": null,
+          "npv_change_pct": null
+        },
+        {
+          "parameter": "belgian_voll_eur_mwh",
+          "label": "Belgian value of lost load",
+          "unit": "EUR/MWh",
+          "original_value": 12832.48,
+          "mode": "relative_pct",
+          "requested_change": -10.0,
+          "effective_value": 11549.232,
+          "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+          "provenance": {
+            "name": "belgian_voll_eur_mwh",
+            "value": 12832.48,
+            "unit": "EUR/MWh",
+            "source": "be_voll_2022",
+            "origin": "reference",
+            "observation_period": "2022-09-04",
+            "retrieved_at": "2026-12-09",
+            "source_url": "https://www.ejustice.just.fgov.be/eli/besluit/2022/09/04/2022041878/staatsblad",
+            "limitation": "Belgian adequacy benchmark; no automatic indexation or application to Germany"
+          },
+          "status": "valid",
+          "reason": null,
+          "metric": "belgian_reliability_cost_m_eur",
+          "baseline_value_m_eur": 151.659381632,
+          "adjusted_value_m_eur": 136.4934434688,
+          "change_m_eur": -15.165938163199996,
+          "baseline_npv_m_eur": null,
+          "adjusted_npv_m_eur": null,
+          "npv_change_m_eur": null,
+          "absolute_npv_change_m_eur": null,
+          "npv_change_pct": null
+        },
+        {
+          "parameter": "belgian_voll_eur_mwh",
+          "label": "Belgian value of lost load",
+          "unit": "EUR/MWh",
+          "original_value": 12832.48,
+          "mode": "relative_pct",
+          "requested_change": 10.0,
+          "effective_value": 14115.728000000001,
+          "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+          "provenance": {
+            "name": "belgian_voll_eur_mwh",
+            "value": 12832.48,
+            "unit": "EUR/MWh",
+            "source": "be_voll_2022",
+            "origin": "reference",
+            "observation_period": "2022-09-04",
+            "retrieved_at": "2026-12-09",
+            "source_url": "https://www.ejustice.just.fgov.be/eli/besluit/2022/09/04/2022041878/staatsblad",
+            "limitation": "Belgian adequacy benchmark; no automatic indexation or application to Germany"
+          },
+          "status": "valid",
+          "reason": null,
+          "metric": "belgian_reliability_cost_m_eur",
+          "baseline_value_m_eur": 151.659381632,
+          "adjusted_value_m_eur": 166.82531979520002,
+          "change_m_eur": 15.165938163200025,
+          "baseline_npv_m_eur": null,
+          "adjusted_npv_m_eur": null,
+          "npv_change_m_eur": null,
+          "absolute_npv_change_m_eur": null,
+          "npv_change_pct": null
+        },
+        {
+          "parameter": "belgian_voll_eur_mwh",
+          "label": "Belgian value of lost load",
+          "unit": "EUR/MWh",
+          "original_value": 12832.48,
+          "mode": "relative_pct",
+          "requested_change": 20.0,
+          "effective_value": 15398.975999999999,
+          "scenario_spec_hash": "6a2419ba2e9ac54c34936655cd22c0c19bd20238b13f85b4e240739997bc2aba",
+          "provenance": {
+            "name": "belgian_voll_eur_mwh",
+            "value": 12832.48,
+            "unit": "EUR/MWh",
+            "source": "be_voll_2022",
+            "origin": "reference",
+            "observation_period": "2022-09-04",
+            "retrieved_at": "2026-12-09",
+            "source_url": "https://www.ejustice.just.fgov.be/eli/besluit/2022/09/04/2022041878/staatsblad",
+            "limitation": "Belgian adequacy benchmark; no automatic indexation or application to Germany"
+          },
+          "status": "valid",
+          "reason": null,
+          "metric": "belgian_reliability_cost_m_eur",
+          "baseline_value_m_eur": 151.659381632,
+          "adjusted_value_m_eur": 181.99125795839998,
+          "change_m_eur": 30.331876326399993,
+          "baseline_npv_m_eur": null,
+          "adjusted_npv_m_eur": null,
+          "npv_change_m_eur": null,
+          "absolute_npv_change_m_eur": null,
+          "npv_change_pct": null
+        }
+      ],
+      "tornado": [
+        {
+          "parameter": "belgian_voll_eur_mwh",
+          "label": "Belgian value of lost load",
+          "unit": "EUR/MWh",
+          "metric": "belgian_reliability_cost_m_eur",
+          "rank": 1,
+          "original_value": 12832.48,
+          "baseline_m_eur": 151.659381632,
+          "lower": {
+            "assumption_value": 10265.984,
+            "result_m_eur": 121.3275053056,
+            "change_m_eur": -30.331876326399993
+          },
+          "upper": {
+            "assumption_value": 15398.975999999999,
+            "result_m_eur": 181.99125795839998,
+            "change_m_eur": 30.331876326399993
+          },
+          "max_absolute_change_m_eur": 30.331876326399993,
+          "asymmetric": false
+        },
+        {
+          "parameter": "grid_duration_hours",
+          "label": "Disruption duration",
+          "unit": "hours",
+          "metric": "belgian_reliability_cost_m_eur",
+          "rank": 2,
+          "original_value": 24.0,
+          "baseline_m_eur": 151.659381632,
+          "lower": {
+            "assumption_value": 19.200000000000003,
+            "result_m_eur": 121.32750530560001,
+            "change_m_eur": -30.33187632639998
+          },
+          "upper": {
+            "assumption_value": 28.799999999999997,
+            "result_m_eur": 181.99125795839998,
+            "change_m_eur": 30.331876326399993
+          },
+          "max_absolute_change_m_eur": 30.331876326399993,
+          "asymmetric": false
+        }
+      ],
+      "two_way": null,
+      "limitations": [
+        "NPV percentage change requires a positive central NPV at finance-v4 reporting precision.",
+        "Tornado ranks are separate for each metric. Monetary results are in EUR million.",
+        "Operational sensitivity varies Belgian reliability screening only. Duration holds modelled unserved MW constant. Dispatch and operator costs stay outside this sweep."
+      ]
+    },
+    "alternatives": {},
+    "missing_inputs": [
+      {
+        "field": "matched_system_costs_m_eur",
+        "calculation": "system economic impact",
+        "reason": "DC screening lacks matched dispatch costs and complete zonal energy.",
+        "required": true
+      },
+      {
+        "field": "baseline_unserved_mwh_by_zone",
+        "calculation": "system economic impact",
+        "reason": "DC screening lacks matched dispatch costs and complete zonal energy.",
+        "required": true
+      },
+      {
+        "field": "scenario_unserved_mwh_by_zone",
+        "calculation": "system economic impact",
+        "reason": "DC screening lacks matched dispatch costs and complete zonal energy.",
+        "required": true
+      },
+      {
+        "field": "embedded_shedding_penalty",
+        "calculation": "system economic impact",
+        "reason": "DC screening lacks matched dispatch costs and complete zonal energy.",
+        "required": true
+      }
+    ],
+    "limitations": [
+      "Legacy elia_cost_eur mixes cost perspectives. No operator cash total is inferred.",
+      "Redispatch proxies newly overloaded lines. Reinforcement uses straight-line length and ACER unit costs.",
+      "Connection CAPEX and tariff are screening estimates. Asset ownership and regulated recovery are unresolved.",
+      "Topology from an unofficial 2022 extract of the ENTSO-E map (220-380 kV). The 150 kV grid and the lower voltage levels of Elia and 50Hertz are not in the model.",
+      "Lossless DC load flow with typical line values (reactance and thermal rating for each voltage level). Real ratings, phase shifters and HVDC set-points are not modelled.",
+      "Screening output of a model. It is not a connection study, a capacity offer or an operating instruction.",
+      "The base case is a stylised average hour, not the actual dispatch of today. Some baseline overloads are artefacts: compare the baseline with the risk case, not absolute values. A new overload counts only at 105 % or more, +5 points and +10 MW (materiality-v1).",
+      "Plant positions come from the WRI list (data to 2021); capacities are calibrated to the 2026 fleet by country and fuel (fleet-calibration-v1), so closures such as Doel 1-3, Tihange 1-2 and the German nuclear exit are in the model, but new sites since 2021 sit at the positions of older plants of the same fuel.",
+      "Frequency: one aggregated machine for Continental Europe (freq-timeline-v1). No voltage, rotor angles, protection or oscillations; the flows are steady state after the reserves.",
+      "Backfeed through the 150/70 kV and 110 kV networks is a rule (30 km, up to half of the receiving substation's load), not a model of those networks.",
+      "Model estimate to compare scenarios. It is not a forecast of Elia's accounts."
+    ]
+  }
+}
