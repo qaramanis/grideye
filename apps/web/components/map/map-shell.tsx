@@ -1,67 +1,94 @@
 "use client";
 
-// The home page: the map fills the area below the top bar, with the chat in its bottom right corner
-// (the layout of the demetra project). `data-chat` gives the sizes of the chat and moves the map
-// controls above it (`map.css`).
-//
-// The map is a fixed layer under the sidebar, and it always has the full width of the window. When
-// the sidebar opens or closes, it covers or shows the left strip of the map: the map does not resize
-// and does not move. (Next to the sidebar, the map changed its size on each frame of the sidebar
-// animation, and MapLibre moved its content to keep the centre.)
-//
-// The active events with a point get a pin (TASKS.md T7.8). A pin opens the event panel; a click on the
-// map away from the pins, Escape or the close button closes it.
 import "./map.css";
 
 import { useQuery } from "@tanstack/react-query";
+import { Crosshair, Globe, Pause, Play, RotateCcw, SkipForward } from "lucide-react";
 import dynamic from "next/dynamic";
 import { type CSSProperties, useMemo, useRef, useState } from "react";
 import { MapProvider } from "react-map-gl/maplibre";
 import { ChatWidget } from "@/components/chat/chat-widget";
+import { Button } from "@/components/ui/button";
 import { useSidebar } from "@/components/ui/sidebar";
 import { eventQueries } from "@/lib/queries/events";
+import { SIMULATION_SCENARIOS, type ScenarioId } from "./attack-simulation";
+import {
+  AssetInspectorCard,
+  type BelgiumGridData,
+  type InspectedAsset,
+} from "./belgium-grid-layers";
 import { groupByPoint } from "./event-groups";
 import { EventPanel } from "./event-panel";
+import { InterventionDrawer } from "./intervention-drawer";
 import { MapLegend } from "./map-legend";
+import { useSimulation } from "./simulation-context";
 
 function MapLoading() {
   return (
-    // In the part of the map that the sidebar does not cover (`--map-cover`). The text shows only
-    // after 300 ms, so a fast load does not flash it.
     <div className="absolute inset-0 grid animate-in place-items-center pl-(--map-cover) text-sm text-muted-foreground delay-300 duration-200 fill-mode-backwards fade-in">
-      The map loads.
+      Loading Belgium transmission grid map…
     </div>
   );
 }
 
-// MapLibre needs the browser, so the map does not render on the server.
 const MapView = dynamic(() => import("./map-view"), { ssr: false, loading: MapLoading });
 
-/**
- * The width of the strip at the left of the map that the sidebar covers, as a CSS length: the open
- * sidebar or the icon-only sidebar. On phones the sidebar is a sheet over the page, so it covers
- * nothing while it is closed.
- */
-function useSidebarCover(): string {
-  const { state, isMobile } = useSidebar();
-  if (isMobile) return "0px";
-  return state === "expanded" ? "var(--sidebar-width)" : "var(--sidebar-width-icon)";
-}
-
+/** The home page map shell: Belgium Elia infrastructure, 4 live crisis simulations, and event pins. */
 export function MapShell() {
-  const [chatOpen, setChatOpen] = useState(false);
-  const cover = useSidebarCover();
-  const { state: sidebarState } = useSidebar();
+  const { state: sidebarState, isMobile } = useSidebar();
+  const cover = isMobile
+    ? "0px"
+    : sidebarState === "expanded"
+      ? "var(--sidebar-width)"
+      : "var(--sidebar-width-icon)";
+
+  const {
+    scenarioId,
+    scenario,
+    selectScenario,
+    simStage,
+    jumpToStage,
+    autoPlay,
+    setAutoPlay,
+    selectedPinId,
+    previewOption,
+    setPreviewOption,
+    approvedOption,
+    approvedAt,
+    cameraTarget,
+    fly,
+    toggles,
+    setToggles,
+    visiblePins,
+    startSimulation,
+    nextStage,
+    resetSimulation,
+    selectPinAndFocus,
+    approveOption,
+  } = useSimulation();
+
   const events = useQuery(eventQueries.map());
+  const gridQuery = useQuery<BelgiumGridData>({
+    queryKey: ["belgium-elia-grid"],
+    queryFn: async () => {
+      const res = await fetch("/api/grid/belgium");
+      if (!res.ok) throw new Error(`Grid API ${res.status}`);
+      return (await res.json()) as BelgiumGridData;
+    },
+    staleTime: 300_000,
+  });
+
   const groups = useMemo(() => groupByPoint(events.data?.items ?? []), [events.data]);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  // After a refresh, a pin that is gone closes the panel.
-  const selected = groups.find((group) => group.key === selectedKey) ?? null;
+  const [inspectedAsset, setInspectedAsset] = useState<InspectedAsset | null>(null);
+  const selected = groups.find((g) => g.key === selectedKey) ?? null;
   const panelRef = useRef<HTMLElement>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+
+  const summary = gridQuery.data?.summary;
+
   return (
     <MapProvider>
-      {/* From the bottom of the top bar (`h-12` in top-bar.tsx) to the bottom of the window. `z-0`
-          keeps the map, its controls and the chat under the sidebar (`z-10`). */}
       <div
         data-chat={chatOpen ? "open" : "closed"}
         style={{ "--map-cover": cover } as CSSProperties}
@@ -73,12 +100,173 @@ export function MapShell() {
           selected={selected}
           onSelect={setSelectedKey}
           panelRef={panelRef}
+          grid={gridQuery.data}
+          toggles={toggles}
+          scenario={scenario}
+          simStage={simStage}
+          previewOption={simStage >= 3 ? (approvedOption ?? previewOption) : null}
+          selectedPinId={selectedPinId}
+          onSelectPin={selectPinAndFocus}
+          cameraTarget={cameraTarget}
+          onInspectAsset={setInspectedAsset}
         />
-        <MapLegend
-          status={events.status}
-          placed={events.data?.items.length ?? 0}
-          unplaced={events.data?.unplacedEvents ?? 0}
-          onRetry={() => void events.refetch()}
+
+        {/* Floating Top-Left Cloudflare-Style Scenario & Layer Control Bar */}
+        <div
+          style={{ left: `calc(${cover} + 0.75rem)` }}
+          className="absolute top-3 z-10 flex max-w-[calc(100%-22rem)] flex-wrap items-center gap-1.5 rounded-lg border border-border-strong bg-card px-2.5 py-1.5 shadow-sm max-md:left-3 max-md:max-w-[calc(100%-1.5rem)]"
+        >
+          {/* 4-Scenario Selector */}
+          <select
+            aria-label="Select crisis simulation scenario"
+            value={scenarioId}
+            onChange={(e) => {
+              setSelectedKey(null);
+              selectScenario(e.target.value as ScenarioId, simStage > 0);
+            }}
+            className="h-7 max-w-[178px] cursor-pointer rounded-md border border-border-strong bg-background px-2 text-[11.5px] font-semibold text-foreground outline-none focus:border-primary"
+          >
+            {SIMULATION_SCENARIOS.map((sc) => (
+              <option key={sc.id} value={sc.id}>
+                {sc.category}: {sc.shortTitle}
+              </option>
+            ))}
+          </select>
+
+          {simStage === 0 ? (
+            <Button
+              size="sm"
+              onClick={() => {
+                setSelectedKey(null);
+                startSimulation();
+              }}
+              className="h-7 gap-1.5 rounded-md bg-brand-orange px-2.5 text-xs font-semibold text-white hover:bg-warning"
+            >
+              <Play className="size-3.5" />
+              Simulate
+            </Button>
+          ) : (
+            <>
+              <span
+                className={`inline-flex items-center rounded-md px-2 py-1 font-mono text-[10.5px] font-bold tabular-nums ${
+                  simStage === 3
+                    ? "bg-critical text-critical-foreground"
+                    : simStage === 2
+                      ? "bg-warning text-warning-foreground"
+                      : simStage === 4
+                        ? "bg-balanced text-balanced-foreground"
+                        : "bg-primary text-primary-foreground"
+                }`}
+              >
+                {visiblePins.length} posts
+              </span>
+              {simStage < 3 ? (
+                <Button size="xs" variant="secondary" onClick={() => setAutoPlay((p) => !p)} className="h-7 gap-1">
+                  {autoPlay ? <Pause className="size-3" /> : <Play className="size-3" />}
+                  {autoPlay ? "Pause" : "Play"}
+                </Button>
+              ) : null}
+              {simStage < 3 ? (
+                <Button size="xs" onClick={nextStage} className="h-7 gap-1">
+                  <SkipForward className="size-3" />
+                  S{simStage + 1}/3
+                </Button>
+              ) : null}
+              <Button size="xs" variant="outline" onClick={() => fly({ kind: "incident" })} className="h-7 gap-1">
+                <Crosshair className="size-3" />
+                Target
+              </Button>
+              <Button size="xs" variant="ghost" onClick={resetSimulation} className="h-7 px-1.5" title="Reset">
+                <RotateCcw className="size-3.5" />
+              </Button>
+            </>
+          )}
+
+          <span className="h-4 w-px bg-border max-sm:hidden" />
+
+          {/* Region View Switcher */}
+          <div className="flex items-center gap-1">
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => fly({ kind: "belgium" })}
+              className="h-7 gap-1 text-[11px]"
+            >
+              <Globe className="size-3" />
+              BE
+            </Button>
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => fly({ kind: "elia_group" })}
+              className="h-7 text-[11px]"
+            >
+              BE+DE
+            </Button>
+          </div>
+
+          <span className="h-4 w-px bg-border max-xl:hidden" />
+
+          {/* Color-Swatched Infrastructure Layer Toggles */}
+          <div className="flex flex-wrap items-center gap-1 text-xs max-xl:hidden">
+            {(
+              [
+                ["activeLines", "380/220kV", "bg-[#0051c3]"],
+                ["dsoNetwork", "DSO+150kV", "bg-[#0d9488]"],
+                ["windSolar", "Wind/PV", "bg-[#06b6d4]"],
+                ["inactiveLines", "Inactive", "bg-muted-foreground"],
+                ["plants", `Plants ${summary?.plants ?? ""}`, "bg-[#6d28d9]"],
+                ["substations", "Nodes", "border border-foreground bg-card"],
+              ] as const
+            ).map(([key, label, swatch]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setToggles((t) => ({ ...t, [key]: !t[key] }))}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors ${toggles[key]
+                  ? "border-primary-border bg-primary-subtle text-primary"
+                  : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                  }`}
+              >
+                <span className={`size-2 rounded-full ${swatch}`} />
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Right slot: either the Map Legend (idle) OR the Compact SCADA Indicator HUD */}
+        {simStage === 0 ? (
+          <MapLegend
+            status={events.status}
+            placed={events.data?.items.length ?? 0}
+            unplaced={events.data?.unplacedEvents ?? 0}
+            onRetry={() => void events.refetch()}
+            gridSummary={summary}
+          />
+        ) : (
+          <InterventionDrawer
+            scenario={scenario}
+            stage={simStage}
+            selectedPinId={selectedPinId}
+            previewOption={previewOption}
+            approvedOption={approvedOption}
+            approvedAt={approvedAt}
+            onJumpStage={jumpToStage}
+            onSelectPin={selectPinAndFocus}
+            onPreviewOption={(opt) => {
+              setPreviewOption(opt);
+              fly({ kind: "belgium" });
+            }}
+            onApproveOption={approveOption}
+            onReset={resetSimulation}
+          />
+        )}
+
+        <AssetInspectorCard
+          asset={inspectedAsset}
+          cover={cover}
+          onClose={() => setInspectedAsset(null)}
         />
         <EventPanel
           ref={panelRef}

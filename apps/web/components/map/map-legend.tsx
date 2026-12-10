@@ -1,89 +1,118 @@
 "use client";
 
-// The legend of the event pins, in the top right corner of the map. It also holds the states of the
-// pin data (loading, empty, error), and it says how many active events have no point: the map does
-// not show them, and the event list does.
-import Link from "next/link";
+import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { plural } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import type { BelgiumGridData } from "./belgium-grid-layers";
 
-function Key({ className, children }: { className: string; children: string }) {
-  return (
-    <li className="flex items-center gap-2">
-      <span aria-hidden="true" className={cn("size-3 shrink-0 rounded-full", className)} />
-      {children}
-    </li>
-  );
-}
-
+/** Compact visual legend for Belgium's full real infrastructure (TSO, 70–150 kV, DSO, Plants, Wind/Solar). */
 export function MapLegend({
   status,
   placed,
   unplaced,
   onRetry,
+  gridSummary,
 }: {
   status: "pending" | "error" | "success";
-  /** Active events with a pin. */
   placed: number;
-  /** Active events with no point. */
   unplaced: number;
   onRetry: () => void;
+  gridSummary?: BelgiumGridData["summary"];
 }) {
-  const eventList = (
-    <Link
-      href="/events"
-      className="underline decoration-primary-border underline-offset-[3px] transition-colors duration-150 hover:text-primary hover:decoration-primary"
+  return (
+    <div
+      role="region"
+      aria-label="Belgium grid legend"
+      className="absolute top-3 right-3 z-10 w-[248px] rounded-lg border border-border-strong bg-card px-3.5 py-3 text-xs text-card-foreground shadow-sm max-sm:hidden"
     >
-      event list
-    </Link>
-  );
-
-  let line;
-  if (status === "pending") line = <>The events load.</>;
-  else if (status === "error") {
-    line = (
-      <>
-        The events are not available now.{" "}
-        <Button variant="link" size="xs" className="h-auto px-0" onClick={onRetry}>
-          Try again
-        </Button>
-      </>
-    );
-  } else if (placed === 0 && unplaced === 0) line = <>No event to act on now.</>;
-  else {
-    line = (
-      <>
-        <span className="font-semibold">{plural(placed, "event", "events")}</span> on the map
-        {unplaced > 0 ? (
-          <span className="text-muted-foreground">
-            {" "}
-            · {plural(unplaced, "has", "have")} no place, see the {eventList}
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-mono text-[10px] font-bold tracking-wider uppercase text-foreground">
+          Belgium Grid Key
+        </span>
+        {gridSummary ? (
+          <span className="rounded bg-primary-subtle px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-primary">
+            {gridSummary.dso_operators} DSOs
           </span>
         ) : null}
-      </>
-    );
-  }
+      </div>
 
-  return (
-    <aside
-      aria-label="Event pins"
-      className="absolute top-3 right-3 z-10 w-68 rounded-xl border bg-card px-3.5 py-3 text-[0.8125rem] leading-5 text-card-foreground shadow-sm max-md:w-auto max-md:max-w-[calc(100%-1.5rem)]"
-    >
-      <p aria-live="polite" className="text-pretty">
-        {line}
-      </p>
-      {/* One row for the colour (the action level), one row for the fill (the precision). */}
-      <ul className="mt-2 grid grid-cols-[auto_auto] justify-start gap-x-4 gap-y-1 text-xs leading-5 text-foreground-soft">
-        <Key className="border-2 border-card bg-critical">Act now</Key>
-        <Key className="border-2 border-card bg-primary">Prepare</Key>
-        <Key className="border-2 border-card bg-foreground-soft">Place or site</Key>
-        <Key className="border-[3px] border-foreground-soft bg-card">Region or country</Key>
-      </ul>
-      <p className="mt-2 text-xs leading-4 text-pretty text-muted-foreground max-md:hidden">
-        Claude sets each point from the place names in the reports. A number is the count of events
-        at one point.
-      </p>
-    </aside>
+      {/* Transmission & DSO Lines */}
+      <div className="mt-2 space-y-1 text-[10.5px] text-foreground-soft">
+        <div className="flex items-center gap-2">
+          <span className="inline-block h-1 w-5 rounded-full bg-[#1660ca]" />
+          <span>Elia TSO 380 / 220 kV</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="inline-block h-0.5 w-5 border-t-2 border-dashed border-[#694daf]" />
+          <span>HVDC (Nemo / ALEGrO)</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="inline-block h-0.5 w-5 rounded-full bg-[#0d9488]" />
+          <span>Sub-TSO 150 / 70 kV (OSM)</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="inline-block h-0.5 w-5 rounded-full bg-[#10b981]" />
+          <span>DSO &lt;50 kV (Fluvius/ORES/Sibelga)</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="inline-block h-0.5 w-5 border-t-2 border-dashed border-[#7b8491]" />
+          <span>Inactive / Maint. / Under Const.</span>
+        </div>
+      </div>
+
+      {/* Generation & Assets Visual Indicators */}
+      <div className="mt-2 grid grid-cols-2 gap-x-2 gap-y-1 border-t border-border pt-2 text-[10px] text-foreground-soft">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full bg-[#6d28d9]" />
+          Nuclear ({gridSummary ? `${(gridSummary.nuclear_active_mw / 1000).toFixed(1)}GW` : "2.1GW"})
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full bg-[#0284c7]" />
+          Offshore ({gridSummary ? `${(gridSummary.offshore_wind_mw / 1000).toFixed(1)}GW` : "2.3GW"})
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full bg-[#06b6d4]" />
+          Windmills (OSM)
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full bg-[#1d4ed8]" />
+          Hydro Storage
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full bg-[#c2410c]" />
+          Gas CCGT
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full bg-[#eab308]" />
+          Solar PV (OSM)
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2.5 rounded-full bg-[#15803d]" />
+          Grid BESS
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-2 rounded-full border border-foreground bg-card" />
+          Substations
+        </span>
+      </div>
+
+      <div className="mt-2 border-t border-border pt-1.5 font-mono text-[9.5px] text-muted-foreground">
+        Click any plant, turbine, line or DSO to inspect.
+        {status === "error" ? (
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={onRetry}
+            className="mt-1 h-5 gap-1 px-1 text-[9.5px] text-muted-foreground"
+          >
+            <RefreshCw className="size-2.5" />
+            Retry DB events
+          </Button>
+        ) : placed > 0 ? (
+          <span className="ml-1">
+            ({placed} events{unplaced > 0 ? ` · ${unplaced} unplaced` : ""})
+          </span>
+        ) : null}
+      </div>
+    </div>
   );
 }
