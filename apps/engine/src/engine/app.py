@@ -128,7 +128,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         operation_id="runScenarioZonal",
         response_model=zonal.ZonalResponse,
     )
-    def scenario_zonal_endpoint(body: scenario_run.ScenarioRunRequest) -> zonal.ZonalResponse:
+    def scenario_zonal_endpoint(
+        body: scenario_zonal.ScenarioZonalRequest,
+    ) -> zonal.ZonalResponse:
         try:
             return scenario_zonal.run(body)
         except ValueError as error:

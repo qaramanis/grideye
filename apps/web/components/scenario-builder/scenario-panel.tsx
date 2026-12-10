@@ -406,6 +406,80 @@ function zonalMeta(answer: ZonalRunAnswer | undefined, isError: boolean): string
   return `${formatSigned(result.system_cost_change_eur / 1e6)} M EUR`;
 }
 
+const HOUR = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "UTC",
+});
+
+/**
+ * The forecast timeline of Belgium (weather-drive-v1): every 3 hours (6 hours past two days), the
+ * forecast temperature, the modelled wind and solar output, and the price of the baseline and of the
+ * risk case. Without a forecast the model ran on typical shapes, and the section says so.
+ */
+function Timeline({ response }: { response: NonNullable<ZonalRunAnswer["result"]> }) {
+  const result = response.result;
+  if (!result) return null;
+  const base = result.baseline.zones.find((zone) => zone.zone === "BE");
+  const risk = result.risk.zones.find((zone) => zone.zone === "BE");
+  const weather = response.request?.weather?.zones.find((zone) => zone.zone === "BE");
+  const times = result.hourly_time ?? [];
+  if (!base || !risk || times.length === 0) return null;
+  const step = times.length <= 48 ? 3 : 6;
+  const rows = times.map((time, hour) => ({ time, hour })).filter(({ hour }) => hour % step === 0);
+  return (
+    <div className="space-y-2">
+      <p className="text-xs leading-5 text-pretty text-muted-foreground">
+        {result.weather
+          ? `Belgium hour by hour, driven by the weather forecast (${result.weather}).`
+          : "Belgium hour by hour, on typical load, wind and solar shapes (no forecast was available)."}
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs leading-5 tabular-nums">
+          <thead className="text-muted-foreground">
+            <tr className="border-b text-left">
+              <th className="py-1 pr-2 font-normal">UTC</th>
+              {weather ? <th className="py-1 pr-2 text-right font-normal">°C</th> : null}
+              <th className="py-1 pr-2 text-right font-normal">Wind MW</th>
+              <th className="py-1 pr-2 text-right font-normal">Solar MW</th>
+              <th className="py-1 pr-2 text-right font-normal">Price base</th>
+              <th className="py-1 text-right font-normal">Price risk</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ time, hour }) => (
+              <tr key={time} className="border-b last:border-b-0">
+                <td className="py-1 pr-2 whitespace-nowrap">{HOUR.format(new Date(time))}</td>
+                {weather ? (
+                  <td className="py-1 pr-2 text-right">
+                    {formatNumber(weather.temperature_c[hour] ?? 0)}
+                  </td>
+                ) : null}
+                <td className="py-1 pr-2 text-right">
+                  {formatNumber(risk.hourly_wind_mw?.[hour] ?? 0)}
+                </td>
+                <td className="py-1 pr-2 text-right">
+                  {formatNumber(risk.hourly_solar_mw?.[hour] ?? 0)}
+                </td>
+                <td className="py-1 pr-2 text-right">
+                  {formatNumber(base.hourly_price_eur_mwh[hour] ?? 0)}
+                </td>
+                <td className="py-1 text-right">
+                  {formatNumber(risk.hourly_price_eur_mwh[hour] ?? 0)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs leading-5 text-pretty text-muted-foreground">
+        Prices in EUR/MWh. Wind and solar are the modelled output of the risk case.
+      </p>
+    </div>
+  );
+}
+
 /** The PyPSA zonal market model of the run (zonal-pypsa-v1), solved by the engine after the run. */
 function Market({ answer, isError }: { answer: ZonalRunAnswer | undefined; isError: boolean }) {
   if (isError || answer?.status === "failed") {
@@ -448,6 +522,7 @@ function Market({ answer, isError }: { answer: ZonalRunAnswer | undefined; isErr
           zones, the sum that the model minimises)
         </Fact>
       </dl>
+      <Timeline response={response} />
       <p className="text-xs leading-5 text-pretty text-muted-foreground">
         {result.model_version}: PyPSA zonal model (one node per country), solved by HiGHS in{" "}
         {formatNumber(result.solve_seconds)} s. Prices are marginal prices of the model, not

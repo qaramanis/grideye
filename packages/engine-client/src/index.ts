@@ -62,3 +62,6 @@ export type ZonalCase = Schemas["ZonalCase"];
 export type ZoneResult = Schemas["ZoneResult"];
 export type ZoneChange = Schemas["ZoneChange"];
 export type LinkResult = Schemas["LinkResult"];
+export type WeatherForecast = Schemas["WeatherForecast"];
+export type ZoneWeather = Schemas["ZoneWeather"];
+export type ScenarioZonalRequest = Schemas["ScenarioZonalRequest"];

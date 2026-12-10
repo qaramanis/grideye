@@ -21,6 +21,7 @@ import time
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import Any
 
 import numpy as np
@@ -140,6 +141,39 @@ PROFILE_SOURCE = (
     "Typical hourly shapes: load of a winter weekday (mean 1), solar as a half sine from 06 to "
     "18 UTC (mean = availability), wind flat at its availability"
 )
+WEATHER_VERSION = "weather-drive-v1"
+#: Load change for each degree colder (MW/degC): BE and DE from the GridEye forecast-v1 backtest
+#: (24 months, Energy-Charts load against Open-Meteo temperature); FR is RTE's published winter
+#: sensitivity (about 2,400 MW/degC); NL is scaled from BE by load (illustrative).
+TEMP_SENSITIVITY_MW_PER_C = {"BE": 133.0, "DE": 667.0, "NL": 190.0, "FR": 2400.0}
+TEMP_SENSITIVITY_SOURCE = (
+    "BE, DE: forecast-v1 backtest of the GridEye app (load vs temperature, 24 months); FR: RTE "
+    "winter thermosensitivity (about 2,400 MW/degC); NL: scaled from BE by load (illustrative)"
+)
+#: Temperature at which the typical load holds (annual mean, about 11 degC in the area).
+TYPICAL_TEMP_C = 11.0
+#: Wind fleet power curve on the 100 m wind speed: cut-in, rated, cut-out (m/s), and the fleet
+#: loss factor (wakes, availability). Solar: output = sunshine / 1000 W/m2 x performance ratio.
+WIND_CUT_IN_MS, WIND_RATED_MS, WIND_CUT_OUT_MS, WIND_FLEET_FACTOR = 3.0, 12.5, 25.0, 0.85
+SOLAR_PERFORMANCE_RATIO = 0.8
+WEATHER_RULE_SOURCE = (
+    "Generic wind power curve on the 100 m speed (cut-in 3, rated 12.5, cut-out 25 m/s, fleet "
+    "factor 0.85); solar output = shortwave radiation / 1000 W/m2 x 0.8; illustrative defaults"
+)
+
+
+def wind_cf(speed_ms: np.ndarray) -> np.ndarray:
+    v = np.asarray(speed_ms, dtype=np.float64)
+    ramp = (v**3 - WIND_CUT_IN_MS**3) / (WIND_RATED_MS**3 - WIND_CUT_IN_MS**3)
+    cf = np.where(v < WIND_CUT_IN_MS, 0.0, np.where(v < WIND_RATED_MS, ramp, 1.0))
+    cf = np.where(v >= WIND_CUT_OUT_MS, 0.0, cf)
+    return np.clip(cf * WIND_FLEET_FACTOR, 0.0, 1.0)
+
+
+def solar_cf(ghi_wm2: np.ndarray) -> np.ndarray:
+    return np.clip(np.asarray(ghi_wm2, dtype=np.float64) / 1000.0 * SOLAR_PERFORMANCE_RATIO, 0, 1)
+
+
 LIMITATIONS = [
     "One node per country: no internal grid, so internal lines and substations do not limit "
     "flows here. The DC load flow (dcflow-gridkit-v3) covers the internal grid.",
@@ -188,6 +222,23 @@ class ZonalCaseInput(_Model):
     gas_price_factor: float | None = Field(default=None, gt=0, le=10)
 
 
+class ZoneWeather(_Model):
+    """Hourly weather forecast of one zone, from the start hour on (one value for each hour)."""
+
+    zone: str = Field(min_length=2, max_length=2)
+    temperature_c: list[float] = Field(min_length=1, max_length=168)
+    wind_speed_100m_ms: list[float] = Field(min_length=1, max_length=168)
+    shortwave_radiation_wm2: list[float] = Field(min_length=1, max_length=168)
+
+
+class WeatherForecast(_Model):
+    """A weather forecast that drives load, wind and solar hour by hour (`weather-drive-v1`)."""
+
+    start: datetime = Field(description="UTC time of the first hour.")
+    source: str = Field(min_length=1, max_length=300, description="Provider and model run.")
+    zones: list[ZoneWeather] = Field(min_length=1, max_length=8)
+
+
 class ZonalRequest(_Model):
     """Input of POST /v1/grid/zonal."""
 
@@ -197,6 +248,13 @@ class ZonalRequest(_Model):
         default_factory=dict, description="Country -> average load in MW. Else a typical value."
     )
     risk: ZonalCaseInput = Field(default_factory=ZonalCaseInput)
+    weather: WeatherForecast | None = Field(
+        default=None,
+        description=(
+            "Hourly forecast. When set, the model runs over its hours: temperature moves the "
+            "load, wind speed and sunshine give the wind and solar output. Else typical shapes."
+        ),
+    )
 
 
 class ZoneResult(_Model):
@@ -210,6 +268,10 @@ class ZoneResult(_Model):
     co2_t: float
     mix_mwh: dict[str, float]
     hourly_price_eur_mwh: list[float]
+    hourly_load_mw: list[float] = Field(default_factory=list)
+    hourly_unserved_mw: list[float] = Field(default_factory=list)
+    hourly_wind_mw: list[float] = Field(default_factory=list)
+    hourly_solar_mw: list[float] = Field(default_factory=list)
 
 
 class LinkResult(_Model):
@@ -242,6 +304,13 @@ class ZonalResult(_Model):
     model_version: str = ZONAL_VERSION
     solver: str = "HiGHS via PyPSA (linear optimal power flow, linearised unit commitment)"
     hours: int
+    hourly_time: list[datetime] = Field(
+        default_factory=list, description="UTC start of each hour of the hourly series."
+    )
+    weather: str | None = Field(
+        default=None,
+        description="The forecast that drove load, wind and solar (weather-drive-v1), if any.",
+    )
     solve_seconds: float
     applied: list[str]
     baseline: ZonalCase
@@ -342,9 +411,18 @@ def _build(req: ZonalRequest, ch: _Changes) -> Any:
 
     pypsa.options.api.legacy_string_dtype = True  # the PyPSA 1.x behaviour, stated
 
-    hours = req.hours
-    idx = pd.date_range("2026-01-12", periods=hours, freq="h")
-    hod = np.arange(hours) % 24
+    wx = {w.zone: w for w in req.weather.zones} if req.weather else {}
+    hours = _hours(req)
+    start = (
+        pd.Timestamp(req.weather.start).tz_localize(None)
+        if req.weather and req.weather.start.tzinfo is None
+        else pd.Timestamp(req.weather.start).tz_convert(None)
+        if req.weather
+        else pd.Timestamp("2026-01-12")
+    )
+    idx = pd.date_range(start.floor("h"), periods=hours, freq="h")
+    hod = np.asarray(idx.hour, dtype=np.int64)
+    base_avail = _availability(req.conditions, {})
     shape = LOAD_SHAPE[hod]
     sun = np.clip(np.sin((hod - 6) / 12 * np.pi), 0, None)
     sun_mean = float(np.clip(np.sin((np.arange(24) - 6) / 12 * np.pi), 0, None).mean())
@@ -377,8 +455,17 @@ def _build(req: ZonalRequest, ch: _Changes) -> Any:
     avail_model = {WRI_TO_MODEL.get(k, k): v for k, v in ch.avail.items()}
     for z in ZONES:
         n.add("Bus", z, carrier="AC")
-        avg = req.live_load_mw.get(z) or TYPICAL_LOAD_MW[z]
-        load = pd.Series(avg * ch.demand_factor * shape, index=idx)
+        live = req.live_load_mw.get(z)
+        avg = live or TYPICAL_LOAD_MW[z]
+        level = avg * ch.demand_factor * shape
+        w = wx.get(z)
+        if w is not None:
+            temp = np.asarray(w.temperature_c[:hours], dtype=np.float64)
+            # A live load already holds today's temperature: only the change against the mean of
+            # the forecast moves it. A typical load holds the annual mean temperature.
+            ref = float(temp.mean()) if live else TYPICAL_TEMP_C
+            level = level + TEMP_SENSITIVITY_MW_PER_C.get(z, 0.0) * (ref - temp)
+        load = pd.Series(np.maximum(level, 0.0), index=idx)
         n.add("Load", f"{z} load", bus=z, p_set=load)
         if ch.extra.get(z):
             n.add("Load", f"{z} new load", bus=z, p_set=pd.Series(ch.extra[z], index=idx))
@@ -400,6 +487,16 @@ def _build(req: ZonalRequest, ch: _Changes) -> Any:
                 continue
             a = avail_model.get(fuel, 0.3)
             prof = np.full(hours, a) if fuel != "solar" else np.clip(sun / sun_mean * a, 0, 1)
+            if w is not None and fuel in ("wind", "solar"):
+                # The scenario factor (for example wind x0.2) applies on top of the forecast.
+                key = fuel.title()
+                scale = ch.avail.get(key, 1.0) / max(base_avail.get(key, 1.0), 1e-9)
+                raw = (
+                    wind_cf(np.asarray(w.wind_speed_100m_ms[:hours]))
+                    if fuel == "wind"
+                    else solar_cf(np.asarray(w.shortwave_radiation_wm2[:hours]))
+                )
+                prof = np.clip(raw * scale, 0.0, 1.0)
             n.add(
                 "Generator",
                 f"{z} {fuel}",
@@ -470,6 +567,17 @@ def _build(req: ZonalRequest, ch: _Changes) -> Any:
     return n
 
 
+def _hours(req: ZonalRequest) -> int:
+    """The hours of the run: the request, cut to the shortest forecast series."""
+    if not req.weather:
+        return req.hours
+    shortest = min(
+        min(len(w.temperature_c), len(w.wind_speed_100m_ms), len(w.shortwave_radiation_wm2))
+        for w in req.weather.zones
+    )
+    return max(1, min(req.hours, shortest))
+
+
 def _solve(n: Any) -> None:
     status, condition = n.optimize(
         solver_name="highs",
@@ -515,6 +623,21 @@ def _case(n: Any) -> ZonalCase:
                     if c != "shed" and abs(float(v)) >= 1
                 },
                 hourly_price_eur_mwh=[round(float(v), 1) for v in pz],
+                hourly_load_mw=[round(float(v)) for v in load_h],
+                hourly_unserved_mw=[
+                    round(float(v))
+                    for v in (
+                        gen[f"{z} load shedding"] if f"{z} load shedding" in gen else load_h * 0
+                    )
+                ],
+                hourly_wind_mw=[
+                    round(float(v))
+                    for v in (gen[f"{z} wind"] if f"{z} wind" in gen else load_h * 0)
+                ],
+                hourly_solar_mw=[
+                    round(float(v))
+                    for v in (gen[f"{z} solar"] if f"{z} solar" in gen else load_h * 0)
+                ],
             )
         )
     links: list[LinkResult] = []
@@ -567,7 +690,7 @@ def run(req: ZonalRequest) -> ZonalResult:
     be = next(c for c in changes if c.zone == "BE")
     parts = [
         f"System cost {'+' if d_cost >= 0 else '-'}EUR {abs(d_cost) / 1e6:,.1f} M over "
-        f"{req.hours} h against the baseline",
+        f"{len(nb.snapshots)} h against the baseline",
         f"Belgian price {be.avg_price_change_eur_mwh:+.1f} EUR/MWh on average",
     ]
     if risk.unserved_mwh > 0:
@@ -577,7 +700,14 @@ def run(req: ZonalRequest) -> ZonalResult:
     if not applied:
         parts.insert(0, "No change against the baseline")
     return ZonalResult(
-        hours=req.hours,
+        hours=len(nb.snapshots),
+        hourly_time=[ts.to_pydatetime().replace(tzinfo=UTC) for ts in nb.snapshots],
+        weather=(
+            f"{WEATHER_VERSION}: {req.weather.source}, "
+            f"{', '.join(w.zone for w in req.weather.zones)}"
+            if req.weather
+            else None
+        ),
         solve_seconds=round(time.perf_counter() - t0, 2),
         applied=applied,
         baseline=base,
@@ -611,6 +741,17 @@ def assumptions(req: ZonalRequest) -> list[Assumption]:
             source=f"{ILLUSTRATIVE_SCREENING_DEFAULT}; same as apps/sim",
         ),
     ]
+    if req.weather:
+        out += [
+            Assumption(name="weather_forecast", value=req.weather.source, source=SOURCE_REQUEST),
+            Assumption(
+                name="temperature_sensitivity",
+                value=", ".join(f"{z} {v:g}" for z, v in TEMP_SENSITIVITY_MW_PER_C.items()),
+                unit="MW per degC colder",
+                source=TEMP_SENSITIVITY_SOURCE,
+            ),
+            Assumption(name="weather_to_output", value=WEATHER_VERSION, source=WEATHER_RULE_SOURCE),
+        ]
     for z in ZONES:
         live = req.live_load_mw.get(z)
         out.append(

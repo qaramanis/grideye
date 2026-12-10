@@ -20,6 +20,12 @@ There are three simulation paths. Each result is model output, never a measureme
   - solar surplus: a solar factor and a demand factor;
   - price shock: CO2 price and gas price factor;
   - line outage and project delay: no market effect. The answer then has `result: null` and a note.
+- **Weather forecast on the timeline (`weather-drive-v1`).** Before each zonal run, the web fetches the hourly Open-Meteo forecast for one point in each zone (`apps/web/lib/server/weather.ts`), for the hours of the scenario (24 to 168), starting at the current UTC hour. It sends the forecast as `weather` to `/v1/scenario/zonal`, and the model then runs over those real hours:
+  - temperature moves the load: BE 133, DE 667, NL 190 and FR 2,400 MW for each °C colder. The reference is the mean of the forecast when a live load is set, else 11 °C;
+  - the 100 m wind speed gives the wind output (a generic power curve);
+  - the sunshine (shortwave radiation) gives the solar output;
+  - the scenario factors (for example wind ×0.2 in a winter stress) apply on top of the forecast.
+  The answer has `hourly_time` and, for each zone, the hourly load, wind, solar, unserved load and price. The panel shows Belgium every 3 hours (every 6 hours past two days). Without a forecast (for example when Open-Meteo is down), the model uses typical shapes and says so. Open-Meteo's free tier is for non-commercial use.
 - `POST /v1/grid/zonal` takes the zonal inputs directly, including `interconnectors_out` (Nemo and the others).
 - **Deploy:** none beyond the engine container. PyPSA and HiGHS are in `apps/engine/uv.lock`, so the Docker image includes them. The engine is a long-running container, not a serverless function: it needs about 1 GB of RAM for a solve.
 
