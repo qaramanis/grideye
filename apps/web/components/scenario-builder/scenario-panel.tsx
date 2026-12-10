@@ -8,8 +8,10 @@
 // model output of the engine, and the column says so one time.
 import type { LoadFlowResult, ScenarioRunResponse } from "@grideye/engine-client";
 import type { ScenarioInputRow } from "@grideye/shared";
+import { useQuery } from "@tanstack/react-query";
 import {
   BookOpen,
+  ChartLine,
   ChevronDown,
   Coins,
   ListChecks,
@@ -34,7 +36,11 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
 import { countWord, plural } from "@/lib/format";
-import type { ScenarioRunAnswer } from "@/lib/queries/scenarios";
+import {
+  type ScenarioRunAnswer,
+  scenarioQueries,
+  type ZonalRunAnswer,
+} from "@/lib/queries/scenarios";
 import { cn } from "@/lib/utils";
 import { Thinking } from "./thinking";
 
@@ -391,6 +397,66 @@ function Cost({ result }: { result: ScenarioRunResponse }) {
   );
 }
 
+/** The meta text of the market section: the state of the PyPSA run, or its system cost change. */
+function zonalMeta(answer: ZonalRunAnswer | undefined, isError: boolean): string {
+  if (isError || answer?.status === "failed") return "Not available";
+  if (!answer || answer.status === "running" || answer.status === "none") return "Solving";
+  const result = answer.result?.result;
+  if (!result) return "No market effect";
+  return `${formatSigned(result.system_cost_change_eur / 1e6)} M EUR`;
+}
+
+/** The PyPSA zonal market model of the run (zonal-pypsa-v1), solved by the engine after the run. */
+function Market({ answer, isError }: { answer: ZonalRunAnswer | undefined; isError: boolean }) {
+  if (isError || answer?.status === "failed") {
+    return (
+      <p className="text-sm leading-6 text-foreground-soft">
+        The market model did not finish{answer?.error ? `: ${answer.error}` : "."}
+      </p>
+    );
+  }
+  if (!answer || answer.status === "running" || answer.status === "none") {
+    return <Thinking label="PyPSA solves the baseline and the risk case" />;
+  }
+  const response = answer.result;
+  const result = response?.result;
+  if (!result) {
+    return (
+      <p className="text-sm leading-6 text-foreground-soft">
+        {response?.note ?? "This scenario changes no plant, load or border of the market model."}
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-3">
+      <p className="text-sm leading-6 text-pretty">{result.headline}</p>
+      <dl className="space-y-2.5">
+        {result.changes.map((change) => {
+          const base = result.baseline.zones.find((zone) => zone.zone === change.zone);
+          return (
+            <Fact key={change.zone} label={`${change.zone}: average price, EUR/MWh`}>
+              {base ? formatNumber(base.avg_price_eur_mwh) : "?"} in the baseline,{" "}
+              {formatSigned(change.avg_price_change_eur_mwh)} in the risk case
+              {change.unserved_mwh > 0
+                ? `; ${formatNumber(change.unserved_mwh)} MWh not served`
+                : ""}
+            </Fact>
+          );
+        })}
+        <Fact label="System cost change">
+          {formatEur(result.system_cost_change_eur)} over {result.hours} h (generation cost of all
+          zones, the sum that the model minimises)
+        </Fact>
+      </dl>
+      <p className="text-xs leading-5 text-pretty text-muted-foreground">
+        {result.model_version}: PyPSA zonal model (one node per country), solved by HiGHS in{" "}
+        {formatNumber(result.solve_seconds)} s. Prices are marginal prices of the model, not
+        forecasts of market prices.
+      </p>
+    </div>
+  );
+}
+
 function Limits({ scenario }: { scenario: GeneratedScenario }) {
   const { result, inputs, finishedAt } = scenario.answer;
   const { outputs } = result;
@@ -470,6 +536,8 @@ export function ScenarioPanel({
     ? new Set([...result.notes, ...(result.load_flow?.limitations ?? [])]).size +
       result.assumptions.length
     : 0;
+  const runId = scenario?.answer.runId ?? "";
+  const zonal = useQuery({ ...scenarioQueries.zonal(runId), enabled: Boolean(runId) });
 
   return (
     <div className="space-y-5">
@@ -515,9 +583,18 @@ export function ScenarioPanel({
             <Cost result={result} />
           </Section>
           <Section
+            icon={ChartLine}
+            title="Market model (PyPSA)"
+            index={3}
+            version={scenario.answer.runId}
+            meta={zonalMeta(zonal.data, zonal.isError)}
+          >
+            <Market answer={zonal.data} isError={zonal.isError} />
+          </Section>
+          <Section
             icon={ListChecks}
             title="Actions"
-            index={3}
+            index={4}
             version={scenario.answer.runId}
             meta={plural(result.actions.actions.length, "action", "actions")}
           >
@@ -526,7 +603,7 @@ export function ScenarioPanel({
           <Section
             icon={BookOpen}
             title="Assumptions and limits"
-            index={4}
+            index={5}
             version={scenario.answer.runId}
             meta={plural(limitCount, "item", "items")}
           >

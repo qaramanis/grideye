@@ -234,7 +234,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.3.0",
+            "default": "engine-0.4.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -479,7 +479,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.3.0",
+            "default": "engine-0.4.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -745,7 +745,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.3.0",
+            "default": "engine-0.4.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -936,7 +936,7 @@
             "type": "array"
           },
           "engine_version": {
-            "default": "engine-0.3.0",
+            "default": "engine-0.4.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -1865,7 +1865,7 @@
             "$ref": "#/components/schemas/RiskDelta"
           },
           "engine_version": {
-            "default": "engine-0.3.0",
+            "default": "engine-0.4.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -1985,7 +1985,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.3.0",
+            "default": "engine-0.4.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -2370,7 +2370,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.3.0",
+            "default": "engine-0.4.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -2653,6 +2653,48 @@
           "out_of_service"
         ],
         "title": "LineFlow",
+        "type": "object"
+      },
+      "LinkResult": {
+        "additionalProperties": false,
+        "properties": {
+          "avg_flow_mw": {
+            "title": "Avg Flow Mw",
+            "type": "number"
+          },
+          "capacity_mw": {
+            "title": "Capacity Mw",
+            "type": "number"
+          },
+          "congested_hours": {
+            "title": "Congested Hours",
+            "type": "integer"
+          },
+          "hourly_flow_mw": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Hourly Flow Mw",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "capacity_mw",
+          "avg_flow_mw",
+          "congested_hours",
+          "hourly_flow_mw"
+        ],
+        "title": "LinkResult",
         "type": "object"
       },
       "LoadFlowResult": {
@@ -3128,7 +3170,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.3.0",
+            "default": "engine-0.4.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -5236,7 +5278,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.3.0",
+            "default": "engine-0.4.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -5462,7 +5504,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.3.0",
+            "default": "engine-0.4.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -5581,7 +5623,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.3.0",
+            "default": "engine-0.4.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -5708,7 +5750,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.3.0",
+            "default": "engine-0.4.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -5939,7 +5981,7 @@
             ]
           },
           "engine_version": {
-            "default": "engine-0.3.0",
+            "default": "engine-0.4.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -6694,7 +6736,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.3.0",
+            "default": "engine-0.4.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -7488,7 +7530,7 @@
             "type": "object"
           },
           "engine_version": {
-            "default": "engine-0.3.0",
+            "default": "engine-0.4.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -7854,13 +7896,496 @@
         ],
         "title": "WorstCaseSummary",
         "type": "object"
+      },
+      "ZonalCase": {
+        "additionalProperties": false,
+        "properties": {
+          "co2_t": {
+            "title": "Co2 T",
+            "type": "number"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/LinkResult"
+            },
+            "title": "Links",
+            "type": "array"
+          },
+          "system_cost_eur": {
+            "title": "System Cost Eur",
+            "type": "number"
+          },
+          "unserved_mwh": {
+            "title": "Unserved Mwh",
+            "type": "number"
+          },
+          "zones": {
+            "items": {
+              "$ref": "#/components/schemas/ZoneResult"
+            },
+            "title": "Zones",
+            "type": "array"
+          }
+        },
+        "required": [
+          "system_cost_eur",
+          "co2_t",
+          "unserved_mwh",
+          "zones",
+          "links"
+        ],
+        "title": "ZonalCase",
+        "type": "object"
+      },
+      "ZonalCaseInput": {
+        "additionalProperties": false,
+        "description": "The changes of the risk case against the baseline.",
+        "properties": {
+          "availability_factors": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Availability Factors",
+            "type": "object"
+          },
+          "co2_eur_t": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Co2 Eur T"
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "enum": [
+                  "normal",
+                  "low_wind",
+                  "high_wind",
+                  "high_solar",
+                  "high_demand",
+                  "low_demand"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions"
+          },
+          "demand_factor": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.3,
+                "maximum": 2.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demand Factor"
+          },
+          "extra_loads": {
+            "items": {
+              "$ref": "#/components/schemas/ZonalLoad"
+            },
+            "maxItems": 20,
+            "title": "Extra Loads",
+            "type": "array"
+          },
+          "gas_price_factor": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 10.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gas Price Factor"
+          },
+          "generation_trip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ZonalTrip"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "interconnectors_out": {
+            "description": "Link key (BE-GB) or name (Nemo, ALEGrO, BritNed, IFA, ...).",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Interconnectors Out",
+            "type": "array"
+          },
+          "plants_out": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Plants Out",
+            "type": "array"
+          }
+        },
+        "title": "ZonalCaseInput",
+        "type": "object"
+      },
+      "ZonalLoad": {
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Country",
+            "type": "string"
+          },
+          "mw": {
+            "description": "Constant extra demand.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 20000.0,
+            "title": "Mw",
+            "type": "number"
+          }
+        },
+        "required": [
+          "country",
+          "mw"
+        ],
+        "title": "ZonalLoad",
+        "type": "object"
+      },
+      "ZonalRequest": {
+        "additionalProperties": false,
+        "description": "Input of POST /v1/grid/zonal.",
+        "properties": {
+          "conditions": {
+            "default": "normal",
+            "enum": [
+              "normal",
+              "low_wind",
+              "high_wind",
+              "high_solar",
+              "high_demand",
+              "low_demand"
+            ],
+            "title": "Conditions",
+            "type": "string"
+          },
+          "hours": {
+            "default": 24,
+            "maximum": 168.0,
+            "minimum": 1.0,
+            "title": "Hours",
+            "type": "integer"
+          },
+          "live_load_mw": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Country -> average load in MW. Else a typical value.",
+            "title": "Live Load Mw",
+            "type": "object"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/ZonalCaseInput"
+          }
+        },
+        "title": "ZonalRequest",
+        "type": "object"
+      },
+      "ZonalResponse": {
+        "additionalProperties": false,
+        "description": "Response of POST /v1/grid/zonal and POST /v1/scenario/zonal (`zonal-pypsa-v1`).",
+        "properties": {
+          "assumptions": {
+            "description": "Every input value that the result depends on, each with its source.",
+            "items": {
+              "$ref": "#/components/schemas/Assumption"
+            },
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "data_origin": {
+            "const": "model",
+            "default": "model",
+            "description": "Engine results are model output, never live or reference data.",
+            "title": "Data Origin",
+            "type": "string"
+          },
+          "engine_version": {
+            "default": "engine-0.4.0",
+            "description": "Version of the engine that made this result.",
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ZonalRequest"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The zonal inputs that the engine derived from the spec."
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ZonalResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the scenario type has no effect on the zonal market model."
+          }
+        },
+        "required": [
+          "assumptions",
+          "result"
+        ],
+        "title": "ZonalResponse",
+        "type": "object"
+      },
+      "ZonalResult": {
+        "additionalProperties": false,
+        "description": "Baseline against risk case of the zonal PyPSA model (`zonal-pypsa-v1`).",
+        "properties": {
+          "applied": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Applied",
+            "type": "array"
+          },
+          "baseline": {
+            "$ref": "#/components/schemas/ZonalCase"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ZoneChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "co2_change_t": {
+            "title": "Co2 Change T",
+            "type": "number"
+          },
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "hours": {
+            "title": "Hours",
+            "type": "integer"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "model_version": {
+            "default": "zonal-pypsa-v1",
+            "title": "Model Version",
+            "type": "string"
+          },
+          "risk": {
+            "$ref": "#/components/schemas/ZonalCase"
+          },
+          "solve_seconds": {
+            "title": "Solve Seconds",
+            "type": "number"
+          },
+          "solver": {
+            "default": "HiGHS via PyPSA (linear optimal power flow, linearised unit commitment)",
+            "title": "Solver",
+            "type": "string"
+          },
+          "system_cost_change_eur": {
+            "title": "System Cost Change Eur",
+            "type": "number"
+          },
+          "unserved_mwh": {
+            "title": "Unserved Mwh",
+            "type": "number"
+          }
+        },
+        "required": [
+          "hours",
+          "solve_seconds",
+          "applied",
+          "baseline",
+          "risk",
+          "system_cost_change_eur",
+          "co2_change_t",
+          "unserved_mwh",
+          "changes",
+          "headline"
+        ],
+        "title": "ZonalResult",
+        "type": "object"
+      },
+      "ZonalTrip": {
+        "additionalProperties": false,
+        "properties": {
+          "country": {
+            "maxLength": 2,
+            "minLength": 2,
+            "title": "Country",
+            "type": "string"
+          },
+          "hours": {
+            "default": 24,
+            "description": "From the start of the period.",
+            "exclusiveMinimum": 0.0,
+            "maximum": 168.0,
+            "title": "Hours",
+            "type": "number"
+          },
+          "mw": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 50000.0,
+            "title": "Mw",
+            "type": "number"
+          }
+        },
+        "required": [
+          "country",
+          "mw"
+        ],
+        "title": "ZonalTrip",
+        "type": "object"
+      },
+      "ZoneChange": {
+        "additionalProperties": false,
+        "properties": {
+          "avg_price_change_eur_mwh": {
+            "title": "Avg Price Change Eur Mwh",
+            "type": "number"
+          },
+          "net_import_change_mwh": {
+            "title": "Net Import Change Mwh",
+            "type": "number"
+          },
+          "unserved_mwh": {
+            "title": "Unserved Mwh",
+            "type": "number"
+          },
+          "zone": {
+            "title": "Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone",
+          "avg_price_change_eur_mwh",
+          "unserved_mwh",
+          "net_import_change_mwh"
+        ],
+        "title": "ZoneChange",
+        "type": "object"
+      },
+      "ZoneResult": {
+        "additionalProperties": false,
+        "properties": {
+          "avg_price_eur_mwh": {
+            "title": "Avg Price Eur Mwh",
+            "type": "number"
+          },
+          "co2_t": {
+            "title": "Co2 T",
+            "type": "number"
+          },
+          "generation_mwh": {
+            "title": "Generation Mwh",
+            "type": "number"
+          },
+          "hourly_price_eur_mwh": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Hourly Price Eur Mwh",
+            "type": "array"
+          },
+          "load_mwh": {
+            "title": "Load Mwh",
+            "type": "number"
+          },
+          "max_price_eur_mwh": {
+            "title": "Max Price Eur Mwh",
+            "type": "number"
+          },
+          "mix_mwh": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Mix Mwh",
+            "type": "object"
+          },
+          "net_import_mwh": {
+            "title": "Net Import Mwh",
+            "type": "number"
+          },
+          "unserved_mwh": {
+            "title": "Unserved Mwh",
+            "type": "number"
+          },
+          "zone": {
+            "title": "Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zone",
+          "avg_price_eur_mwh",
+          "max_price_eur_mwh",
+          "load_mwh",
+          "generation_mwh",
+          "net_import_mwh",
+          "unserved_mwh",
+          "co2_t",
+          "mix_mwh",
+          "hourly_price_eur_mwh"
+        ],
+        "title": "ZoneResult",
+        "type": "object"
       }
     }
   },
   "info": {
     "description": "Stateless simulations over HTTP: delay, finance, grid screening and scenarios. Results are model output (data_origin: model).",
     "title": "GRIDEYE engine",
-    "version": "engine-0.3.0"
+    "version": "engine-0.4.0"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -8336,6 +8861,47 @@
         ]
       }
     },
+    "/v1/grid/zonal": {
+      "post": {
+        "operationId": "runZonalModel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZonalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZonalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Grid Zonal",
+        "tags": [
+          "grid"
+        ]
+      }
+    },
     "/v1/scenario/check": {
       "post": {
         "operationId": "checkScenarioDrafts",
@@ -8495,6 +9061,47 @@
           }
         },
         "summary": "Scenario Run Endpoint",
+        "tags": [
+          "scenario"
+        ]
+      }
+    },
+    "/v1/scenario/zonal": {
+      "post": {
+        "operationId": "runScenarioZonal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScenarioRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZonalResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scenario Zonal Endpoint",
         "tags": [
           "scenario"
         ]

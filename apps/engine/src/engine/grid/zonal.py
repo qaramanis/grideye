@@ -1,0 +1,646 @@
+"""PyPSA zonal market model, solved per request (`zonal-pypsa-v1`, POST /v1/grid/zonal).
+
+One node per country (BE, DE, NL, FR; Great Britain as an external market), the interconnectors
+between them, and the 2026 plant fleet of the engine (`fleet-calibration-v1`). PyPSA builds a
+linear optimal power flow for each hour of the period and HiGHS solves it: first the baseline,
+then the risk case. A 24-hour case solves in a few seconds, so it runs inside the request.
+
+Same assumptions as the nightly PyPSA model of the GridEye app (`apps/sim`, `pypsa-zonal-v2`):
+marginal costs (fuel + CO2 at 75 EUR/t), clustered unit commitment (linear relaxation), value of
+lost load 3,000 EUR/MWh as the price of the shedding backstop, rounded public interconnector
+capacities. The difference: this model gets its load from the request (or a typical average) and
+typical hourly profiles, not observed hours, so it answers in seconds.
+
+Results are model output for comparing scenarios, never forecasts of real prices or flows.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+import warnings
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+import pandas as pd  # type: ignore[import-untyped]
+from pydantic import BaseModel, ConfigDict, Field
+
+from engine.grid.dcflow import AVAILABILITY, CONDITION_AVAILABILITY, CONDITION_DEMAND, Conditions
+from engine.grid.network import network, station_buses
+from engine.grid.plants import FLEET_SOURCE, attached_plants
+from engine.models import (
+    ILLUSTRATIVE_SCREENING_DEFAULT,
+    SOURCE_REQUEST,
+    Assumption,
+    EngineResponse,
+)
+
+ZONAL_VERSION = "zonal-pypsa-v1"
+ZONES = ("BE", "DE", "NL", "FR")
+ZONE_LABEL = {"BE": "Belgium", "DE": "Germany", "NL": "Netherlands", "FR": "France", "GB": "GB"}
+#: (key, from, to, MW, kind, label): rounded public capacities (same as apps/sim config).
+LINKS: tuple[tuple[str, str, str, float, str, str], ...] = (
+    ("BE-NL", "BE", "NL", 2400, "AC", "Belgium-Netherlands AC border"),
+    ("BE-FR", "BE", "FR", 2800, "AC", "Belgium-France AC border"),
+    ("BE-DE", "BE", "DE", 1000, "HVDC", "ALEGrO (BE-DE HVDC)"),
+    ("BE-GB", "BE", "GB", 1000, "HVDC", "Nemo Link (BE-GB HVDC)"),
+    ("DE-NL", "DE", "NL", 4000, "AC", "Germany-Netherlands AC border"),
+    ("DE-FR", "DE", "FR", 3000, "AC", "Germany-France AC border"),
+    ("NL-GB", "NL", "GB", 1000, "HVDC", "BritNed (NL-GB HVDC)"),
+    ("FR-GB", "FR", "GB", 4000, "HVDC", "IFA, IFA2 and ElecLink (FR-GB HVDC)"),
+)
+LINK_ALIASES = {
+    "nemo": "BE-GB",
+    "nemo link": "BE-GB",
+    "alegro": "BE-DE",
+    "britned": "NL-GB",
+    "ifa": "FR-GB",
+    "ifa2": "FR-GB",
+    "eleclink": "FR-GB",
+}
+LINK_SOURCE = "Rounded public interconnector capacities (TSO and project pages), as apps/sim"
+#: Typical average load (MW): ENTSO-E annual consumption 2024 / 8,760 h, rounded.
+TYPICAL_LOAD_MW = {"BE": 9300.0, "DE": 52000.0, "NL": 13000.0, "FR": 51000.0}
+TYPICAL_LOAD_SOURCE = "ENTSO-E statistics 2024: annual consumption / 8,760 h, rounded"
+#: Marginal cost (EUR/MWh, fuel + CO2 at about 75 EUR/t), as apps/sim `config.MARGINAL_COST`.
+MARGINAL_COST = {
+    "nuclear": 12.0,
+    "coal": 95.0,
+    "gas": 85.0,
+    "oil": 160.0,
+    "biomass": 60.0,
+    "hydro": 5.0,
+    "other": 40.0,
+}
+COST_SOURCE = "Fuel + CO2 at about 75 EUR/t, as the nightly model apps/sim (pypsa-zonal-v2)"
+CO2_BASE_EUR_T = 75.0
+EMISSIONS_T_PER_MWH = {"coal": 0.95, "gas": 0.37, "oil": 0.75}
+UNIT_COMMITMENT = {
+    "nuclear": {"p_min_pu": 0.5, "min_up_time": 24, "min_down_time": 24, "start_eur_mw": 150.0},
+    "coal": {"p_min_pu": 0.35, "min_up_time": 8, "min_down_time": 8, "start_eur_mw": 90.0},
+    "gas": {"p_min_pu": 0.40, "min_up_time": 3, "min_down_time": 2, "start_eur_mw": 50.0},
+    "oil": {"p_min_pu": 0.20, "min_up_time": 1, "min_down_time": 1, "start_eur_mw": 20.0},
+}
+UC_SOURCE = (
+    "Schill et al., Nature Energy 2017; DIW Data Documentation 68; clustered unit commitment "
+    "(Palmintier & Webster), linear relaxation"
+)
+UC_BLOCKS = 3
+#: Share of a thermal fleet that can run (planned outages, reserves), as physics.MAX_OUTPUT_SHARE.
+MAX_OUTPUT_SHARE = 0.9
+VOLL_EUR_MWH = 3000.0
+GB_PRICE = 85.0
+GB_CAPACITY = 20000.0
+WRI_TO_MODEL = {
+    "Nuclear": "nuclear",
+    "Coal": "coal",
+    "Gas": "gas",
+    "Cogeneration": "gas",
+    "Oil": "oil",
+    "Biomass": "biomass",
+    "Waste": "other",
+    "Hydro": "hydro",
+    "Wind": "wind",
+    "Solar": "solar",
+}
+DISPATCHABLE = ("nuclear", "coal", "gas", "oil")
+#: Hourly shape of the load (UTC, winter weekday in Central Europe, mean 1).
+LOAD_SHAPE = np.array(
+    [
+        0.85,
+        0.82,
+        0.80,
+        0.80,
+        0.82,
+        0.88,
+        0.98,
+        1.06,
+        1.10,
+        1.10,
+        1.09,
+        1.08,
+        1.06,
+        1.05,
+        1.04,
+        1.04,
+        1.06,
+        1.12,
+        1.14,
+        1.10,
+        1.04,
+        0.98,
+        0.92,
+        0.88,
+    ]
+)
+LOAD_SHAPE = LOAD_SHAPE / LOAD_SHAPE.mean()
+PROFILE_SOURCE = (
+    "Typical hourly shapes: load of a winter weekday (mean 1), solar as a half sine from 06 to "
+    "18 UTC (mean = availability), wind flat at its availability"
+)
+LIMITATIONS = [
+    "One node per country: no internal grid, so internal lines and substations do not limit "
+    "flows here. The DC load flow (dcflow-gridkit-v3) covers the internal grid.",
+    "Typical hourly profiles and a stated average load, not observed hours. The nightly PyPSA "
+    "run of the GridEye app (apps/sim) uses the observed week.",
+    "Great Britain is an external market at an assumed price.",
+    "Prices are the marginal prices of the model, not forecasts of market prices.",
+]
+
+logging.getLogger("pypsa").setLevel(logging.WARNING)
+logging.getLogger("linopy").setLevel(logging.WARNING)
+warnings.filterwarnings("ignore", category=FutureWarning)
+warnings.filterwarnings("ignore", category=DeprecationWarning)
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ZonalTrip(_Model):
+    country: str = Field(min_length=2, max_length=2)
+    mw: float = Field(gt=0, le=50000)
+    hours: float = Field(default=24, gt=0, le=168, description="From the start of the period.")
+
+
+class ZonalLoad(_Model):
+    country: str = Field(min_length=2, max_length=2)
+    mw: float = Field(gt=0, le=20000, description="Constant extra demand.")
+
+
+class ZonalCaseInput(_Model):
+    """The changes of the risk case against the baseline."""
+
+    plants_out: list[str] = Field(default_factory=list, max_length=50)
+    interconnectors_out: list[str] = Field(
+        default_factory=list,
+        max_length=10,
+        description="Link key (BE-GB) or name (Nemo, ALEGrO, BritNed, IFA, ...).",
+    )
+    generation_trip: ZonalTrip | None = None
+    extra_loads: list[ZonalLoad] = Field(default_factory=list, max_length=20)
+    demand_factor: float | None = Field(default=None, gt=0.3, le=2)
+    availability_factors: dict[str, float] = Field(default_factory=dict)
+    conditions: Conditions | None = None
+    co2_eur_t: float | None = Field(default=None, ge=0, le=1000)
+    gas_price_factor: float | None = Field(default=None, gt=0, le=10)
+
+
+class ZonalRequest(_Model):
+    """Input of POST /v1/grid/zonal."""
+
+    hours: int = Field(default=24, ge=1, le=168)
+    conditions: Conditions = "normal"
+    live_load_mw: dict[str, float] = Field(
+        default_factory=dict, description="Country -> average load in MW. Else a typical value."
+    )
+    risk: ZonalCaseInput = Field(default_factory=ZonalCaseInput)
+
+
+class ZoneResult(_Model):
+    zone: str
+    avg_price_eur_mwh: float
+    max_price_eur_mwh: float
+    load_mwh: float
+    generation_mwh: float
+    net_import_mwh: float
+    unserved_mwh: float
+    co2_t: float
+    mix_mwh: dict[str, float]
+    hourly_price_eur_mwh: list[float]
+
+
+class LinkResult(_Model):
+    key: str
+    label: str
+    capacity_mw: float
+    avg_flow_mw: float
+    congested_hours: int
+    hourly_flow_mw: list[float]
+
+
+class ZonalCase(_Model):
+    system_cost_eur: float
+    co2_t: float
+    unserved_mwh: float
+    zones: list[ZoneResult]
+    links: list[LinkResult]
+
+
+class ZoneChange(_Model):
+    zone: str
+    avg_price_change_eur_mwh: float
+    unserved_mwh: float
+    net_import_change_mwh: float
+
+
+class ZonalResult(_Model):
+    """Baseline against risk case of the zonal PyPSA model (`zonal-pypsa-v1`)."""
+
+    model_version: str = ZONAL_VERSION
+    solver: str = "HiGHS via PyPSA (linear optimal power flow, linearised unit commitment)"
+    hours: int
+    solve_seconds: float
+    applied: list[str]
+    baseline: ZonalCase
+    risk: ZonalCase
+    system_cost_change_eur: float
+    co2_change_t: float
+    unserved_mwh: float
+    changes: list[ZoneChange]
+    headline: str
+    limitations: list[str] = Field(default_factory=lambda: list(LIMITATIONS))
+
+
+@dataclass
+class _Changes:
+    plants_out: set[str] = field(default_factory=set)
+    links_out: set[str] = field(default_factory=set)
+    trip: ZonalTrip | None = None
+    extra: dict[str, float] = field(default_factory=dict)
+    demand_factor: float = 1.0
+    avail: dict[str, float] = field(default_factory=dict)
+    fuel_add: dict[str, float] = field(default_factory=dict)
+    gas_factor: float = 1.0
+
+
+def link_key(name: str) -> str | None:
+    low = name.strip().lower()
+    keys = {k[0].lower(): k[0] for k in LINKS}
+    return keys.get(low) or LINK_ALIASES.get(low)
+
+
+def _availability(conditions: Conditions, factors: Mapping[str, float]) -> dict[str, float]:
+    avail = AVAILABILITY | CONDITION_AVAILABILITY[conditions]
+    for fuel, f in factors.items():
+        avail[fuel] = min(1.0, avail.get(fuel, 0.3) * f)
+    return avail
+
+
+def _changes(req: ZonalRequest, risk: bool) -> tuple[_Changes, list[str]]:
+    base_demand = CONDITION_DEMAND[req.conditions]
+    c = _Changes(demand_factor=base_demand, avail=_availability(req.conditions, {}))
+    if not risk:
+        return c, []
+    r = req.risk
+    applied: list[str] = []
+    names = {p.name for p in attached_plants()}
+    unknown = [p for p in r.plants_out if p not in names]
+    if unknown:
+        msg = f"Unknown plant, or it is not in the plant list of the model: {unknown[0]}"
+        raise ValueError(msg)
+    c.plants_out = set(r.plants_out)
+    if c.plants_out:
+        applied.append(f"plants out: {', '.join(sorted(c.plants_out))}")
+    for name in r.interconnectors_out:
+        key = link_key(name)
+        if key is None:
+            msg = f"Unknown interconnector: {name}"
+            raise ValueError(msg)
+        c.links_out.add(key)
+    if c.links_out:
+        applied.append(f"interconnectors out: {', '.join(sorted(c.links_out))}")
+    if r.generation_trip:
+        cc = r.generation_trip.country.upper()
+        if cc not in ZONES:
+            msg = f"The zonal model has no zone {cc}: use one of {', '.join(ZONES)}."
+            raise ValueError(msg)
+        c.trip = ZonalTrip(country=cc, mw=r.generation_trip.mw, hours=r.generation_trip.hours)
+        applied.append(f"{c.trip.mw:,.0f} MW of generation lost in {cc} for {c.trip.hours:g} h")
+    for ld in r.extra_loads:
+        cc = ld.country.upper()
+        if cc in ZONES:
+            c.extra[cc] = c.extra.get(cc, 0.0) + ld.mw
+    for cc, mw in c.extra.items():
+        applied.append(f"{mw:,.0f} MW of new demand in {cc}")
+    conditions = r.conditions or req.conditions
+    c.avail = _availability(conditions, r.availability_factors)
+    c.demand_factor = (
+        r.demand_factor if r.demand_factor is not None else CONDITION_DEMAND[conditions]
+    )
+    if c.demand_factor != base_demand:
+        applied.append(f"demand x{c.demand_factor:g}")
+    if r.availability_factors or conditions != req.conditions:
+        applied.append(
+            "availability: "
+            + ", ".join(f"{k} {v:.0%}" for k, v in c.avail.items() if k in ("Wind", "Solar"))
+        )
+    if r.co2_eur_t is not None:
+        for fuel, ef in EMISSIONS_T_PER_MWH.items():
+            c.fuel_add[fuel] = (r.co2_eur_t - CO2_BASE_EUR_T) * ef
+        applied.append(f"CO2 at {r.co2_eur_t:g} EUR/t")
+    if r.gas_price_factor is not None:
+        c.gas_factor = r.gas_price_factor
+        applied.append(f"gas cost x{r.gas_price_factor:g}")
+    return c, applied
+
+
+def _build(req: ZonalRequest, ch: _Changes) -> Any:
+    import pypsa  # heavy import (about 5 s): only on a zonal run
+
+    pypsa.options.api.legacy_string_dtype = True  # the PyPSA 1.x behaviour, stated
+
+    hours = req.hours
+    idx = pd.date_range("2026-01-12", periods=hours, freq="h")
+    hod = np.arange(hours) % 24
+    shape = LOAD_SHAPE[hod]
+    sun = np.clip(np.sin((hod - 6) / 12 * np.pi), 0, None)
+    sun_mean = float(np.clip(np.sin((np.arange(24) - 6) / 12 * np.pi), 0, None).mean())
+    n = pypsa.Network()
+    n.set_snapshots(idx)
+    for carrier in (
+        "AC",
+        "HVDC",
+        "shed",
+        "external",
+        "wind",
+        "solar",
+        "hydro",
+        "biomass",
+        "other",
+        *DISPATCHABLE,
+    ):
+        n.add("Carrier", carrier)
+    cost = dict(MARGINAL_COST)
+    cost["gas"] *= ch.gas_factor
+    for fuel, add in ch.fuel_add.items():
+        cost[fuel] = max(0.0, cost[fuel] + add)
+    fleet: dict[tuple[str, str], list[tuple[str, float]]] = {}
+    for p in attached_plants():
+        if p.country not in ZONES or p.name in ch.plants_out or p.mw <= 0:
+            continue
+        model_fuel = WRI_TO_MODEL.get(p.fuel)
+        if model_fuel:
+            fleet.setdefault((p.country, model_fuel), []).append((p.name, p.mw))
+    avail_model = {WRI_TO_MODEL.get(k, k): v for k, v in ch.avail.items()}
+    for z in ZONES:
+        n.add("Bus", z, carrier="AC")
+        avg = req.live_load_mw.get(z) or TYPICAL_LOAD_MW[z]
+        load = pd.Series(avg * ch.demand_factor * shape, index=idx)
+        n.add("Load", f"{z} load", bus=z, p_set=load)
+        if ch.extra.get(z):
+            n.add("Load", f"{z} new load", bus=z, p_set=pd.Series(ch.extra[z], index=idx))
+        if ch.trip is not None and ch.trip.country == z:
+            lost = np.zeros(hours)
+            lost[: max(1, round(ch.trip.hours))] = ch.trip.mw
+            n.add("Load", f"{z} lost generation", bus=z, p_set=pd.Series(lost, index=idx))
+        n.add(
+            "Generator",
+            f"{z} load shedding",
+            bus=z,
+            carrier="shed",
+            p_nom=float(load.max()) * 2 + 20000,
+            marginal_cost=VOLL_EUR_MWH,
+        )
+        for fuel in ("wind", "solar", "hydro", "biomass", "other"):
+            cap = sum(mw for _, mw in fleet.get((z, fuel), []))
+            if cap <= 0:
+                continue
+            a = avail_model.get(fuel, 0.3)
+            prof = np.full(hours, a) if fuel != "solar" else np.clip(sun / sun_mean * a, 0, 1)
+            n.add(
+                "Generator",
+                f"{z} {fuel}",
+                bus=z,
+                carrier=fuel,
+                p_nom=cap,
+                p_max_pu=pd.Series(prof, index=idx),
+                marginal_cost=cost.get(fuel, 0.0),
+            )
+        for fuel in DISPATCHABLE:
+            units = sorted(fleet.get((z, fuel), []), key=lambda u: -u[1])
+            if not units:
+                continue
+            uc = UNIT_COMMITMENT[fuel]
+            for k in range(UC_BLOCKS):
+                blk = units[len(units) * k // UC_BLOCKS : len(units) * (k + 1) // UC_BLOCKS]
+                cap = sum(mw for _, mw in blk) * MAX_OUTPUT_SHARE
+                if cap <= 0:
+                    continue
+                mc = cost[fuel] * (0.92 + 0.08 * k)  # older, less efficient blocks cost more
+                su = 0.5 * uc["start_eur_mw"] * cap
+                n.add(
+                    "Generator",
+                    f"{z} {fuel} block {k + 1}",
+                    bus=z,
+                    carrier=fuel,
+                    p_nom=cap,
+                    marginal_cost=mc,
+                    committable=True,
+                    p_min_pu=uc["p_min_pu"],
+                    min_up_time=uc["min_up_time"],
+                    min_down_time=uc["min_down_time"],
+                    start_up_cost=su,
+                    shut_down_cost=su,
+                )
+    n.add("Bus", "GB", carrier="AC")
+    n.add(
+        "Generator",
+        "GB market sells",
+        bus="GB",
+        carrier="external",
+        p_nom=GB_CAPACITY,
+        marginal_cost=GB_PRICE,
+    )
+    n.add(
+        "Generator",
+        "GB market buys",
+        bus="GB",
+        carrier="external",
+        p_nom=GB_CAPACITY,
+        p_min_pu=-1,
+        p_max_pu=0,
+        marginal_cost=GB_PRICE - 2,
+    )
+    for key, bus0, bus1, mw, kind, _ in LINKS:
+        link_cap = 0.0 if key in ch.links_out else mw
+        n.add(
+            "Link",
+            key,
+            bus0=bus0,
+            bus1=bus1,
+            p_nom=max(link_cap, 1e-3),
+            p_min_pu=-1.0,
+            efficiency=1.0,
+            carrier=kind,
+            marginal_cost=0.01,
+        )
+    return n
+
+
+def _solve(n: Any) -> None:
+    status, condition = n.optimize(
+        solver_name="highs",
+        solver_options={"output_flag": False, "log_to_console": False},
+        progress=False,
+        include_objective_constant=False,
+        linearized_unit_commitment=True,
+    )
+    if status != "ok":
+        msg = f"The solver did not finish: {status} / {condition}"
+        raise RuntimeError(msg)
+
+
+def _case(n: Any) -> ZonalCase:
+    price = n.buses_t.marginal_price
+    gen = n.generators_t.p
+    carrier = n.generators.carrier
+    zones: list[ZoneResult] = []
+    co2_total = 0.0
+    for z in ZONES:
+        cols = n.generators.index[n.generators.bus == z]
+        by = gen[cols].T.groupby(carrier[cols]).sum().T.sum()
+        loads = n.loads.index[n.loads.bus == z]
+        load_h = n.loads_t.p_set[loads].sum(axis=1)
+        shed = float(by.get("shed", 0.0))
+        generated = float(by.drop(labels=["shed"], errors="ignore").sum())
+        co2 = sum(float(by.get(f, 0.0)) * ef for f, ef in EMISSIONS_T_PER_MWH.items())
+        co2_total += co2
+        pz = price[z]
+        zones.append(
+            ZoneResult(
+                zone=z,
+                avg_price_eur_mwh=round(float((pz * load_h).sum() / load_h.sum()), 2),
+                max_price_eur_mwh=round(float(pz.max()), 1),
+                load_mwh=round(float(load_h.sum())),
+                generation_mwh=round(generated),
+                net_import_mwh=round(float(load_h.sum()) - generated - shed),
+                unserved_mwh=round(shed, 1),
+                co2_t=round(co2),
+                mix_mwh={
+                    str(c): round(float(v))
+                    for c, v in by.items()
+                    if c != "shed" and abs(float(v)) >= 1
+                },
+                hourly_price_eur_mwh=[round(float(v), 1) for v in pz],
+            )
+        )
+    links: list[LinkResult] = []
+    label = {k[0]: k[5] for k in LINKS}
+    cap0 = {k[0]: k[3] for k in LINKS}
+    for key in n.links.index:
+        f = n.links_t.p0[key]
+        cap = float(n.links.at[key, "p_nom"])
+        links.append(
+            LinkResult(
+                key=str(key),
+                label=label[str(key)],
+                capacity_mw=round(cap if cap > 1 else 0.0),
+                avg_flow_mw=round(float(f.mean())),
+                congested_hours=int((f.abs() >= 0.99 * cap).sum()) if cap > 1 else len(f),
+                hourly_flow_mw=[round(float(v)) for v in f],
+            )
+        )
+    del cap0
+    return ZonalCase(
+        system_cost_eur=round(float(n.objective)),
+        co2_t=round(co2_total),
+        unserved_mwh=round(sum(z.unserved_mwh for z in zones), 1),
+        zones=zones,
+        links=links,
+    )
+
+
+def run(req: ZonalRequest) -> ZonalResult:
+    """Solve the baseline and the risk case."""
+    t0 = time.perf_counter()
+    base_ch, _ = _changes(req, risk=False)
+    risk_ch, applied = _changes(req, risk=True)
+    nb = _build(req, base_ch)
+    _solve(nb)
+    base = _case(nb)
+    nr = _build(req, risk_ch)
+    _solve(nr)
+    risk = _case(nr)
+    changes = [
+        ZoneChange(
+            zone=r.zone,
+            avg_price_change_eur_mwh=round(r.avg_price_eur_mwh - b.avg_price_eur_mwh, 2),
+            unserved_mwh=r.unserved_mwh,
+            net_import_change_mwh=round(r.net_import_mwh - b.net_import_mwh),
+        )
+        for b, r in zip(base.zones, risk.zones, strict=True)
+    ]
+    d_cost = round(risk.system_cost_eur - base.system_cost_eur)
+    be = next(c for c in changes if c.zone == "BE")
+    parts = [
+        f"System cost {'+' if d_cost >= 0 else '-'}EUR {abs(d_cost) / 1e6:,.1f} M over "
+        f"{req.hours} h against the baseline",
+        f"Belgian price {be.avg_price_change_eur_mwh:+.1f} EUR/MWh on average",
+    ]
+    if risk.unserved_mwh > 0:
+        parts.append(f"{risk.unserved_mwh:,.0f} MWh of demand cannot be served")
+    else:
+        parts.append("all demand is served")
+    if not applied:
+        parts.insert(0, "No change against the baseline")
+    return ZonalResult(
+        hours=req.hours,
+        solve_seconds=round(time.perf_counter() - t0, 2),
+        applied=applied,
+        baseline=base,
+        risk=risk,
+        system_cost_change_eur=d_cost,
+        co2_change_t=round(risk.co2_t - base.co2_t),
+        unserved_mwh=risk.unserved_mwh,
+        changes=changes,
+        headline="; ".join(parts) + ".",
+    )
+
+
+def assumptions(req: ZonalRequest) -> list[Assumption]:
+    out = [
+        Assumption(name="zonal_model", value=ZONAL_VERSION, source="PyPSA 1.4 + HiGHS"),
+        Assumption(name="plant_fleet", value="fleet-calibration-v1", source=FLEET_SOURCE),
+        Assumption(name="marginal_costs", value="fuel + CO2 at 75 EUR/t", source=COST_SOURCE),
+        Assumption(name="unit_commitment", value="clustered, linearised", source=UC_SOURCE),
+        Assumption(name="interconnectors", value="rounded public capacities", source=LINK_SOURCE),
+        Assumption(name="profiles", value="typical", source=PROFILE_SOURCE),
+        Assumption(
+            name="load_shedding_price",
+            value=VOLL_EUR_MWH,
+            unit="EUR/MWh",
+            source=f"{ILLUSTRATIVE_SCREENING_DEFAULT}; same backstop as apps/sim",
+        ),
+        Assumption(
+            name="gb_market_price",
+            value=GB_PRICE,
+            unit="EUR/MWh",
+            source=f"{ILLUSTRATIVE_SCREENING_DEFAULT}; same as apps/sim",
+        ),
+    ]
+    for z in ZONES:
+        live = req.live_load_mw.get(z)
+        out.append(
+            Assumption(
+                name=f"average_load_{z.lower()}",
+                value=live or TYPICAL_LOAD_MW[z],
+                unit="MW",
+                source=SOURCE_REQUEST if live else TYPICAL_LOAD_SOURCE,
+            )
+        )
+    return out
+
+
+def plants_at(bus_id: int) -> list[str]:
+    """Names of the plants attached to the substation site of `bus_id`."""
+    site = station_buses(bus_id) & set(network().idx)
+    return sorted({p.name for p in attached_plants() if p.bus in site})
+
+
+class ZonalResponse(EngineResponse):
+    """Response of POST /v1/grid/zonal and POST /v1/scenario/zonal (`zonal-pypsa-v1`)."""
+
+    result: ZonalResult | None = Field(
+        description="Null when the scenario type has no effect on the zonal market model."
+    )
+    request: ZonalRequest | None = Field(
+        default=None, description="The zonal inputs that the engine derived from the spec."
+    )
+    note: str | None = None
+
+
+def respond(req: ZonalRequest) -> ZonalResponse:
+    return ZonalResponse(result=run(req), request=req, assumptions=assumptions(req))

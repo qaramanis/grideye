@@ -208,6 +208,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/grid/zonal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Grid Zonal */
+        post: operations["runZonalModel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/scenario/check": {
         parameters: {
             query?: never;
@@ -270,6 +287,23 @@ export interface paths {
         put?: never;
         /** Scenario Run Endpoint */
         post: operations["runScenario"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/scenario/zonal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Scenario Zonal Endpoint */
+        post: operations["runScenarioZonal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -379,7 +413,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.3.0
+             * @default engine-0.4.0
              */
             engine_version: string;
             /** Existing Budget Variance M Eur */
@@ -472,7 +506,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.3.0
+             * @default engine-0.4.0
              */
             engine_version: string;
             enhanced_sensitivity?: components["schemas"]["EnhancedSensitivity"] | null;
@@ -582,7 +616,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.3.0
+             * @default engine-0.4.0
              */
             engine_version: string;
             /** Model Version */
@@ -673,7 +707,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.3.0
+             * @default engine-0.4.0
              */
             engine_version: string;
             equipment_price_shock_pct: components["schemas"]["EquipmentShockRange"];
@@ -1015,7 +1049,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.3.0
+             * @default engine-0.4.0
              */
             engine_version: string;
             /** Exclusions */
@@ -1066,7 +1100,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.3.0
+             * @default engine-0.4.0
              */
             engine_version: string;
             /** Model Version */
@@ -1230,7 +1264,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.3.0
+             * @default engine-0.4.0
              */
             engine_version: string;
             /** Exposure Months */
@@ -1340,6 +1374,21 @@ export interface components {
             risk_mw: number;
             /** To Bus */
             to_bus: number;
+        };
+        /** LinkResult */
+        LinkResult: {
+            /** Avg Flow Mw */
+            avg_flow_mw: number;
+            /** Capacity Mw */
+            capacity_mw: number;
+            /** Congested Hours */
+            congested_hours: number;
+            /** Hourly Flow Mw */
+            hourly_flow_mw: number[];
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
         };
         /**
          * LoadFlowResult
@@ -1529,7 +1578,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.3.0
+             * @default engine-0.4.0
              */
             engine_version: string;
             /** Expected Cost With Mitigation M Eur */
@@ -2181,7 +2230,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.3.0
+             * @default engine-0.4.0
              */
             engine_version: string;
             /** Expected Loss M Eur */
@@ -2272,7 +2321,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.3.0
+             * @default engine-0.4.0
              */
             engine_version: string;
             /** Proposals */
@@ -2333,7 +2382,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.3.0
+             * @default engine-0.4.0
              */
             engine_version: string;
             /** @description What the grid model has near the event. Null: the event has no precise point. */
@@ -2388,7 +2437,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.3.0
+             * @default engine-0.4.0
              */
             engine_version: string;
             /**
@@ -2471,7 +2520,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.3.0
+             * @default engine-0.4.0
              */
             engine_version: string;
             /** Engines */
@@ -2711,7 +2760,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.3.0
+             * @default engine-0.4.0
              */
             engine_version: string;
             /** Incremental Model Cost M Eur */
@@ -3010,7 +3059,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.3.0
+             * @default engine-0.4.0
              */
             engine_version: string;
             /** Exclusions */
@@ -3173,6 +3222,197 @@ export interface components {
             delta_npv_m_eur: number;
             /** Name */
             name: string;
+        };
+        /** ZonalCase */
+        ZonalCase: {
+            /** Co2 T */
+            co2_t: number;
+            /** Links */
+            links: components["schemas"]["LinkResult"][];
+            /** System Cost Eur */
+            system_cost_eur: number;
+            /** Unserved Mwh */
+            unserved_mwh: number;
+            /** Zones */
+            zones: components["schemas"]["ZoneResult"][];
+        };
+        /**
+         * ZonalCaseInput
+         * @description The changes of the risk case against the baseline.
+         */
+        ZonalCaseInput: {
+            /** Availability Factors */
+            availability_factors?: {
+                [key: string]: number;
+            };
+            /** Co2 Eur T */
+            co2_eur_t?: number | null;
+            /** Conditions */
+            conditions?: ("normal" | "low_wind" | "high_wind" | "high_solar" | "high_demand" | "low_demand") | null;
+            /** Demand Factor */
+            demand_factor?: number | null;
+            /** Extra Loads */
+            extra_loads?: components["schemas"]["ZonalLoad"][];
+            /** Gas Price Factor */
+            gas_price_factor?: number | null;
+            generation_trip?: components["schemas"]["ZonalTrip"] | null;
+            /**
+             * Interconnectors Out
+             * @description Link key (BE-GB) or name (Nemo, ALEGrO, BritNed, IFA, ...).
+             */
+            interconnectors_out?: string[];
+            /** Plants Out */
+            plants_out?: string[];
+        };
+        /** ZonalLoad */
+        ZonalLoad: {
+            /** Country */
+            country: string;
+            /**
+             * Mw
+             * @description Constant extra demand.
+             */
+            mw: number;
+        };
+        /**
+         * ZonalRequest
+         * @description Input of POST /v1/grid/zonal.
+         */
+        ZonalRequest: {
+            /**
+             * Conditions
+             * @default normal
+             * @enum {string}
+             */
+            conditions: "normal" | "low_wind" | "high_wind" | "high_solar" | "high_demand" | "low_demand";
+            /**
+             * Hours
+             * @default 24
+             */
+            hours: number;
+            /**
+             * Live Load Mw
+             * @description Country -> average load in MW. Else a typical value.
+             */
+            live_load_mw?: {
+                [key: string]: number;
+            };
+            risk?: components["schemas"]["ZonalCaseInput"];
+        };
+        /**
+         * ZonalResponse
+         * @description Response of POST /v1/grid/zonal and POST /v1/scenario/zonal (`zonal-pypsa-v1`).
+         */
+        ZonalResponse: {
+            /**
+             * Assumptions
+             * @description Every input value that the result depends on, each with its source.
+             */
+            assumptions: components["schemas"]["Assumption"][];
+            /**
+             * Data Origin
+             * @description Engine results are model output, never live or reference data.
+             * @default model
+             * @constant
+             */
+            data_origin: "model";
+            /**
+             * Engine Version
+             * @description Version of the engine that made this result.
+             * @default engine-0.4.0
+             */
+            engine_version: string;
+            /** Note */
+            note?: string | null;
+            /** @description The zonal inputs that the engine derived from the spec. */
+            request?: components["schemas"]["ZonalRequest"] | null;
+            /** @description Null when the scenario type has no effect on the zonal market model. */
+            result: components["schemas"]["ZonalResult"] | null;
+        };
+        /**
+         * ZonalResult
+         * @description Baseline against risk case of the zonal PyPSA model (`zonal-pypsa-v1`).
+         */
+        ZonalResult: {
+            /** Applied */
+            applied: string[];
+            baseline: components["schemas"]["ZonalCase"];
+            /** Changes */
+            changes: components["schemas"]["ZoneChange"][];
+            /** Co2 Change T */
+            co2_change_t: number;
+            /** Headline */
+            headline: string;
+            /** Hours */
+            hours: number;
+            /** Limitations */
+            limitations?: string[];
+            /**
+             * Model Version
+             * @default zonal-pypsa-v1
+             */
+            model_version: string;
+            risk: components["schemas"]["ZonalCase"];
+            /** Solve Seconds */
+            solve_seconds: number;
+            /**
+             * Solver
+             * @default HiGHS via PyPSA (linear optimal power flow, linearised unit commitment)
+             */
+            solver: string;
+            /** System Cost Change Eur */
+            system_cost_change_eur: number;
+            /** Unserved Mwh */
+            unserved_mwh: number;
+        };
+        /** ZonalTrip */
+        ZonalTrip: {
+            /** Country */
+            country: string;
+            /**
+             * Hours
+             * @description From the start of the period.
+             * @default 24
+             */
+            hours: number;
+            /** Mw */
+            mw: number;
+        };
+        /** ZoneChange */
+        ZoneChange: {
+            /** Avg Price Change Eur Mwh */
+            avg_price_change_eur_mwh: number;
+            /** Net Import Change Mwh */
+            net_import_change_mwh: number;
+            /** Unserved Mwh */
+            unserved_mwh: number;
+            /** Zone */
+            zone: string;
+        };
+        /** ZoneResult */
+        ZoneResult: {
+            /** Avg Price Eur Mwh */
+            avg_price_eur_mwh: number;
+            /** Co2 T */
+            co2_t: number;
+            /** Generation Mwh */
+            generation_mwh: number;
+            /** Hourly Price Eur Mwh */
+            hourly_price_eur_mwh: number[];
+            /** Load Mwh */
+            load_mwh: number;
+            /** Max Price Eur Mwh */
+            max_price_eur_mwh: number;
+            /** Mix Mwh */
+            mix_mwh: {
+                [key: string]: number;
+            };
+            /** Net Import Mwh */
+            net_import_mwh: number;
+            /** Unserved Mwh */
+            unserved_mwh: number;
+            /** Zone */
+            zone: string;
         };
     };
     responses: never;
@@ -3566,6 +3806,39 @@ export interface operations {
             };
         };
     };
+    runZonalModel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ZonalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZonalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     checkScenarioDrafts: {
         parameters: {
             query?: never;
@@ -3685,6 +3958,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScenarioRunResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    runScenarioZonal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScenarioRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZonalResponse"];
                 };
             };
             /** @description Validation Error */
