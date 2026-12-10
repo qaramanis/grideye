@@ -243,7 +243,7 @@ def test_unmounted_reference_directory_reports_missing_mock(
 def test_outage_prices_only_belgian_mwh_once() -> None:
     net = network()
     bus = next(
-        b for b in net.bus_ids if net.buses[b]["name"] == "Zeebrugge" and net.buses[b]["kv"] == 380
+        b for b in net.bus_ids if net.buses[b]["name"] == "Drogenbos" and net.buses[b]["kv"] == 380
     )
     scenario = run(
         ScenarioRunRequest(

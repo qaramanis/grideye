@@ -1,6 +1,6 @@
 # Grid model data of the engine
 
-These three files are the model inputs of the grid screening (`ptdf-gridkit-v1`, `load-allocation-v1`, `dcflow-gridkit-v2`). They come from the reference project `grideye-troullos` (`origin/main`, commit `bbee715`), without a change. They are public reference data, not Elia or 50Hertz data. The same lines are in `data/reference/LICENCES.md`.
+These three files are the model inputs of the grid screening (`ptdf-gridkit-v1`, `load-allocation-v1`, `dcflow-gridkit-v3`). They come from the reference project `grideye-troullos` (`origin/main`, commit `bbee715`), without a change. They are public reference data, not Elia or 50Hertz data. The same lines are in `data/reference/LICENCES.md`.
 
 | File | Source | Licence | Attribution |
 |---|---|---|---|

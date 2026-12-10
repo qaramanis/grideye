@@ -1,7 +1,7 @@
 // Live-map scenarios (TASKS.md T7.15, `map-scenario-v2`). The map plays one stored engine run
 // (`sim_run`). This module turns the run, and its story if it has one, into what the map draws: the lines
 // out of service, the new overloads and the stressed lines, the asset, the engine numbers and actions,
-// and the synthetic posts of the story. Every grid number comes from the engine (`dcflow-gridkit-v2`,
+// and the synthetic posts of the story. Every grid number comes from the engine (`dcflow-gridkit-v3`,
 // `elia-cost-v2`, `actions-v1`). This module calculates no grid value: it only picks lines and finds the
 // point for a label. The line IDs are those of the engine grid (apps/engine/src/engine/grid/data/
 // grid.json), which the map draws too.

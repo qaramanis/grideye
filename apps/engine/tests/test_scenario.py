@@ -202,22 +202,28 @@ def test_large_load_runs_the_load_flow_and_costs_the_connection() -> None:
     result = _run(
         {
             "type": "large_load",
-            "title": "2 GW in Belgium",
+            "title": "5 GW in Belgium",
             "params": {
                 "sites": [
-                    {"name": "A", "lat": 51.2, "lon": 4.4, "country": "BE", "mw": 1000},
-                    {"name": "B", "lat": 50.9, "lon": 4.4, "country": "BE", "mw": 1000},
+                    {"name": "A", "lat": 51.05, "lon": 3.7, "country": "BE", "mw": 2500},
+                    {"name": "B", "lat": 50.6, "lon": 5.6, "country": "BE", "mw": 2500},
                 ]
             },
         },
         grid={"be_average_load_mw": 9500},
     )
 
-    assert result.engines[0] == "dcflow-gridkit-v2"
+    assert result.engines[0] == "dcflow-gridkit-v3"
     lines = result.outputs.overloaded_lines.value
     assert lines is not None
-    assert [(line.id, line.loading_pct) for line in lines] == [(537, 119.3), (9958, 109.0)]
-    assert [s.drawn_mw for s in result.sites] == [900.0, 900.0]
+    assert [(line.id, line.loading_pct) for line in lines] == [
+        (14133, 154.2),
+        (3714, 140.3),
+        (9958, 138.8),
+        (14839, 138.2),
+        (4001, 114.0),
+    ]
+    assert [s.drawn_mw for s in result.sites] == [2250.0, 2250.0]
     cost = result.outputs.elia_cost_eur
     assert cost.unit == "EUR"
     assert cost.definition
@@ -301,14 +307,14 @@ def test_winter_drafts_with_other_factors_give_other_results() -> None:
 
 def test_evidence_gate_puts_verify_first_and_makes_the_rest_conditional() -> None:
     net = network()
-    zeebrugge = next(k for k, v in net.buses.items() if v["name"] == "Zeebrugge" and v["kv"] == 380)
+    drogenbos = next(k for k, v in net.buses.items() if v["name"] == "Drogenbos" and v["kv"] == 380)
     spec = {
         "type": "outage",
-        "title": "Zeebrugge out",
-        "params": {"disruption": "substation_outage", "bus_id": zeebrugge},
+        "title": "Drogenbos out",
+        "params": {"disruption": "substation_outage", "bus_id": drogenbos},
     }
     event = {
-        "title": "Unconfirmed report of damage at Zeebrugge",
+        "title": "Unconfirmed report of damage at Drogenbos",
         "categories": ["sabotage_physical"],
         "evidence_status": "unverified",
     }
@@ -327,9 +333,9 @@ def test_evidence_gate_puts_verify_first_and_makes_the_rest_conditional() -> Non
     assert not any(a.conditional for a in confirmed.actions.actions)
     assert any(a.owner == "Corporate Security" for a in confirmed.actions.actions)
     unserved = next(a for a in confirmed.actions.actions if "restoration" in a.action)
-    assert unserved.eur_at_stake == 15316140
+    assert unserved.eur_at_stake == 189484208
     assert unserved.eur_basis.startswith("Unserved energy (BE)")
-    assert confirmed.outputs.unserved_mwh.value == 955.3
+    assert confirmed.outputs.unserved_mwh.value == 11818.4
 
 
 def test_a_calm_case_gives_one_monitor_action() -> None:

@@ -21,7 +21,7 @@ export const SCENARIO_DRAFT_MAX = 3;
 /** The event summary and the request text are cut to this number of characters. */
 export const SCENARIO_DRAFT_MAX_TEXT = 2000;
 
-/** Grid conditions of the DC load flow (`dcflow-gridkit-v2`). */
+/** Grid conditions of the DC load flow (`dcflow-gridkit-v3`). */
 export const SCENARIO_CONDITIONS = [
   "normal",
   "low_wind",
