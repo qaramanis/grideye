@@ -2,6 +2,8 @@
 
 GridEye makes a 2-page A4 incident report for any event alert or scenario result. People preview it in the app and download it as a PDF. The content follows the team template `GridEye_Incident_Report_Template.pdf` (eye logo top left, no sources paragraph). The look follows Elia Group's own reports (user, 10 Dec): Montserrat, orange bold section titles, dash bullets, tables with a slate header row in white bold text and thin grey row lines, a plain white page. No tinted boxes, coloured bars, chips or square dots. The Elia Group logo is top right on every page (`apps/api/app/reports/assets/client-logo.png`, supplied by the team).
 
+Step-by-step guide to the code: [REPORTING_WORKFLOW.md](REPORTING_WORKFLOW.md).
+
 ## Where to find it in the app
 
 - **Event Alerts** (`/event-alerts`): pick an event, then **Preview PDF** or **PDF** on the report card.
