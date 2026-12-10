@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUp, Bot, CornerDownRight, GitBranch, History, Info, MapPin, Play, Share2, Sparkles, User, Zap } from "lucide-react";
 import { api, useApi } from "@/lib/api";
+import { IncidentReportButtons, scenarioSource } from "@/components/incident-report";
 import { cn } from "@/lib/cn";
 import { ago } from "@/lib/format";
 import type { EventSummary } from "@/lib/types";
@@ -533,7 +534,8 @@ function ResultActions({ r, onChanged }: { r: ScenarioResult; onChanged: (r: Sce
   };
   return (
     <div className="flex flex-col items-end gap-1">
-      <div className="flex gap-1.5">
+      <div className="flex flex-wrap justify-end gap-1.5">
+        <IncidentReportButtons source={scenarioSource(r)} />
         {r.badge !== "confirmed" && r.zonal?.confirmable !== false && !r.pypsa_status && <Button size="sm" onClick={() => void confirm()} title="Run this exact scenario through the zonal PyPSA model (a few minutes on GitHub Actions)">Confirm with PyPSA</Button>}
         {!local && <Button size="sm" onClick={() => void share()} disabled={r.shared}><Share2 className="h-3.5 w-3.5" />{r.shared ? "Shared" : "Share"}</Button>}
       </div>

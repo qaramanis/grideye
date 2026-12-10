@@ -10,6 +10,7 @@ import { cn } from "@/lib/cn";
 import { ago } from "@/lib/format";
 import { Badge, Button, Card, Empty, Kpi, Page, Q, Tabs } from "@/components/ui";
 import { EventAlertMap, type AlertLine, type AlertPoint } from "@/components/event-alert-map";
+import { IncidentReportButtons } from "@/components/incident-report";
 
 type Factor = { factor: string; points: number | null; reason: string };
 type Likelihood = { value: number; band: string; credibility: string; factors: Factor[]; calibrated: boolean };
@@ -120,7 +121,8 @@ function ReportView({ id, demo }: { id: string; demo: boolean }) {
       return (
         <div className="space-y-4">
           <Card title={r.title} subtitle={`${r.when} · ${r.place}`}
-            actions={<div className="flex gap-2 print:hidden">
+            actions={<div className="flex flex-wrap gap-2 print:hidden">
+              <IncidentReportButtons source={{ kind: "alert", id: r.alert_id, demo }} />
               <Button size="sm" onClick={() => send.mutate(undefined)} loading={send.isPending} title="Sandbox: logged as simulated, nothing is sent"><Send size={14} /> Run routing (sandbox)</Button>
               <Button size="sm" variant="ghost" onClick={download}><Download size={14} /> .md</Button>
               <Button size="sm" variant="ghost" onClick={() => window.print()}><Printer size={14} /> Print</Button>
