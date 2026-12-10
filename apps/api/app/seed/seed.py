@@ -46,6 +46,7 @@ from ..core.models import (
     Watchlist,
     WatchlistItem,
 )
+from ..core.settings import get_settings
 
 DEMO_PASSWORD = os.environ.get("GRIDEYE_DEMO_PASSWORD", "grideye-demo")
 
@@ -163,9 +164,11 @@ GDELT_ME_TRAVEL_QUERY = ('(airspace OR flights OR "travel advice" OR evacuation 
 GDELT_PROTESTS_QUERY = ('(protest OR demonstration OR betoging OR manifestation OR Demo OR Kundgebung OR strike OR staking OR "grève") '
                         '(Brussels OR Bruxelles OR Brussel OR Berlin)')
 #: The 50Hertz control area (eastern Germany and Hamburg), in German, so the brief covers the whole Elia Group footprint.
-GDELT_50HZ_QUERY = ('(Brandanschlag OR Sabotage OR Anschlag OR Stromausfall OR Drohne OR Drohnen OR Blockade OR Linksextremisten) '
-                    '(Berlin OR Brandenburg OR Hamburg OR Sachsen OR Thüringen OR Mecklenburg OR "Sachsen-Anhalt" OR Leipzig OR Dresden OR Rostock '
-                    'OR Magdeburg OR Lubmin) sourcecountry:germany')
+#: GDELT refused the first version ("Your query was too short or too long", 10 Dec 2026): 19 terms, 280 characters, a quoted
+#: hyphenated phrase ("Sachsen-Anhalt") and an umlaut. This one is plain ASCII, single words only and under 220 characters,
+#: like the GDELT queries that do return results. "Sachsen" also matches "Sachsen-Anhalt" in GDELT's word index.
+GDELT_50HZ_QUERY = ('(Brandanschlag OR Sabotage OR Anschlag OR Stromausfall OR Drohnen OR Blockade) '
+                    '(Berlin OR Brandenburg OR Hamburg OR Sachsen OR Leipzig OR Dresden OR Rostock OR Magdeburg OR Lubmin) sourcecountry:germany')
 GDELT_TERMS = "GDELT DOC 2.0 API: free and open; cite the GDELT Project. Headlines and links only; each outlet's own terms apply to the article."
 #: GDELT rate-limits shared cloud IPs (HTTP 429 seen on 2026-12-05): each query runs every 3 h, one query per refresh.
 GDELT_INTERVAL = 180
@@ -236,6 +239,13 @@ CATALOGUE_SOURCES = [
      '(Elia OR Fluvius OR CREG OR Ventilus OR "Boucle du Hainaut" OR "Princess Elisabeth" OR Nautilus OR TritonLink OR Doel OR Tihange) sourcecountry:belgium', 3, GDELT_INTERVAL, GDELT_TERMS),
 ]
 
+#: Sources that never worked from the cloud hosts (checked in the ingestion runs, 10 Dec 2026). They stay in the registry with the
+#: reason, switched off, so the source health view shows only sources that can work. ``sync_reference`` applies this list.
+SWITCHED_OFF = {
+    "offshorewind-biz": "The site answers every cloud request with HTTP 429 (43 runs in a row). offshoreWIND.biz news reaches GridEye through GDELT.",
+    "acer-news": "acer.europa.eu does not answer cloud hosts (connection timeout, 41 runs in a row). EU energy news comes from the DG Energy feeds.",
+}
+
 SOCIAL_TERMS = ("Social listening, institutions and communities only: posts are attributed to the community (r/<name>) or the institution's account, "
                 "user names are never stored, and social posts never corroborate an event (scoring-v2).")
 #: Social sources (Dec 2026): Reddit live through its official Data API (free, non-commercial, key needed); X and Meta are designed connectors
@@ -266,6 +276,35 @@ STRATEGY_RELATIONSHIPS = [
     ("Elia Group", "Elli", "partner", "E-mobility flexibility integration"),
     *[("Elia Group", n, "competitor", "Competitive landscape: supply chain, capital and offshore projects") for n in ("TenneT", "National Grid", "Amprion", "Terna", "RTE", "Redeia")],
 ]
+
+
+def _social_off_reason(adapter: str) -> str | None:
+    """Why a social connector cannot run with this deployment's settings (None: it can run)."""
+    s = get_settings()
+    if adapter == "reddit" and not (s.reddit_client_id and s.reddit_client_secret):
+        return "Not connected: set REDDIT_CLIENT_ID and REDDIT_CLIENT_SECRET (free Reddit script app), then run the bootstrap again."
+    if adapter == "x_api" and not s.x_bearer_token:
+        return "Not connected: the X API needs a paid plan (X_BEARER_TOKEN)."
+    if adapter == "not_connected":
+        return "Not connected: Meta Content Library or Graph API access is required."
+    return None
+
+
+def _apply_switches(db: Session, org_id) -> None:
+    """Switch off the sources that cannot work (SWITCHED_OFF, social connectors without credentials) and say why in the
+    terms note. A social source whose credentials are added later is switched on again by the next bootstrap."""
+    for src in db.scalars(select(Source).where(Source.org_id == org_id)):
+        why = SWITCHED_OFF.get(src.key)
+        if src.category == "social":
+            why = _social_off_reason(src.adapter)
+            if why is None and not src.is_active and "Switched off:" in (src.terms_note or ""):
+                src.is_active = True
+                src.terms_note = src.terms_note.split(" Switched off:")[0]
+        if why is None:
+            continue
+        src.is_active = False
+        base = (src.terms_note or "").split(" Switched off:")[0]
+        src.terms_note = f"{base} Switched off: {why}".strip()
 
 
 def sync_reference(db: Session) -> dict:
@@ -322,6 +361,8 @@ def sync_reference(db: Session) -> dict:
                 db.add(Source(org_id=org.id, key=key, name=name, publisher=pub, category=cat, adapter=adapter, url=url, trust_tier=tier, is_active=True,
                               fetch_interval_minutes=minutes, terms_note=terms, data_origin="live"))
                 stats["sources_added"] += 1
+        db.flush()
+        _apply_switches(db, org.id)
         existing = {(r.from_company_id, r.to_company_id, r.relation_type) for r in db.scalars(select(CompanyRelationship).where(CompanyRelationship.org_id == org.id))}
         for a, b, rel, desc in STRATEGY_RELATIONSHIPS:
             if a not in by_name or b not in by_name:
