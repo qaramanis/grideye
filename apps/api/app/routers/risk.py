@@ -11,7 +11,7 @@ from ..auth.service import get_principal
 from ..core.db import get_db
 from ..core.models import SimRequest
 from ..core.settings import get_settings
-from ..risk import builder, delay, demo_forecast, event_alerts, radar, redispatch, simulate, social, threat_brief, zonal
+from ..risk import builder, delay, demo_forecast, event_alerts, radar, redispatch, simulate, social, threat_brief, weather_forecast, zonal
 from .common import iso
 
 router = APIRouter(tags=["risk"])
@@ -56,6 +56,17 @@ def risk_event_alerts(days: int = 7, demo: bool = True, p: Principal = Depends(g
     (event-alerts-v1). ``demo`` adds two labelled synthetic scenario demonstrations."""
     p.require("events:read")
     return event_alerts.board(db, p.org_id, max(1, min(days, 14)), demo)
+
+
+@router.get("/risk/weather-forecast")
+def risk_weather_forecast(noise: bool = True, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
+    """Daily extreme-weather forecast for BE, NL, DE, FR and DK (wx-forecast-v1): ensemble probability per place, hazard and day,
+    consistency check, and the SOP rulebook split into pop-up, map and noise. Built by the GitHub Actions job; read here."""
+    p.require("events:read")
+    r = weather_forecast.latest(db)
+    if not noise:
+        r = r | {"items": [i for i in r.get("items", []) if i.get("show") != "noise"]}
+    return r
 
 
 @router.get("/risk/event-alerts/outbox")
@@ -217,6 +228,8 @@ class PypsaIn(ScenarioIn):
 def _dispatch() -> str:
     """Start the PyPSA workflow now when a token is configured (our own repository only); otherwise it waits for the next scheduled run."""
     s = get_settings()
+    if s.sim_local_worker:
+        return "queued: the local sim worker (Docker) picks it up within a minute"
     if not s.github_dispatch_token:
         return "queued: runs with the next scheduled simulation (no GitHub dispatch token set)"
     import httpx

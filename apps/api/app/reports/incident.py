@@ -282,9 +282,11 @@ def from_alert(rep: dict, alert: dict, now: datetime | None = None) -> dict:
     hz = alert.get("hazard") or {}
     text = " ".join([alert["title"], alert.get("place") or "", *[e["text"] for e in alert.get("evidence", [])]])
     esc = sop.escalation(lk, ics, val, hours, text)
+    if (hz.get("sop") or {}).get("level"):  # daily weather forecast: the level the map showed (rules heatmap part B)
+        esc = {**esc, "level": hz["sop"]["level"], "steps": hz["sop"].get("steps") or esc["steps"]}
     level = esc["level"]
     threat, threat_why = sop.threat_type(text, hz.get("kind"))
-    m = sop.match(threat, hours=hours, likelihood=lk, ics=ics, validation=val, level=level, text=text)
+    m = sop.match(threat, hours=hours, likelihood=lk, ics=ics, validation=val, level=level, text=text, prefer=sop.HAZARD_RULE.get(hz.get("kind") or ""))
     rule = m["rule"] if m else None
 
     grid = rep["teams"].get("grid_ops", {}).get("grid") or {}

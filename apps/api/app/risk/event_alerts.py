@@ -203,6 +203,15 @@ HAZARD_ACTIONS = {
     "wildfire": ["Agree with the fire service which lines may be switched off near a fire", "Patrol rights of way; clear dry vegetation where possible",
                  "Prepare reduced loading on lines through forests and heath"],
     "heat": ["Apply seasonal/dynamic line ratings; check sag on critical spans", "Avoid planned outages that push flow onto heated lines"],
+    "cold": ["Check the winter peak: reserves, demand response and imports for the cold days", "Pre-position crews; check heaters and SF6 breakers at outdoor substations",
+             "Postpone planned outages that weaken the area during the cold spell"],
+    "snow": ["Pre-position line crews and tree-cutting teams for wet-snow loads and fallen trees", "Check snow-load limits on the exposed spans",
+             "Prepare switching to restore around tripped lines"],
+    "rain": ["Check flood-prone substations and cable tunnels (pumps, sandbags, cable cellars)", "Pre-position crews and mobile pumps",
+             "Prepare switching if a substation must be de-energised"],
+    "river_flood": ["List substations and cable crossings in the flood plain; agree trigger levels with the water authority",
+                    "Install flood barriers and pumps; move spare parts and mobile equipment above the expected level",
+                    "Prepare a planned de-energisation and the switching plan if the water reaches the station"],
     "cascade": ["Coordinate with the neighbouring TSO control room (and Coreso) on the outage", "Check N-1 with the border line out; prepare redispatch and counter-trading",
                 "Arm defence-plan settings (under-frequency load shedding) review with the control room"],
 }
@@ -383,6 +392,7 @@ def hazard_candidates(db: Session, now: datetime, include_demo: bool = True) -> 
     """Weather and cascade hazards per region (grid-hazards-v1), as events. Forecast failures are recorded, never fatal."""
     found, err = hz.hazards(db, now)
     out = [_hazard_candidate(h, now) for h in found]
+    out += forecast_candidates(db, now, {(h["kind"], h["region"]["country"], h["starts_at"].date().isoformat()) for h in found})
     if include_demo:
         r = hz.icing(-2.5, 97, 11, 1.2)
         reg = next(x for x in hz.REGIONS if x["key"] == "BE-ARD")
@@ -395,6 +405,37 @@ def hazard_candidates(db: Session, now: datetime, include_demo: bool = True) -> 
 
 
 _HAZARD_STATUS: dict = {"error": None}
+
+#: SOP levels of the daily ensemble forecast that become event alerts. Watch = noise, never an alert.
+WX_ALERT_LEVELS = ("Prepare", "Act", "Emergency")
+
+
+def forecast_candidates(db: Session, now: datetime, seen: set | None = None) -> list[dict]:
+    """Daily ensemble forecast items (wx-forecast-v1) at SOP level Prepare or higher, as hazard events.
+
+    A hazard already raised by the 72 h grid-hazards-v1 rule for the same kind, country and day is not added twice."""
+    from . import weather_forecast as wf
+
+    out = []
+    for i in wf.latest(db).get("items", []):
+        if i.get("sop", {}).get("level") not in WX_ALERT_LEVELS:
+            continue
+        if seen and (i["kind"], i["country"], i["day"]) in seen:
+            continue
+        start = max(now, datetime.fromisoformat(i["day"]).replace(tzinfo=UTC))
+        m = next(iter(i["models"].values()))
+        factors = [{"factor": name, "value": f"{v['over']} of {v['members']} members", "rule": i["rule"], "effect": f"{v['pct']} %"}
+                   for name, v in i["models"].items()]
+        factors.append({"factor": "ensemble range", "value": f"median {m['median']}, p90 {m['p90']}, max {m['extreme']} ({i['unit']})",
+                        "rule": "member spread", "effect": f"severe level {i['severe_pct']} %"})
+        h = {"id": i["id"], "kind": i["kind"], "label": i["label"], "pct": i["pct"], "factors": factors, "peak_at": start, "starts_at": start,
+             "active_hours": 24 * len(i.get("days_over") or [i["day"]]), "ics": i["ics"], "validation": i["validation"], "sop": i.get("sop"),
+             "region": {"key": i["point"], "name": i["place"], "country": i["country"], "lat": i["lat"], "lon": i["lon"]},
+             "source": f"Ensemble forecast {', '.join(i['models'])} ({wf.VERSION}, {i['validation']})"}
+        c = _hazard_candidate(h, now)
+        c["label"] = i["validation"]
+        out.append(c)
+    return out
 
 
 def _site(lat: float | None, lon: float | None) -> dict | None:
@@ -424,7 +465,7 @@ def score(c: dict) -> dict:
         lk = {"value": pct, "band": "high" if pct >= THRESHOLD else "elevated" if pct >= 50 else "possible" if pct >= 30 else "low", "credibility": "weather model",
               "factors": [{"factor": f["factor"], "points": None, "reason": f"{f['value']}: {f['rule']} -> {f['effect']}"} for f in hzd["factors"]],
               "version": hz.VERSION, "calibrated": False}
-        sev = 3 if pct >= THRESHOLD else 2 if pct >= 45 else 1
+        sev = hzd["ics"] if hzd.get("ics") is not None else 3 if pct >= THRESHOLD else 2 if pct >= 45 else 1
         sev_why = f"{hzd['label']} chance {pct} % on the lines of {hzd['region']['name']}; {hzd['active_hours']} forecast hour(s) at or above {hz.WARN_PCT} %"
         rel, rel_why = 3, [f"{hzd['label'].lower()} on Elia Group overhead lines"]
     else:
@@ -445,7 +486,7 @@ def score(c: dict) -> dict:
         "actions": hazard_actions(hzd["kind"], c["hours"], lk["value"], (hzd.get("line") or {}).get("name")) if hzd
         else actions(c["hours"], lk["value"], sev, site["name"] if site else None),
         "hazard": {"kind": hzd["kind"], "label": hzd["label"], "pct": hzd["pct"], "line": hzd.get("line"), "active_hours": hzd["active_hours"],
-                   "peak_at": hzd["peak_at"].isoformat()} if hzd else None,
+                   "peak_at": hzd["peak_at"].isoformat(), "sop": hzd.get("sop")} if hzd else None,
     }
 
 

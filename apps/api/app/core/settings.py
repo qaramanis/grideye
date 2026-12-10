@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     #: Branch whose workflow file GitHub runs (develop: the team merges into develop; main has no workflows).
     #: GitHub dispatches only a registered workflow; risk-requests.yml registers itself with a push run on develop.
     github_dispatch_ref: str = "develop"
+    #: True in the Docker stack (docker-compose.yml): the sim container polls sim_requests every SIM_POLL_SECONDS, no GitHub needed.
+    sim_local_worker: bool = False
     # Protects /internal/* cron endpoints (Vercel Cron or an external scheduler).
     cron_secret: str | None = None
 

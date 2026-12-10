@@ -102,6 +102,8 @@ export function SimulationProvider({ children }: { children: ReactNode }) {
     windSolar: true,
     plants: true,
     substations: true,
+    europeGrid: true,
+    events: true,
   });
 
   const [simStage, setSimStage] = useState<SimStage>(0);

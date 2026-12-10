@@ -1,0 +1,775 @@
+{
+ "origin": "GridEye_Rules_Heatmap.xlsx",
+ "part": "B. Escalation heatmap",
+ "note": "Logic (SOP rulebook escalation matrix, highest match wins): Emergency = confirmed ICS 3, or likelihood >=70 within 24 h at ICS >=2. Act = confirmed/reported within 3 days with likelihood >=70, or ICS >=2 with likelihood >=40. Prepare = likelihood >=40, or unconfirmed at ICS >=2; more than 7 days out only at ICS >=2 (or >=70 at ICS >=1). Watch = everything else. Likelihood >=70 = automated message + call; below 70 = email. Emergency adds a direct police call (112/101). Hard rules (attack in progress, confirmed incendiary intent) are always Emergency.",
+ "cells": [
+  {
+   "likelihood": "< 40",
+   "ics": 0,
+   "validation": "confirmed_or_reported",
+   "time": ">7d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 0,
+   "validation": "confirmed_or_reported",
+   "time": "3-7d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 0,
+   "validation": "confirmed_or_reported",
+   "time": "1-3d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 0,
+   "validation": "confirmed_or_reported",
+   "time": "<24h",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 0,
+   "validation": "unconfirmed",
+   "time": ">7d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 0,
+   "validation": "unconfirmed",
+   "time": "3-7d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 0,
+   "validation": "unconfirmed",
+   "time": "1-3d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 0,
+   "validation": "unconfirmed",
+   "time": "<24h",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 1,
+   "validation": "confirmed_or_reported",
+   "time": ">7d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 1,
+   "validation": "confirmed_or_reported",
+   "time": "3-7d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 1,
+   "validation": "confirmed_or_reported",
+   "time": "1-3d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 1,
+   "validation": "confirmed_or_reported",
+   "time": "<24h",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 1,
+   "validation": "unconfirmed",
+   "time": ">7d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 1,
+   "validation": "unconfirmed",
+   "time": "3-7d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 1,
+   "validation": "unconfirmed",
+   "time": "1-3d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 1,
+   "validation": "unconfirmed",
+   "time": "<24h",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 2,
+   "validation": "confirmed_or_reported",
+   "time": ">7d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 2,
+   "validation": "confirmed_or_reported",
+   "time": "3-7d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 2,
+   "validation": "confirmed_or_reported",
+   "time": "1-3d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 2,
+   "validation": "confirmed_or_reported",
+   "time": "<24h",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 2,
+   "validation": "unconfirmed",
+   "time": ">7d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 2,
+   "validation": "unconfirmed",
+   "time": "3-7d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 2,
+   "validation": "unconfirmed",
+   "time": "1-3d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 2,
+   "validation": "unconfirmed",
+   "time": "<24h",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 3,
+   "validation": "confirmed_or_reported",
+   "time": ">7d",
+   "level": "Emergency",
+   "channel": "email + police call"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 3,
+   "validation": "confirmed_or_reported",
+   "time": "3-7d",
+   "level": "Emergency",
+   "channel": "email + police call"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 3,
+   "validation": "confirmed_or_reported",
+   "time": "1-3d",
+   "level": "Emergency",
+   "channel": "email + police call"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 3,
+   "validation": "confirmed_or_reported",
+   "time": "<24h",
+   "level": "Emergency",
+   "channel": "email + police call"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 3,
+   "validation": "unconfirmed",
+   "time": ">7d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 3,
+   "validation": "unconfirmed",
+   "time": "3-7d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 3,
+   "validation": "unconfirmed",
+   "time": "1-3d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "< 40",
+   "ics": 3,
+   "validation": "unconfirmed",
+   "time": "<24h",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 0,
+   "validation": "confirmed_or_reported",
+   "time": ">7d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 0,
+   "validation": "confirmed_or_reported",
+   "time": "3-7d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 0,
+   "validation": "confirmed_or_reported",
+   "time": "1-3d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 0,
+   "validation": "confirmed_or_reported",
+   "time": "<24h",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 0,
+   "validation": "unconfirmed",
+   "time": ">7d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 0,
+   "validation": "unconfirmed",
+   "time": "3-7d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 0,
+   "validation": "unconfirmed",
+   "time": "1-3d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 0,
+   "validation": "unconfirmed",
+   "time": "<24h",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 1,
+   "validation": "confirmed_or_reported",
+   "time": ">7d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 1,
+   "validation": "confirmed_or_reported",
+   "time": "3-7d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 1,
+   "validation": "confirmed_or_reported",
+   "time": "1-3d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 1,
+   "validation": "confirmed_or_reported",
+   "time": "<24h",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 1,
+   "validation": "unconfirmed",
+   "time": ">7d",
+   "level": "Watch",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 1,
+   "validation": "unconfirmed",
+   "time": "3-7d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 1,
+   "validation": "unconfirmed",
+   "time": "1-3d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 1,
+   "validation": "unconfirmed",
+   "time": "<24h",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 2,
+   "validation": "confirmed_or_reported",
+   "time": ">7d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 2,
+   "validation": "confirmed_or_reported",
+   "time": "3-7d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 2,
+   "validation": "confirmed_or_reported",
+   "time": "1-3d",
+   "level": "Act",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 2,
+   "validation": "confirmed_or_reported",
+   "time": "<24h",
+   "level": "Act",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 2,
+   "validation": "unconfirmed",
+   "time": ">7d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 2,
+   "validation": "unconfirmed",
+   "time": "3-7d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 2,
+   "validation": "unconfirmed",
+   "time": "1-3d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 2,
+   "validation": "unconfirmed",
+   "time": "<24h",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 3,
+   "validation": "confirmed_or_reported",
+   "time": ">7d",
+   "level": "Emergency",
+   "channel": "email + police call"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 3,
+   "validation": "confirmed_or_reported",
+   "time": "3-7d",
+   "level": "Emergency",
+   "channel": "email + police call"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 3,
+   "validation": "confirmed_or_reported",
+   "time": "1-3d",
+   "level": "Emergency",
+   "channel": "email + police call"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 3,
+   "validation": "confirmed_or_reported",
+   "time": "<24h",
+   "level": "Emergency",
+   "channel": "email + police call"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 3,
+   "validation": "unconfirmed",
+   "time": ">7d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 3,
+   "validation": "unconfirmed",
+   "time": "3-7d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 3,
+   "validation": "unconfirmed",
+   "time": "1-3d",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": "40-69",
+   "ics": 3,
+   "validation": "unconfirmed",
+   "time": "<24h",
+   "level": "Prepare",
+   "channel": "email"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 0,
+   "validation": "confirmed_or_reported",
+   "time": ">7d",
+   "level": "Watch",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 0,
+   "validation": "confirmed_or_reported",
+   "time": "3-7d",
+   "level": "Prepare",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 0,
+   "validation": "confirmed_or_reported",
+   "time": "1-3d",
+   "level": "Act",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 0,
+   "validation": "confirmed_or_reported",
+   "time": "<24h",
+   "level": "Act",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 0,
+   "validation": "unconfirmed",
+   "time": ">7d",
+   "level": "Watch",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 0,
+   "validation": "unconfirmed",
+   "time": "3-7d",
+   "level": "Watch",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 0,
+   "validation": "unconfirmed",
+   "time": "1-3d",
+   "level": "Watch",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 0,
+   "validation": "unconfirmed",
+   "time": "<24h",
+   "level": "Watch",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 1,
+   "validation": "confirmed_or_reported",
+   "time": ">7d",
+   "level": "Prepare",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 1,
+   "validation": "confirmed_or_reported",
+   "time": "3-7d",
+   "level": "Prepare",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 1,
+   "validation": "confirmed_or_reported",
+   "time": "1-3d",
+   "level": "Act",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 1,
+   "validation": "confirmed_or_reported",
+   "time": "<24h",
+   "level": "Act",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 1,
+   "validation": "unconfirmed",
+   "time": ">7d",
+   "level": "Prepare",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 1,
+   "validation": "unconfirmed",
+   "time": "3-7d",
+   "level": "Prepare",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 1,
+   "validation": "unconfirmed",
+   "time": "1-3d",
+   "level": "Prepare",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 1,
+   "validation": "unconfirmed",
+   "time": "<24h",
+   "level": "Prepare",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 2,
+   "validation": "confirmed_or_reported",
+   "time": ">7d",
+   "level": "Prepare",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 2,
+   "validation": "confirmed_or_reported",
+   "time": "3-7d",
+   "level": "Prepare",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 2,
+   "validation": "confirmed_or_reported",
+   "time": "1-3d",
+   "level": "Act",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 2,
+   "validation": "confirmed_or_reported",
+   "time": "<24h",
+   "level": "Emergency",
+   "channel": "message + call + police call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 2,
+   "validation": "unconfirmed",
+   "time": ">7d",
+   "level": "Prepare",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 2,
+   "validation": "unconfirmed",
+   "time": "3-7d",
+   "level": "Prepare",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 2,
+   "validation": "unconfirmed",
+   "time": "1-3d",
+   "level": "Prepare",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 2,
+   "validation": "unconfirmed",
+   "time": "<24h",
+   "level": "Prepare",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 3,
+   "validation": "confirmed_or_reported",
+   "time": ">7d",
+   "level": "Emergency",
+   "channel": "message + call + police call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 3,
+   "validation": "confirmed_or_reported",
+   "time": "3-7d",
+   "level": "Emergency",
+   "channel": "message + call + police call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 3,
+   "validation": "confirmed_or_reported",
+   "time": "1-3d",
+   "level": "Emergency",
+   "channel": "message + call + police call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 3,
+   "validation": "confirmed_or_reported",
+   "time": "<24h",
+   "level": "Emergency",
+   "channel": "message + call + police call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 3,
+   "validation": "unconfirmed",
+   "time": ">7d",
+   "level": "Prepare",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 3,
+   "validation": "unconfirmed",
+   "time": "3-7d",
+   "level": "Prepare",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 3,
+   "validation": "unconfirmed",
+   "time": "1-3d",
+   "level": "Prepare",
+   "channel": "message + call"
+  },
+  {
+   "likelihood": ">= 70",
+   "ics": 3,
+   "validation": "unconfirmed",
+   "time": "<24h",
+   "level": "Prepare",
+   "channel": "message + call"
+  }
+ ]
+}
