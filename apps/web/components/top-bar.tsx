@@ -19,6 +19,18 @@ function segmentLabel(segment: string): string {
     .join(" ");
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The label of an id in the path, by the part before it: `/operations/scenario-builder/<id>` is a chat. */
+const ID_LABELS: Record<string, string> = { "scenario-builder": "Chat" };
+
+/** The label of part `index` of the path: an id gets the label of its page, not the id itself. */
+function itemLabel(segments: string[], index: number): string {
+  const segment = segments[index] ?? "";
+  if (UUID.test(segment)) return ID_LABELS[segments[index - 1] ?? ""] ?? "Details";
+  return segmentLabel(segment);
+}
+
 /** The index of the first item that is not the same in the two paths. */
 function firstChange(before: string[], after: string[]): number {
   let index = 0;
@@ -55,7 +67,7 @@ function TopBarBreadcrumb() {
     setShown({ segments, enterFrom: firstChange(shown.segments, segments) + 1 });
   }
   const enterFrom = shown.enterFrom;
-  const items = ["Elia Group", ...segments.map(segmentLabel)];
+  const items = ["Elia Group", ...segments.map((_, index) => itemLabel(segments, index))];
 
   return (
     <nav aria-label="Breadcrumb" className="hidden min-w-0 md:block">

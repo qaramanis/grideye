@@ -6,16 +6,30 @@
 // to the bottom left, the page becomes a chat, and a column slides in at the right: the generated
 // scenario, with "Run in map" and its details in sections that open (`scenario-panel.tsx`).
 //
-// Claude (`scenario-chat-v3`) drafts with the engine rules, names the assets near the place and asks the
-// person for the numbers; the answer gives a scenario, and the engine calculates it at once. One chat
+// Claude (`scenario-chat-v4`) drafts with the engine rules, names the assets near the place and asks the
+// person for the numbers: the questions come as a form with one step for each question, in the place of
+// the box (`question-form.tsx`, user request of 2026-12-10). The answers give a scenario, and the engine
+// calculates it at once. The close button of the form gives the box back for an answer in words. One chat
 // keeps many scenarios (TASKS.md T7.17): "another scenario" adds one, and a change in the chat updates
-// the current one. From the second scenario on, a list above the panel chooses the current one. A
-// button on each event opens this page with the event (`?event=<id>`) and a first message in the box.
-// Every number is model output of the engine.
+// the current one. From the second scenario on, a list above the panel chooses the current one. Every
+// number is model output of the engine.
+//
+// Each chat has its own page, `/operations/scenario-builder/<chatId>` (user request of 2026-12-10). The
+// start page has a new id for each visit; the first message puts the address of the chat in the
+// address bar (`history.replaceState`: the chat stays on the screen). The server stores each turn in
+// `scenario_chat` at its end, and the chat page opens a stored chat as it was (`chat-replay.ts`). "Make
+// scenarios" on an event opens a new chat page that sends its first message at once (`autoStart`).
 //
 // TanStack Query owns the data: a message is a mutation, and its answer streams into the log. No data
-// fetch in `useEffect` (CLAUDE.md §10): the effects here only scroll the page and move the box.
-import type { ScenarioChatMessage } from "@grideye/shared";
+// fetch in `useEffect` (CLAUDE.md §10): the effects here only scroll the page, move the box and send the
+// first message of a chat from an event (a mutation, one time).
+import type {
+  ScenarioAnswer,
+  ScenarioChatListItem,
+  ScenarioChatMessage,
+  ScenarioQuestion,
+  ScenarioReply,
+} from "@grideye/shared";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronUp } from "lucide-react";
 import Link from "next/link";
@@ -26,10 +40,19 @@ import { queryKeys } from "@/lib/queries/keys";
 import { sendScenarioChat } from "@/lib/queries/scenario-chat";
 import { ScenarioApiError, type ScenarioRunAnswer } from "@/lib/queries/scenarios";
 import { cn } from "@/lib/utils";
+import {
+  NO_SCENARIOS,
+  type RestoredChat,
+  type ScenarioSet,
+  scenarioOf,
+  withScenario,
+} from "./chat-replay";
 import { applyChatEvent, type ChatTurn, newTurn } from "./chat-state";
 import { ChatTurnView } from "./chat-turn";
 import { Composer } from "./composer";
 import { STUDIO_CHAT_COLUMN, STUDIO_ROOT, STUDIO_ROW } from "./layout";
+import { type DraftAnswers, QuestionForm } from "./question-form";
+import { RecentChats } from "./recent-chats";
 import { ScenarioList } from "./scenario-list";
 import { type GeneratedScenario, ScenarioPanel } from "./scenario-panel";
 
@@ -48,31 +71,15 @@ const SCENARIO_TOOLS = new Set(["create_scenario", "update_scenario"]);
 /** The first message in the box when the page opens from the button of an event. */
 const EVENT_START_TEXT = "Make scenarios from this event.";
 
-/** The scenarios of the chat, in the order of their creation, and the index of the current one. */
-interface ScenarioSet {
-  items: GeneratedScenario[];
-  current: number;
-}
-
-const NO_SCENARIOS: ScenarioSet = { items: [], current: -1 };
-
 /**
- * The scenarios after one `scenario` line. A created scenario goes at the end and is the current one.
- * An update replaces the current scenario: the server changed the scenario that was current when the
- * message was sent, and the list cannot change while Claude answers.
+ * The address of a chat in the address bar, in place of the start page or of `?event=`. The page does not
+ * change: Next.js reads the new address (`usePathname`), and a reload opens the stored chat.
  */
-function withScenario(
-  set: ScenarioSet,
-  scenario: GeneratedScenario,
-  action: "created" | "updated",
-): ScenarioSet {
-  if (action === "created" || set.current < 0) {
-    return { items: [...set.items, scenario], current: set.items.length };
+function showChatAddress(chatId: string) {
+  const path = `/operations/scenario-builder/${chatId}`;
+  if (window.location.pathname + window.location.search !== path) {
+    window.history.replaceState(null, "", path);
   }
-  return {
-    items: set.items.map((item, index) => (index === set.current ? scenario : item)),
-    current: set.current,
-  };
 }
 
 const messageOf = (error: unknown) =>
@@ -97,27 +104,64 @@ interface SendInput {
   eventId: string | undefined;
   history: ScenarioChatMessage[];
   current: GeneratedScenario | null;
+  /** The reply to the open questions of Claude. */
+  reply: ScenarioReply | undefined;
+  /** The message as the log shows it: the server stores the turn with it. */
+  display: { message: string; eventHeading: string | null; answers: boolean };
+}
+
+/**
+ * The questions of Claude that wait for the person (`ask_person`). The conversation ends with the call,
+ * so the next message must answer it: with the form, or with a message after the form is closed.
+ */
+interface OpenQuestions {
+  id: string;
+  questions: ScenarioQuestion[];
+  /** The person closed the form, to answer in words. */
+  closed: boolean;
+  /** The answers of a try that did not reach Claude (an error, or Stop). */
+  draft: DraftAnswers | undefined;
 }
 
 export function ScenarioStudio({
   enabled,
-  initialEventId,
+  chatId,
+  initial = null,
+  autoStart = null,
+  initialEventId = null,
+  recent = [],
 }: {
   /** False: the server has no ANTHROPIC_API_KEY. */
   enabled: boolean;
-  initialEventId: string | null;
+  /** The id of this chat: its page is `/operations/scenario-builder/<chatId>`. */
+  chatId: string;
+  /** A stored chat, built again from its turns. Null: a new chat. */
+  initial?: RestoredChat | null;
+  /** A new chat from an event: its first message goes to Claude at once. */
+  autoStart?: { eventId: string; heading: string } | null;
+  /** The event of the start page (`?event=<id>`): the box has a first message, not sent. */
+  initialEventId?: string | null;
+  /** The earlier chats, for the history below the box of the start page. */
+  recent?: ScenarioChatListItem[];
 }) {
   const queryClient = useQueryClient();
-  const [log, setLog] = useState<ChatTurn[]>([]);
-  const [history, setHistory] = useState<ScenarioChatMessage[]>([]);
+  const [log, setLog] = useState<ChatTurn[]>(
+    () =>
+      initial?.log ?? (autoStart ? [newTurn("turn-1", EVENT_START_TEXT, autoStart.heading)] : []),
+  );
+  const [history, setHistory] = useState<ScenarioChatMessage[]>(() => initial?.history ?? []);
   /** The scenarios of this chat, each in its newest version. */
-  const [scenarios, setScenarios] = useState<ScenarioSet>(NO_SCENARIOS);
+  const [scenarios, setScenarios] = useState<ScenarioSet>(initial?.scenarios ?? NO_SCENARIOS);
   // The same set for the stream callback: it numbers each new scenario before React renders again.
-  const scenariosRef = useRef<ScenarioSet>(NO_SCENARIOS);
+  const scenariosRef = useRef<ScenarioSet>(initial?.scenarios ?? NO_SCENARIOS);
   const scenario = scenarios.items[scenarios.current] ?? null;
   const [text, setText] = useState(initialEventId ? EVENT_START_TEXT : "");
   const [eventId, setEventId] = useState(initialEventId ?? "");
-  const keyRef = useRef(0);
+  // The questions of the last answer of a stored chat still wait for the person.
+  const [open, setOpen] = useState<OpenQuestions | null>(() =>
+    initial?.questions ? { ...initial.questions, closed: false, draft: undefined } : null,
+  );
+  const keyRef = useRef(initial?.log.length ?? (autoStart ? 1 : 0));
   const abortRef = useRef<AbortController | null>(null);
   const started = log.length > 0;
 
@@ -144,6 +188,7 @@ export function ScenarioStudio({
     mutationFn: async (input: SendInput) => {
       const controller = new AbortController();
       abortRef.current = controller;
+      let asked: { id: string; questions: ScenarioQuestion[] } | null = null;
       await sendScenarioChat(
         {
           message: input.message,
@@ -151,22 +196,29 @@ export function ScenarioStudio({
           history: input.history,
           currentRunId: input.current?.answer.runId,
           currentVersion: input.current?.version,
+          reply: input.reply,
+          chat: { chatId, ...input.display },
         },
         (event) => {
+          if (event.type === "questions") asked = { id: event.id, questions: event.questions };
           let number = scenariosRef.current.current + 1;
           if (event.type === "scenario") {
-            const answer = event.answer as ScenarioRunAnswer;
-            rememberRun(answer);
-            const next = withScenario(
-              scenariosRef.current,
-              { answer, version: event.version, inputs: event.inputs },
-              event.action,
-            );
+            const generated = scenarioOf(event);
+            rememberRun(generated.answer);
+            const next = withScenario(scenariosRef.current, generated, event.action);
             scenariosRef.current = next;
             setScenarios(next);
             number = next.current + 1;
           }
-          if (event.type === "done") setHistory((items) => [...items, ...event.messages]);
+          if (event.type === "done") {
+            setHistory((items) => [...items, ...event.messages]);
+            // The turn answered the open questions. New ones open the form again.
+            setOpen(
+              event.status === "asked" && asked
+                ? { ...asked, closed: false, draft: undefined }
+                : null,
+            );
+          }
           updateTurn(input.key, (turn) => applyChatEvent(turn, event, number));
         },
         controller.signal,
@@ -245,6 +297,30 @@ export function ScenarioStudio({
     }
   }, [log]);
 
+  /** The reply that the next message carries: answers of the form, or none (a message in words). */
+  function replyTo(answers: ScenarioAnswer[]): ScenarioReply | undefined {
+    return open ? { toolUseId: open.id, answers } : undefined;
+  }
+
+  /** Sends the answers of the form. The chat shows them as the message of the person. */
+  function answer(answers: ScenarioAnswer[], summary: string, draft: DraftAnswers) {
+    if (busy || !enabled || !open) return;
+    pinnedRef.current = true;
+    keyRef.current += 1;
+    const key = `turn-${keyRef.current}`;
+    setOpen({ ...open, draft });
+    setLog((items) => [...items, newTurn(key, summary, null, true)]);
+    send.mutate({
+      key,
+      message: "",
+      eventId: undefined,
+      history,
+      current: scenario,
+      reply: replyTo(answers),
+      display: { message: summary, eventHeading: null, answers: true },
+    });
+  }
+
   function submit() {
     const clean = text.trim();
     if (!clean || busy || !enabled) return;
@@ -256,14 +332,41 @@ export function ScenarioStudio({
     keyRef.current += 1;
     const key = `turn-${keyRef.current}`;
     const startEvent = eventId || undefined;
-    setLog((items) => [
-      ...items,
-      newTurn(key, clean, startEvent ? eventHeading(startEvent) : null),
-    ]);
+    const heading = startEvent ? eventHeading(startEvent) : null;
+    setLog((items) => [...items, newTurn(key, clean, heading)]);
     setText("");
     setEventId("");
-    send.mutate({ key, message: clean, eventId: startEvent, history, current: scenario });
+    showChatAddress(chatId);
+    send.mutate({
+      key,
+      message: clean,
+      eventId: startEvent,
+      history,
+      current: scenario,
+      reply: replyTo([]),
+      display: { message: clean, eventHeading: heading, answers: false },
+    });
   }
+
+  // A new chat from an event ("Make scenarios"): the first message is in the log from the first render,
+  // and goes to Claude here, one time. The ref keeps it at one time when React runs the effect again
+  // (Strict Mode, or the page comes back from the hidden state of a navigation).
+  const autoStartedRef = useRef(false);
+  const { mutate: sendMessage } = send;
+  useEffect(() => {
+    if (!autoStart || autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    showChatAddress(chatId);
+    sendMessage({
+      key: "turn-1",
+      message: EVENT_START_TEXT,
+      eventId: autoStart.eventId,
+      history: [],
+      current: null,
+      reply: undefined,
+      display: { message: EVENT_START_TEXT, eventHeading: autoStart.heading, answers: false },
+    });
+  }, [autoStart, chatId, sendMessage]);
 
   function selectScenario(index: number) {
     if (busy) return;
@@ -362,22 +465,47 @@ export function ScenarioStudio({
               >
                 Create your own scenarios
               </h1>
-              <Composer
-                value={text}
-                onChange={setText}
-                onSend={submit}
-                onStop={() => abortRef.current?.abort()}
-                enabled={enabled}
-                busy={busy}
-                placeholder={
-                  !started
-                    ? "Describe a scenario you want to simulate..."
-                    : scenario
-                      ? "Change this scenario, ask for another one, or ask about it…"
-                      : "Reply to Claude…"
-                }
-              />
-              {started ? (
+              {/* The questions of Claude take the place of the box until the person answers. */}
+              {open && !open.closed && !busy ? (
+                <QuestionForm
+                  key={open.id}
+                  questions={open.questions}
+                  initial={open.draft}
+                  onSubmit={answer}
+                  onClose={() => setOpen({ ...open, closed: true })}
+                  disabled={!enabled}
+                />
+              ) : (
+                <Composer
+                  value={text}
+                  onChange={setText}
+                  onSend={submit}
+                  onStop={() => abortRef.current?.abort()}
+                  enabled={enabled}
+                  busy={busy}
+                  placeholder={
+                    !started
+                      ? "Describe a scenario you want to simulate..."
+                      : open
+                        ? "Answer Claude in your own words…"
+                        : scenario
+                          ? "Change this scenario, ask for another one, or ask about it…"
+                          : "Reply to Claude…"
+                  }
+                />
+              )}
+              {started && open?.closed && !busy ? (
+                <p className="mt-2 text-center text-xs leading-5 text-muted-foreground">
+                  Claude waits for the numbers.{" "}
+                  <button
+                    type="button"
+                    className={TEXT_LINK}
+                    onClick={() => setOpen({ ...open, closed: false })}
+                  >
+                    Show the questions again
+                  </button>
+                </p>
+              ) : started ? (
                 <p className="mt-2 text-center text-xs leading-5 text-muted-foreground">
                   Claude chooses the inputs. The engine calculates every number.
                 </p>
@@ -410,7 +538,13 @@ export function ScenarioStudio({
 
           {/* Below the box at the start: a little more space than above it, so the box is a little
               above the middle. */}
-          {started ? null : <div aria-hidden="true" className="flex-[1.2]" />}
+          {started ? null : (
+            <div className="flex-[1.2]">
+              {/* The history of earlier chats, below the note under the box if there is one. In the
+                  flow of this space, so it does not move the box from its place. */}
+              <RecentChats items={recent} className={!enabled || eventId ? "mt-20" : "mt-10"} />
+            </div>
+          )}
         </div>
 
         {/* The generated scenario. It slides in from the right when the chat starts, a little after

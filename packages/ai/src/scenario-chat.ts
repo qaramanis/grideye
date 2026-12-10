@@ -8,6 +8,8 @@
 // - Each request has the effort and the server-side fallback of CLAUDE.md §6, and no `temperature`,
 //   `budget_tokens` or disabled thinking. The stop reason is read before the content.
 // - Claude calculates nothing: the tools give every number (CLAUDE.md §6).
+// - A client tool (`ask_person`) is answered by the person, not by the server: the turn stops at its call
+//   with the status `asked`, and the next turn starts with its result (`scenario-chat-v4`).
 import Anthropic from "@anthropic-ai/sdk";
 import { type LlmEffort, toLlmError, toUsage } from "./claude";
 import { SCENARIO_CHAT_SYSTEM_PROMPT, SCENARIO_CHAT_TOOLS } from "./prompts/scenario-chat";
@@ -21,6 +23,8 @@ const BINDING_BETA = "thinking-binding-controls-2026-08-01";
 const UPDATES_BETA = "thinking-display-updates-2026-08-18";
 
 export type ChatMessage = Anthropic.Beta.BetaMessageParam;
+/** One content block of a message that goes to the API. */
+export type ChatContentBlock = Anthropic.Beta.BetaContentBlockParam;
 
 /** What a tool gives back to Claude. */
 export interface ChatToolResult {
@@ -46,10 +50,20 @@ export interface ChatTurnOptions {
   effort: LlmEffort;
   /** The conversation before this turn, as earlier turns returned it. */
   history: readonly ChatMessage[];
-  /** The new message of the person, with any trusted note of the caller. */
-  user: string;
+  /**
+   * The new message of the person, with any trusted note of the caller. After `asked`, the content
+   * blocks of the reply: the result of the client tool first.
+   */
+  user: string | ChatContentBlock[];
   /** Runs one tool call. Its errors become an error result for Claude. */
   runTool: (name: string, input: unknown, id: string) => Promise<ChatToolResult>;
+  /** The tools that the person answers (`ask_person`). The page gets the call, not the server. */
+  clientTools?: ReadonlySet<string>;
+  /**
+   * Gives a client tool call to the page. Null: the page has it, and the turn stops with `asked`. A
+   * result: the call is not valid, and the result goes back to Claude as an error.
+   */
+  askClient?: (name: string, input: unknown, id: string) => Promise<ChatToolResult | null>;
   emit: (event: ChatTurnEvent) => void;
   /** The usage of each request, for the daily token counter. */
   onUsage?: (usage: LlmTokenUsage, model: string) => Promise<void>;
@@ -63,6 +77,8 @@ export interface ChatTurnOptions {
 export type ChatTurnStatus =
   /** Claude answered. */
   | "done"
+  /** Claude called a client tool: the next turn starts with the reply of the person. */
+  | "asked"
   /** A safety classifier declined the request, also on the fallback model. */
   | "refused"
   /** The output reached `max_tokens`. */
@@ -185,12 +201,33 @@ export async function runChatTurn(options: ChatTurnOptions): Promise<ChatTurnRes
       return { status: "done", messages: turn, usage, servedBy };
     }
 
+    // A client tool alone in its message: the page asks the person, and the turn stops. Its result is
+    // the first block of the next user message (the reply).
+    const [only] = calls;
+    if (calls.length === 1 && only && options.clientTools?.has(only.name) && options.askClient) {
+      const refused = await options.askClient(only.name, only.input, only.id);
+      if (refused === null) return { status: "asked", messages: turn, usage, servedBy };
+      turn.push({
+        role: "user",
+        content: [
+          { type: "tool_result", tool_use_id: only.id, content: refused.content, is_error: true },
+        ],
+      });
+      continue;
+    }
+
     // All results of one assistant message go back in one user message.
     const results = await Promise.all(
       calls.map(async (call): Promise<Anthropic.Beta.BetaToolResultBlockParam> => {
         let result: ChatToolResult;
         try {
-          result = await options.runTool(call.name, call.input, call.id);
+          // A client tool next to other tools cannot wait for the person: Claude calls it again alone.
+          result = options.clientTools?.has(call.name)
+            ? {
+                content: `Call ${call.name} alone, as the only tool call of a message, after the other tools.`,
+                isError: true,
+              }
+            : await options.runTool(call.name, call.input, call.id);
         } catch (error) {
           result = {
             content: `The tool failed: ${error instanceof Error ? error.message : String(error)}`,

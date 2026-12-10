@@ -4,8 +4,9 @@
 // The event is text, not a card with badges: the headline and the summary say what happened, then a
 // short list of facts says why it matters, how sure the sources are, who the sources are, and which
 // scenarios people made from it. The action level is the section of the list (event-list.tsx), so it is
-// not on each event. "Make scenarios" opens the scenario chat with the event (TASKS.md T7.17): Claude
-// names the assets near the place and asks for the numbers, and each answer gives one scenario.
+// not on each event. "Make scenarios" opens a new scenario chat with the event (TASKS.md T7.17), which
+// sends its first message at once: Claude names the assets near the place and asks for the numbers, and
+// each answer gives one scenario.
 import {
   EVENT_KIND_LABELS,
   type EventListItem,
@@ -101,8 +102,10 @@ function Scenarios({ event }: { event: EventListItem }) {
   const more = event.scenarioCount - event.scenarios.length;
   return (
     <>
+      {/* A new chat for each click (`new/` gives a new id): no prefetch. */}
       <Link
-        href={`/operations/scenario-builder?event=${event.id}`}
+        href={`/operations/scenario-builder/new?event=${event.id}`}
+        prefetch={false}
         className={cn(TEXT_LINK, "font-medium text-primary")}
       >
         Make scenarios

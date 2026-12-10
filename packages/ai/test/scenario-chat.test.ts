@@ -1,4 +1,4 @@
-// The scenario chat loop (`scenario-chat-v3`, TASKS.md T7.14) with a fake SDK stream: the request shape,
+// The scenario chat loop (`scenario-chat-v4`, TASKS.md T7.14) with a fake SDK stream: the request shape,
 // the tool loop and each stop reason. No network and no tokens.
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
@@ -211,6 +211,71 @@ describe("scenario chat turn", () => {
     });
   });
 
+  it("stops at a client tool call alone, and does not run it on the server", async () => {
+    const ask = toolUse("q1", "ask_person", { questions: [] });
+    const { client } = fakeSdk([
+      { stop_reason: "tool_use", content: [{ type: "text", text: "Near it: line 3073." }, ask] },
+    ]);
+    const asked: string[] = [];
+    const { promise, calls } = turn(client, {
+      clientTools: new Set(["ask_person"]),
+      askClient: async (name, _input, id) => {
+        asked.push(`${name}:${id}`);
+        return null;
+      },
+    });
+    const result = await promise;
+    expect(result.status).toBe("asked");
+    expect(calls).toEqual([]);
+    expect(asked).toEqual(["ask_person:q1"]);
+    // The turn ends with the call: the next turn starts with its result.
+    expect(result.messages.at(-1)).toEqual({
+      role: "assistant",
+      content: [{ type: "text", text: "Near it: line 3073." }, ask],
+    });
+  });
+
+  it("gives an invalid client call, or one next to other tools, back to Claude as an error", async () => {
+    const { client } = fakeSdk([
+      { stop_reason: "tool_use", content: [toolUse("q1", "ask_person", { questions: [] })] },
+      {
+        stop_reason: "tool_use",
+        content: [toolUse("t2", "find_events", {}), toolUse("q2", "ask_person", {})],
+      },
+      { stop_reason: "end_turn", content: [{ type: "text", text: "Sorry." }] },
+    ]);
+    const { promise, calls } = turn(client, {
+      clientTools: new Set(["ask_person"]),
+      askClient: async () => ({ content: "The questions are not valid.", isError: true }),
+    });
+    const result = await promise;
+    expect(result.status).toBe("done");
+    expect(result.messages[2]?.content).toEqual([
+      {
+        type: "tool_result",
+        tool_use_id: "q1",
+        content: "The questions are not valid.",
+        is_error: true,
+      },
+    ]);
+    expect(calls.map((call) => call.id)).toEqual(["t2"]);
+    expect(result.messages[4]?.content).toMatchObject([
+      { tool_use_id: "t2" },
+      { tool_use_id: "q2", is_error: true },
+    ]);
+  });
+
+  it("starts a turn with content blocks: the reply to a client tool", async () => {
+    const { client, requests } = fakeSdk([
+      { stop_reason: "end_turn", content: [{ type: "text", text: "Created." }] },
+    ]);
+    const reply = [{ type: "tool_result" as const, tool_use_id: "q1", content: "{}" }];
+    const { promise } = turn(client, { user: reply });
+    const result = await promise;
+    expect(result.messages[0]).toEqual({ role: "user", content: reply });
+    expect(requests[0]?.messages).toEqual([{ role: "user", content: reply }]);
+  });
+
   it("stops after the round limit and when the budget says no", async () => {
     const looping = (): FakeReply => ({
       stop_reason: "tool_use",
@@ -253,15 +318,16 @@ describe("echoContent", () => {
   });
 });
 
-describe("the tools of scenario-chat-v3", () => {
-  it("has the five tools in a fixed order", () => {
-    expect(SCENARIO_CHAT_PROMPT_VERSION).toBe("scenario-chat-v3");
+describe("the tools of scenario-chat-v4", () => {
+  it("has the six tools in a fixed order", () => {
+    expect(SCENARIO_CHAT_PROMPT_VERSION).toBe("scenario-chat-v4");
     expect(SCENARIO_CHAT_TOOLS.map((tool) => tool.name)).toEqual([
       "find_events",
       "draft_scenarios",
       "create_scenario",
       "update_scenario",
       "get_scenario_details",
+      "ask_person",
     ]);
   });
 

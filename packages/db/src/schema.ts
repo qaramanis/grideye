@@ -824,6 +824,29 @@ export const scenarioStory = pgTable("scenario_story", {
   ...timestamps,
 });
 
+/**
+ * One chat of the Scenario Builder (TASKS.md T7.14): the page `/operations/scenario-builder/<id>`. The
+ * chat route adds one item to `turns` at the end of each answer: the message of the person and the
+ * event lines of the answer stream (`storedChatTurnSchema` in `@grideye/shared`). The page builds the
+ * log, the scenarios and the history for Claude again from these lines. The engine runs of the chat are
+ * rows of `sim_run`; a `scenario` line carries a copy of its run. No user accounts in v1.
+ */
+export const scenarioChat = pgTable(
+  "scenario_chat",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** The first message, cut to 200 characters. */
+    title: text("title").notNull(),
+    /** The event that the chat started from ("Make scenarios" on the event). */
+    eventId: uuid("event_id").references(() => event.id, { onDelete: "set null" }),
+    turns: jsonb("turns")
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    ...timestamps,
+  },
+  (t) => [index("scenario_chat_event_idx").on(t.eventId)],
+);
+
 // ─── Operations ─────────────────────────────────────────────────────────────────────────────────
 
 /** Key-value settings, for example `pipeline_paused`. */

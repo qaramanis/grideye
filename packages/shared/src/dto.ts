@@ -302,7 +302,7 @@ export type ScenarioChatMessage = z.infer<typeof scenarioChatMessageSchema>;
 
 /** A number that the person types when they choose an option, for example the MW that a plant loses. */
 export const scenarioQuestionInputSchema = z.object({
-  unit: z.string().trim().min(1).max(16),
+  unit: z.string().trim().min(1).max(40),
   min: z.number().finite().optional(),
   max: z.number().finite().optional(),
 });
@@ -317,17 +317,25 @@ export const scenarioQuestionOptionSchema = z.object({
 
 /**
  * One question of Claude: the page shows it as one step of the form that takes the place of the box.
- * The person chooses an option or writes an answer of their own ("Something else").
+ * The person chooses an option or writes an answer of their own ("Something else"). A question with
+ * `showIf` is a step only when the person chose one of those options of an earlier question: "How much
+ * of line 3073" only after "Line 3073" in "Which asset".
  */
 export const scenarioQuestionSchema = z
   .object({
     id: z.string().trim().min(1).max(40),
-    /** A short name of the step, for example "What fails". */
+    /** A short name of the step, for example "Which asset". */
     header: z.string().trim().min(1).max(30),
     question: z.string().trim().min(1).max(200),
-    options: z.array(scenarioQuestionOptionSchema).min(2).max(6),
+    options: z.array(scenarioQuestionOptionSchema).min(1).max(8),
     /** The index of the option that is selected at the start. */
     default: z.number().int().min(0),
+    showIf: z
+      .object({
+        questionId: z.string().min(1).max(40),
+        options: z.array(z.number().int().min(0)).min(1).max(8),
+      })
+      .optional(),
   })
   .refine((question) => question.default < question.options.length, {
     message: "The default must be the index of an option.",
@@ -335,14 +343,48 @@ export const scenarioQuestionSchema = z
   });
 export type ScenarioQuestion = z.infer<typeof scenarioQuestionSchema>;
 
-/** The questions of one `ask_person` call: one to four steps. The ids are different. */
+/**
+ * The questions of one `ask_person` call, at most eight. The ids are different, and a `showIf` names an
+ * earlier question and options that it has.
+ */
 export const scenarioQuestionsSchema = z
   .array(scenarioQuestionSchema)
   .min(1)
-  .max(4)
+  .max(8)
   .refine((items) => new Set(items.map((item) => item.id)).size === items.length, {
     message: "Each question needs its own id.",
+  })
+  .refine(
+    (items) =>
+      items.every((item, index) => {
+        if (!item.showIf) return true;
+        const { questionId, options } = item.showIf;
+        const earlier = items.slice(0, index).find((other) => other.id === questionId);
+        return earlier !== undefined && options.every((option) => option < earlier.options.length);
+      }),
+    { message: "A showIf must name an earlier question and options that it has." },
+  );
+
+/**
+ * The questions that are steps of the form for these choices: a question with `showIf` only when its
+ * earlier question is a step and has one of those options. `chosen` gives the option index of each
+ * question (null: "Something else").
+ */
+export function visibleQuestions<Q extends ScenarioQuestion>(
+  questions: readonly Q[],
+  chosen: (questionId: string) => number | null | undefined,
+): Q[] {
+  const shown = new Set<string>();
+  return questions.filter((question) => {
+    const rule = question.showIf;
+    const visible =
+      !rule ||
+      (shown.has(rule.questionId) &&
+        rule.options.some((option) => option === chosen(rule.questionId)));
+    if (visible) shown.add(question.id);
+    return visible;
   });
+}
 
 /** The answer of the person to one question. */
 export const scenarioAnswerSchema = z.object({
@@ -357,14 +399,13 @@ export const scenarioAnswerSchema = z.object({
 export type ScenarioAnswer = z.infer<typeof scenarioAnswerSchema>;
 
 /**
- * The reply to an `ask_person` call: the answers of the form, or a text that the person wrote in the box
- * in place of the form. The server reads the questions from the conversation.
+ * The reply to an `ask_person` call: the answers of the form. No answers: the person closed the form and
+ * wrote a message in the box. The server reads the questions from the conversation.
  */
 export const scenarioReplySchema = z.object({
   /** The id of the `ask_person` call, from the `questions` line of the answer stream. */
   toolUseId: z.string().min(1).max(100),
   answers: z.array(scenarioAnswerSchema).max(4),
-  text: z.string().trim().max(2000).optional(),
 });
 export type ScenarioReply = z.infer<typeof scenarioReplySchema>;
 
@@ -387,8 +428,8 @@ export const scenarioChatBodySchema = z
     /** The conversation so far, as the earlier answers gave it. */
     history: z.array(scenarioChatMessageSchema).max(300),
   })
-  .refine((body) => body.message.length > 0 || body.reply !== undefined, {
-    message: "Write a message.",
+  .refine((body) => body.message.length > 0 || (body.reply?.answers.length ?? 0) > 0, {
+    message: "Write a message, or answer the questions.",
   });
 export type ScenarioChatBody = z.infer<typeof scenarioChatBodySchema>;
 
@@ -442,6 +483,8 @@ export const scenarioChatEventSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("questions"),
     id: z.string(),
+    /** One or two sentences of Claude above the form: the assets near the place. */
+    intro: z.string().optional(),
     questions: scenarioQuestionsSchema,
   }),
   /** The turn ended. `messages` go at the end of the conversation, unchanged. */

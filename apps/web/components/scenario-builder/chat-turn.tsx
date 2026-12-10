@@ -6,10 +6,16 @@
 // not in the chat: the panel at the right of the page shows them (`scenario-panel.tsx`). Text first, as
 // on the page /events: no badges, no chips, no stat tiles (user decision, 2026-12-09).
 //
+// When Claude asks for the numbers (`ask_person`, `scenario-chat-v4`), its intro (the assets near the
+// place) shows as its text, and one line names the questions: the
+// form with the steps is in the place of the box (`question-form.tsx`). The answers come back as the
+// next message of the person, one line for each question.
+//
 // Motion (user request, 2026-12-10): Claude's text comes in word by word (`reveal-text.tsx`). While
 // Claude thinks or a tool runs, a muted line with a moving band says so (`thinking.tsx`). A finished step
 // and the end note fade in.
-import { Check, X } from "lucide-react";
+import { Check, CornerDownRight, X } from "lucide-react";
+import type { ScenarioQuestion } from "@grideye/shared";
 import { cn } from "@/lib/utils";
 import { type ChatRound, type ChatStep, type ChatTurn, endNote } from "./chat-state";
 import { RevealText } from "./reveal-text";
@@ -17,6 +23,15 @@ import { Thinking } from "./thinking";
 
 /** The entry of a line that replaces a loading line: a short fade. */
 const FADE_IN = "transition-opacity duration-200 ease-out-strong starting:opacity-0";
+
+/**
+ * The names of the steps of the questions, each one time: the "How much" of each asset is one step for
+ * the person ("How much (line)" and "How much (plant)" give "How much").
+ */
+function askedFor(questions: readonly ScenarioQuestion[]): string {
+  const names = questions.map((question) => question.header.replace(/\s*\(.*\)$/, ""));
+  return [...new Set(names)].join(", ");
+}
 
 /** What a finished tool call did, in the past tense. */
 function doneText(step: ChatStep): string {
@@ -91,7 +106,8 @@ function Round({ round, streaming }: { round: ChatRound; streaming: boolean }) {
  * call has its own loading line. Null: no line.
  */
 function thinkingLine(turn: ChatTurn): { key: string; wait: boolean } | null {
-  if (turn.state !== "streaming") return null;
+  // After the questions, Claude waits for the person: nothing more comes in this turn.
+  if (turn.state !== "streaming" || turn.questions) return null;
   const last = turn.rounds.at(-1);
   if (last?.steps.some((step) => step.state === "running")) return null;
   // The same key from the start to the first word, and from a finished tool call to the next word: a
@@ -111,6 +127,9 @@ export function ChatTurnView({ turn }: { turn: ChatTurn }) {
   return (
     <div className="space-y-5">
       <div className="ml-auto w-fit max-w-[85%] rounded-2xl bg-secondary px-4 py-2.5">
+        {turn.answers ? (
+          <p className="mb-0.5 text-xs leading-5 text-muted-foreground">Your answers</p>
+        ) : null}
         <p className="text-[0.9375rem] leading-7 whitespace-pre-line text-pretty">{turn.message}</p>
         {turn.eventHeading ? (
           <p className="text-xs leading-5 text-muted-foreground">
@@ -125,6 +144,23 @@ export function ChatTurnView({ turn }: { turn: ChatTurn }) {
           {rounds.map((round, index) => (
             <Round key={index} round={round} streaming={streaming && index === rounds.length - 1} />
           ))}
+          {turn.questions?.intro ? (
+            // The intro of the questions is Claude's text: the assets near the place.
+            <RevealText text={turn.questions.intro} streaming={streaming} />
+          ) : null}
+          {turn.questions ? (
+            <p
+              className={cn(
+                "flex gap-1.5 text-[0.8125rem] leading-5 text-muted-foreground",
+                FADE_IN,
+              )}
+            >
+              <CornerDownRight aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+              <span className="text-pretty">
+                Asked you for: {askedFor(turn.questions.questions)}
+              </span>
+            </p>
+          ) : null}
           {note ? (
             <p
               role={turn.state === "error" ? "alert" : undefined}

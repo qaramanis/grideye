@@ -4,6 +4,7 @@
 import {
   type ScenarioChatBody,
   type ScenarioChatEvent,
+  type ScenarioChatTurnMeta,
   scenarioChatEventSchema,
 } from "@grideye/shared";
 import { z } from "zod";
@@ -11,8 +12,11 @@ import { ScenarioApiError } from "./scenarios";
 
 const errorBodySchema = z.object({ error: z.string() });
 
-/** The input of the browser: the body of POST /api/scenario-chat. */
-export type ScenarioChatRequest = ScenarioChatBody;
+/**
+ * The input of the browser: the body of POST /api/scenario-chat. `chat` names the stored chat of the
+ * page (`/operations/scenario-builder/<id>`): the server adds the turn to it at the end of the answer.
+ */
+export type ScenarioChatRequest = ScenarioChatBody & { chat?: ScenarioChatTurnMeta };
 
 /** Sends one message and calls `onEvent` for each line of the answer, in order. */
 export async function sendScenarioChat(

@@ -1,6 +1,6 @@
 // The state of the scenario chat in the browser (TASKS.md T7.14): what the log shows. Pure functions, so
 // that each line of the answer stream changes the state in one known way.
-import type { ScenarioChatEvent, ScenarioChatStatus } from "@grideye/shared";
+import type { ScenarioChatEvent, ScenarioChatStatus, ScenarioQuestion } from "@grideye/shared";
 
 /** One tool call of Claude, with what it gave the page. */
 export interface ChatStep {
@@ -30,20 +30,31 @@ export interface ChatTurn {
   message: string;
   /** The headline of the event that the person selected to start from. */
   eventHeading: string | null;
+  /** True: the message is the answers of the question form (`scenario-chat-v4`). */
+  answers: boolean;
   rounds: ChatRound[];
+  /** The questions of Claude (`ask_person`): the page shows them as a form in place of the box. */
+  questions: { id: string; intro: string; questions: ScenarioQuestion[] } | null;
   state: "streaming" | "ended" | "error" | "stopped";
   /** How the turn ended, from the server. */
   status: ScenarioChatStatus | null;
   error: string | null;
 }
 
-export function newTurn(key: string, message: string, eventHeading: string | null): ChatTurn {
+export function newTurn(
+  key: string,
+  message: string,
+  eventHeading: string | null,
+  answers = false,
+): ChatTurn {
   return {
     kind: "turn",
     key,
     message,
     eventHeading,
+    answers,
     rounds: [],
+    questions: null,
     state: "streaming",
     status: null,
     error: null,
@@ -113,6 +124,11 @@ export function applyChatEvent(
           title: String((event.answer.result as { title?: unknown }).title ?? ""),
         },
       }));
+    case "questions":
+      return {
+        ...turn,
+        questions: { id: event.id, intro: event.intro ?? "", questions: event.questions },
+      };
     case "done":
       return { ...turn, state: "ended", status: event.status };
     case "error":

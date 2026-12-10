@@ -25,6 +25,11 @@ export const queryKeys = {
     /** The active events with a point, for the pins of the map. */
     map: () => [...queryKeys.events.all, "map"] as const,
   },
+  scenarioChats: {
+    all: ["scenario-chats"] as const,
+    /** All stored chats of the Scenario Builder (the full history). */
+    list: () => [...queryKeys.scenarioChats.all, "list"] as const,
+  },
   scenarios: {
     all: ["scenarios"] as const,
     /** The list of the stored scenario runs. */

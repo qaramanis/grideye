@@ -1,8 +1,10 @@
-// The scenario chat, server side (TASKS.md T7.14, T7.17). Claude (`scenario-chat-v3`, packages/ai)
+// The scenario chat, server side (TASKS.md T7.14, T7.17). Claude (`scenario-chat-v4`, packages/ai)
 // answers the person and uses the scenario builder of lib/server/scenarios.ts as its tools: find an
 // event, draft with the engine rules, create a scenario, update the current one, read its details. Before
 // it creates a scenario, Claude names the assets near the place and asks the person for the numbers. A
-// chat keeps many scenarios: each create adds one, and an update changes the current one. Creating and
+// chat keeps many scenarios: each create adds one, and an update changes the current one. Claude asks
+// with the tool `ask_person`: the server checks the questions, the page shows them as a form, and the turn
+// ends (status `asked`). The answers of the form come back as the result of that call. Creating and
 // updating check the spec in the engine and calculate it at once. The engine checks each spec and
 // calculates each number; Claude only chooses and changes the inputs (CLAUDE.md §6).
 //
@@ -14,6 +16,8 @@
 // Anthropic Console is its only limit.
 import "server-only";
 import {
+  askPersonInputSchema,
+  type ChatContentBlock,
   type ChatMessage,
   type ChatToolResult,
   createChatClient,
@@ -24,16 +28,20 @@ import {
   LlmError,
   runChatTurn,
   applyScenarioChanges,
+  SCENARIO_CHAT_CLIENT_TOOLS,
   SCENARIO_CHAT_TASK,
   updateScenarioInputSchema,
 } from "@grideye/ai";
 import { event, simRun } from "@grideye/db";
 import type { ScenarioRunResponse } from "@grideye/engine-client";
-import type {
-  ScenarioChatBody,
-  ScenarioChatEvent,
-  ScenarioChatMessage,
-  ScenarioInputRow,
+import {
+  type ScenarioAnswer,
+  type ScenarioChatBody,
+  type ScenarioChatEvent,
+  type ScenarioChatMessage,
+  type ScenarioInputRow,
+  type ScenarioQuestion,
+  visibleQuestions,
 } from "@grideye/shared";
 import { and, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
 import {
@@ -512,7 +520,7 @@ async function userMessage(body: ScenarioChatBody): Promise<string> {
           .limit(1)
       : [],
   ]);
-  const parts = [body.message];
+  const parts = body.message ? [body.message] : [];
   const row = selected[0];
   if (body.eventId && row) {
     const heading = tagText(row.headline ?? row.title);
@@ -526,6 +534,111 @@ async function userMessage(body: ScenarioChatBody): Promise<string> {
     );
   }
   return parts.join("\n\n");
+}
+
+// ─── Questions (ask_person) ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Checks the questions of an `ask_person` call and gives them to the page. Null: the page has them, and
+ * the turn stops. A result: the questions are not valid, and Claude gets the reason.
+ */
+function questionAsker(emit: (event: ScenarioChatEvent) => void) {
+  return async (_name: string, input: unknown, id: string): Promise<ChatToolResult | null> => {
+    const parsed = askPersonInputSchema.safeParse(input);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      return toolError(
+        `The questions are not valid: ${issue?.path.join(".") ?? ""} ${issue?.message ?? ""}. Call ask_person again with valid questions.`,
+      );
+    }
+    const { intro, questions } = parsed.data;
+    emit({ type: "questions", id, questions, ...(intro ? { intro } : {}) });
+    return null;
+  };
+}
+
+/** The questions of the `ask_person` call with this id in the last answer of the conversation. */
+function askedQuestions(
+  history: readonly ChatMessage[],
+  toolUseId: string,
+): ScenarioQuestion[] | null {
+  const last = history.at(-1);
+  if (last?.role !== "assistant" || typeof last.content === "string") return null;
+  const call = last.content.find(
+    (block): block is Extract<ChatContentBlock, { type: "tool_use" }> =>
+      block.type === "tool_use" && block.id === toolUseId && block.name === "ask_person",
+  );
+  const parsed = askPersonInputSchema.safeParse(call?.input);
+  return parsed.success ? parsed.data.questions : null;
+}
+
+export class ReplyNotValidError extends Error {}
+
+/** The answer of the person to one question, as text for Claude. Throws when it does not fit. */
+function answerFor(question: ScenarioQuestion, answer: ScenarioAnswer | undefined) {
+  const base = { id: question.id, question: question.question };
+  if (!answer)
+    return {
+      ...base,
+      answer: "no answer: use the default",
+      default: question.options[question.default]?.label,
+    };
+  if (answer.option === null) {
+    if (!answer.text) throw new ReplyNotValidError(`Write an answer to "${question.header}".`);
+    return { ...base, own_words: answer.text };
+  }
+  const option = question.options[answer.option];
+  if (!option) throw new ReplyNotValidError(`Choose an option of "${question.header}".`);
+  if (!option.input) return { ...base, answer: option.label };
+  const { value } = answer;
+  const { min, max, unit } = option.input;
+  if (value === null || (min !== undefined && value < min) || (max !== undefined && value > max)) {
+    const range = [min, max].every((end) => end !== undefined) ? ` from ${min} to ${max}` : "";
+    throw new ReplyNotValidError(`Give a number${range} ${unit} for "${question.header}".`);
+  }
+  return { ...base, answer: option.label, value, unit };
+}
+
+/**
+ * The first blocks of the user message after `ask_person`: the result of the call (the answers of the
+ * form), or a note that the person closed the form and wrote a message.
+ */
+function replyBlocks(body: ScenarioChatBody): ChatContentBlock[] {
+  const reply = body.reply;
+  if (!reply) return [];
+  if (reply.answers.length === 0) {
+    return [
+      {
+        type: "tool_result",
+        tool_use_id: reply.toolUseId,
+        content: "The person closed the form without an answer and wrote the message that follows.",
+      },
+    ];
+  }
+  const questions = askedQuestions(body.history as ChatMessage[], reply.toolUseId);
+  if (!questions)
+    throw new ReplyNotValidError("These questions are no longer open. Write a message.");
+  const byId = new Map(reply.answers.map((answer) => [answer.questionId, answer]));
+  // A question with `showIf` counts only when the person saw it: the answers decide which steps showed.
+  const shown = visibleQuestions(questions, (id) => {
+    const answer = byId.get(id);
+    return answer ? answer.option : questions.find((question) => question.id === id)?.default;
+  });
+  const answers = shown.map((question) => answerFor(question, byId.get(question.id)));
+  return [
+    { type: "tool_result", tool_use_id: reply.toolUseId, content: JSON.stringify({ answers }) },
+  ];
+}
+
+/**
+ * The new user message: a plain text, or after `ask_person` the result of the call first, then the text
+ * (the API wants each tool result at the start of the next user message).
+ */
+async function userContent(body: ScenarioChatBody): Promise<string | ChatContentBlock[]> {
+  const text = await userMessage(body);
+  if (!body.reply) return text;
+  const blocks = replyBlocks(body);
+  return text ? [...blocks, { type: "text", text }] : blocks;
 }
 
 /**
@@ -588,8 +701,10 @@ export function scenarioChatStream(body: ScenarioChatBody, signal: AbortSignal):
           effort: env.LLM_EFFORT_SCENARIO,
           // The browser sends back what earlier turns gave it. The API checks the blocks.
           history: body.history as ChatMessage[],
-          user: await userMessage(body),
+          user: await userContent(body),
           runTool: toolRunner(emit, () => currentScenario(body)),
+          clientTools: SCENARIO_CHAT_CLIENT_TOOLS,
+          askClient: questionAsker(emit),
           emit,
           onUsage: (usage, model) => addLlmUsage(SCENARIO_CHAT_TASK, model, usage),
           maxRounds: MAX_ROUNDS,
@@ -610,7 +725,9 @@ export function scenarioChatStream(body: ScenarioChatBody, signal: AbortSignal):
         });
       } catch (error) {
         if (isAbortError(error) || signal.aborted) return close();
-        if (error instanceof LlmError) {
+        if (error instanceof ReplyNotValidError) {
+          emit({ type: "error", message: error.message });
+        } else if (error instanceof LlmError) {
           log("warn", "the Claude request failed", { kind: error.kind, error: error.message });
           emit({ type: "error", message: llmErrorText(error) });
         } else {

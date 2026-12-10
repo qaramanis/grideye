@@ -1,18 +1,23 @@
 // The Scenario Builder (TASKS.md T7.14), designed again from zero on 2026-12-10 (user request). It starts
 // with the title "Create your own scenarios" and one text box in the centre of the page; the first message
-// moves the box to the bottom left and the page becomes a chat with Claude (`scenario-chat-v2`), with the
-// generated scenario in a column at the right. Claude creates and changes the scenario, and the engine
-// calculates each version at once. The page says one time that each result is model output. It is in the
-// route group `(focus)`: no padding and no footer.
+// moves the box to the bottom left and the page becomes a chat with Claude, with the generated scenarios in
+// a column at the right. Each visit is a new chat with a new id: after the first message, the address is
+// the page of the chat (`[chatId]/page.tsx`), which opens the stored chat later. Below the box, the
+// history lists the earlier chats. The page says one time that each result is model output. It is in
+// the route group `(focus)`: no padding and no footer.
+import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { STUDIO_CHAT_COLUMN, STUDIO_ROOT, STUDIO_ROW } from "@/components/scenario-builder/layout";
 import { ScenarioStudio } from "@/components/scenario-builder/scenario-studio";
-import { Skeleton } from "@/components/ui/skeleton";
+import { StudioSkeleton } from "@/components/scenario-builder/studio-skeleton";
 import { scenarioChatEnabled } from "@/lib/server/scenario-chat";
+import { listScenarioChats } from "@/lib/server/scenario-chats";
 
 export const metadata: Metadata = { title: "Scenario Builder" };
+
+/** The newest chats that the history below the box shows; "See full history" shows all. */
+const RECENT_CHATS = 5;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -32,26 +37,17 @@ async function Studio({ searchParams }: { searchParams: SearchParams }) {
   await connection();
   const value = (await searchParams).event;
   const eventId = typeof value === "string" && UUID.test(value) ? value : null;
-  return <ScenarioStudio enabled={scenarioChatEnabled()} initialEventId={eventId} />;
-}
-
-/** The start of `scenario-studio.tsx` (title and box in the same places), while the page loads. */
-function StudioSkeleton() {
+  // A new chat id for each visit: the key starts a new chat when the sidebar opens this page again
+  // (Next.js keeps the state of a page that comes back with Back).
+  const chatId = randomUUID();
+  const recent = await listScenarioChats(RECENT_CHATS);
   return (
-    <div className={STUDIO_ROOT} aria-busy="true">
-      <span className="sr-only">The scenario builder loads.</span>
-      <div className={STUDIO_ROW}>
-        <div className={STUDIO_CHAT_COLUMN}>
-          <div aria-hidden="true" className="flex-1" />
-          <div className="relative">
-            <h1 className="absolute inset-x-0 bottom-full mb-6 text-center text-[1.75rem] leading-tight font-semibold tracking-[-0.022em] text-balance">
-              Create your own scenarios
-            </h1>
-            <Skeleton className="h-[3.125rem] w-full rounded-xl" />
-          </div>
-          <div aria-hidden="true" className="flex-[1.2]" />
-        </div>
-      </div>
-    </div>
+    <ScenarioStudio
+      key={chatId}
+      chatId={chatId}
+      enabled={scenarioChatEnabled()}
+      initialEventId={eventId}
+      recent={recent}
+    />
   );
 }

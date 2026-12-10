@@ -4,6 +4,7 @@ export * from "./enums";
 export * from "./env";
 export * from "./gazetteer";
 export * from "./jobs";
+export * from "./scenario-chats";
 export * from "./sources";
 export * from "./taxonomy";
 export * from "./taxonomy-patterns";
