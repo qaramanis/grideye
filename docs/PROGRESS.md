@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-09_
+_Last updated: 2026-12-10_
 
 ## Implemented and verified
 
@@ -13,6 +13,11 @@ _Last updated: 2026-12-09_
 - **Web**: Next.js 16 BFF proxy (HttpOnly cookie, SSE pass-through), shell with search, filters, notifications, role selector and assistant drawer; six role dashboards (every KPI has unit + definition); event viewer; map; company profiles; research; knowledge; meetings; alerts; scenarios; infrastructure; regulatory; projects; innovation; team; reports; settings with demo replay.
 - **Deployment files**: `apps/api/api/index.py` + `vercel.json` (daily cron to `/v1/internal/ingest`, secret-protected), `apps/api/Dockerfile`, `.env.example`.
 - **Docker stack (2026-12-09)**: `docker-compose.yml` runs `db` (pgvector/pgvector:pg17), `api`, `web` and `sim` with one command. The API image migrates and seeds an empty database on start; the web image is the Next.js standalone server (`NEXT_OUTPUT=standalone`, Vercel builds unchanged); `COOKIE_SECURE=false` allows the session cookie over plain HTTP. The sim image runs `grideye_sim.worker`, which does the GitHub Actions and Vercel cron jobs locally (risk scenarios every 30 s, daily simulation, daily ingestion call). Verified on arm64: all four containers healthy, demo login and an authenticated call through the web proxy, a PyPSA risk scenario queued from the web proxy and confirmed by the worker, `pytest` in the api (80 passed) and sim (6 passed, one of them new for the worker) containers.
+
+## Incident report PDFs (2026-12-10)
+
+- Preview PDF and Download PDF on Event Alerts and on every Scenario Builder result: a 2-page A4 report in the team template design (escalation band, two maps, situation, timeline, evidence, grid impact, teams, actions, SOP, stand-down). `incident-report-v1`, drawn with fpdf2 so it runs on Vercel.
+- The SOP rulebook (44 rules) is data (`sop-v1`): escalation level from likelihood, ICS severity, validation and time to event; the best rule from threat type and the same bands. See `docs/INCIDENT_REPORTS.md`.
 
 ## Milestone 2: real public data (2026-12-01)
 
