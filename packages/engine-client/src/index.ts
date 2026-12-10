@@ -54,6 +54,11 @@ export type DelayFinance = Schemas["DelayFinance"];
 export type SiteResult = Schemas["SiteResult"];
 export type LoadFlowResult = Schemas["LoadFlowResult"];
 export type LineFlow = Schemas["LineFlow"];
+export type FrequencyResult = Schemas["FrequencyResult"];
+export type UnservedRange = Schemas["UnservedRange"];
+export type TsoRedispatch = Schemas["TsoRedispatch"];
+export type N1Watch = Schemas["N1Watch"];
+export type InterconnectorOutage = Schemas["InterconnectorOutage"];
 
 // Live PyPSA zonal market model (`zonal-pypsa-v1`): POST /v1/scenario/zonal and /v1/grid/zonal.
 export type ZonalRequest = Schemas["ZonalRequest"];

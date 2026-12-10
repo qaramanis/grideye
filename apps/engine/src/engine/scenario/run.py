@@ -223,6 +223,7 @@ def _flow_case(
                 ),
                 country=p.country,
                 mw=p.mw,
+                interconnector=p.interconnector,
                 live_load_mw=live,
             ),
             [],

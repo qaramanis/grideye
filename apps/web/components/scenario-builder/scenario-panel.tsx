@@ -365,6 +365,56 @@ function GridImpact({ result }: { result: ScenarioRunResponse }) {
               {formatNumber(flow.generation_trip.mw)} MW in {flow.generation_trip.country}
             </Fact>
           ) : null}
+          {flow.interconnector_outage ? (
+            <Fact label="Interconnector">
+              {flow.interconnector_outage.name}:{" "}
+              {flow.interconnector_outage.kind === "HVDC"
+                ? `${formatNumber(flow.interconnector_outage.lost_import_mw)} MW of import lost at ${flow.interconnector_outage.landing_substation ?? "its landing point"}, replaced by ${formatNumber(flow.interconnector_outage.replaced_in_country_mw)} MW in ${flow.interconnector_outage.countries[0]} and ${formatNumber(flow.interconnector_outage.replaced_from_abroad_mw)} MW from abroad`
+                : `${formatNumber(flow.interconnector_outage.opened_lines)} border lines open, ${formatNumber(Math.abs(flow.interconnector_outage.lost_import_mw))} MW of border flow rerouted`}
+            </Fact>
+          ) : null}
+          {flow.unserved_range ? (
+            <Fact label="Unserved load range">
+              {formatNumber(flow.unserved_range.low_mw)} MW with backfeed to{" "}
+              {formatNumber(flow.unserved_range.high_mw)} MW without (
+              {formatNumber(flow.unserved_range.low_mwh)} to{" "}
+              {formatNumber(flow.unserved_range.high_mwh)} MWh)
+            </Fact>
+          ) : null}
+          {flow.frequency ? (
+            <Fact label="Frequency">
+              Lowest {flow.frequency.nadir_hz.toFixed(3)} Hz after{" "}
+              {formatNumber(flow.frequency.nadir_at_s)} s, initial change{" "}
+              {flow.frequency.rocof_hz_s.toFixed(3)} Hz/s, for{" "}
+              {formatNumber(flow.frequency.loss_mw)} MW lost ({flow.frequency.cause}).{" "}
+              {flow.frequency.load_shedding
+                ? "Automatic load shedding would start at 49.0 Hz."
+                : "No automatic load shedding."}{" "}
+              Back at {(flow.frequency.timeline.at(-1)?.hz ?? 50).toFixed(2)} Hz after 15 minutes.
+            </Fact>
+          ) : null}
+          {(flow.redispatch_by_tso ?? []).length > 0 ? (
+            <Fact label="Redispatch by TSO">
+              {(flow.redispatch_by_tso ?? [])
+                .map((item) => `${item.tso}: ${formatNumber(item.mwh)} MWh, ${formatEur(item.eur)}`)
+                .join("; ")}
+            </Fact>
+          ) : null}
+          {flow.n1_watch ? (
+            <Fact label="N-1 watch (70%)">
+              {capital(lineCount(flow.n1_watch.lines_above))} at 70% or more of their rating (
+              {formatNumber(flow.n1_watch.baseline_lines_above)} before).
+              {flow.n1_watch.new_lines.length > 0
+                ? ` New: ${flow.n1_watch.new_lines
+                    .slice(0, 5)
+                    .map(
+                      (line) =>
+                        `${lineName(line)} ${formatNumber(line.base_loading_pct)}% to ${formatNumber(line.risk_loading_pct)}%`,
+                    )
+                    .join("; ")}.`
+                : " None new."}
+            </Fact>
+          ) : null}
           <Fact label="Before the scenario">
             {capital(lineCount(flow.baseline_overloaded_lines))} above their typical rating. The
             result counts only the lines that the scenario adds.

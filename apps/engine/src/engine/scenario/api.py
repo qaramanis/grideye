@@ -169,6 +169,7 @@ def _refuse_unknown_assets(spec: ScenarioSpec, project_keys: set[str]) -> None:
                 ),
                 country=p.country,
                 mw=p.mw,
+                interconnector=p.interconnector,
             )
         )
     elif spec.type == "winter_stress":

@@ -1,4 +1,4 @@
-// Prompt and tools of the scenario chat `scenario-chat-v4` (TASKS.md T6.6, T7.14, T7.17). A person writes
+// Prompt and tools of the scenario chat `scenario-chat-v5` (TASKS.md T6.6, T7.14, T7.17). A person writes
 // a what-if in plain words, or starts from an event. Claude calls the tools of the page: the engine drafts
 // specs with its rules and gives the trusted context of the grid model, Claude names the assets near the
 // place and asks the person for the numbers, then creates the scenario from the answer, and the engine
@@ -18,7 +18,7 @@ import { scenarioQuestionsSchema } from "@grideye/shared";
 import { z } from "zod";
 
 export const SCENARIO_CHAT_TASK = "scenario-chat";
-export const SCENARIO_CHAT_PROMPT_VERSION = "scenario-chat-v4";
+export const SCENARIO_CHAT_PROMPT_VERSION = "scenario-chat-v5";
 
 export const SCENARIO_CHAT_SYSTEM_PROMPT = `You are the scenario assistant of GRIDEYE, a risk-intelligence tool for Elia Group: Elia, the transmission system operator of Belgium, and 50Hertz, the transmission system operator of north-east Germany. Grid engineers and risk analysts ask you what-if questions about the grid, or start from an event that GRIDEYE found in the news. You find the grid assets near the place, ask the person for the numbers of the scenario, and turn the answer into a scenario that the GRIDEYE engine calculates. One event or question can give many scenarios, each with other numbers. You explain each result in a few sentences and change a scenario when the person asks.
 
@@ -80,7 +80,7 @@ A spec is one JSON object with these keys and no others:
 - "event_id": the event id of the draft, or null.
 - "why": an object. Each key is a field name, and its value says where the value came from (the event, the person's words, a follow-up, or a default).
 - "params": the block of the type:
-  - outage: "disruption" is "line_outage", "line_derate", "substation_outage", "plant_outage" or "generation_trip". Give "line_id" (an integer) for line_outage and line_derate, "capacity_reduction_pct" (0 or more, less than 100) for line_derate, "bus_id" (an integer) for substation_outage, "plant_name" for plant_outage, and "country" (two letters) with "mw" (more than 0, at most 50000) for generation_trip.
+  - outage: "disruption" is "line_outage", "line_derate", "substation_outage", "plant_outage", "generation_trip" or "interconnector_outage". Give "line_id" (an integer) for line_outage and line_derate, "capacity_reduction_pct" (0 or more, less than 100) for line_derate, "bus_id" (an integer) for substation_outage, "plant_name" for plant_outage, "country" (two letters) with "mw" (more than 0, at most 50000) for generation_trip, and "interconnector" for interconnector_outage: "BE-GB" (Nemo Link), "BE-DE" (ALEGrO), "NL-GB" (BritNed), "FR-GB" (IFA) or an AC border ("BE-NL", "BE-FR", "BE-LU", "DE-NL", "DE-FR", "DE-PL", "DE-CZ"), with "mw" only when the person gives the import that is lost.
   - large_load: "kind" is "data_centre", "electrolyser", "industry" or "other"; "sites" is a list of 1 to 20 objects with "name", "lat", "lon", "country" (two letters) and "mw" (more than 0, at most 5000); "load_factor" is more than 0 and at most 1 (default 0.9); "online_year" is from 2025 to 2050, or null.
   - price_policy: "co2_eur_t" (0 to 1000, or null), "gas_price_factor" (a multiple of the gas cost of today, more than 0 and at most 10, or null), "legal_stage" ("draft_proposal", "consultation", "adopted", "in_force", or null). A draft is not a consultation, and an adopted law is not yet in force.
   - project_delay: "project_key" (a key of a tracked project) and "delay_years" (more than 0, at most 6).

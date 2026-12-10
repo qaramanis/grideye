@@ -84,6 +84,25 @@ All arrays are indexed by position: `load_mw[i]` belongs to `network.buses[i]`, 
 | Statistics | per observed hour; P10 / P50 / P90 over hours; energy and cost = median hour × duration | |
 | Unit commitment (zonal PyPSA, nightly) | linearised: minimum load, minimum up and down times, start-up costs, in 3 blocks per fuel and zone | `pypsa-zonal-v2` |
 
+## 4b. The same outputs in the team engine (`apps/engine`, engine-0.6.0, for Apostolos)
+
+`POST /v1/scenario/run` now also returns these fields in `load_flow` (`dcflow-gridkit-v3`, rules in
+`engine/grid/physics.py`, `grid-risk-v1`). They are additive and have defaults, so older callers keep
+working; `pnpm gen:engine` has updated `packages/engine-client`.
+
+| Field | What | Rule |
+|---|---|---|
+| `frequency` | Sudden infeed lost (trip, plant, plants of a lost substation, HVDC to GB): nadir Hz and its time, RoCoF Hz/s, inertia H, `load_shedding` (49.0 Hz), `timeline` 0-900 s | `freq-timeline-v1` |
+| `unserved_range` | Unserved load with backfeed (`low_mw`) and without (`high_mw`), MWh for the duration | `backfeed-v1` |
+| `redispatch_by_tso` | MW above rating of the new overloads by control area (Elia, 50Hertz, Other German TSOs, ...), MWh and EUR at 101 EUR/MWh | `grid-risk-v1` |
+| `n1_watch` | Lines at 70 % or more in the risk case, the baseline count, and the lines that newly cross 70 % (+5 points) | `grid-risk-v1` (N-1 proxy) |
+| `interconnector_outage` | Disruption `interconnector_outage` with `interconnector` (BE-GB Nemo, BE-DE ALEGrO, NL-GB BritNed, FR-GB IFA, or an AC border BE-NL, BE-FR, ...): import lost, landing substation, replaced in country / from abroad, `frequency_event` | `interconnector-outage-v1` |
+
+The spec (`scenario-spec-v3`) accepts `disruption: "interconnector_outage"` with `interconnector` and an
+optional `mw` (else 70 % of the link capacity). The rule drafter recognises Nemo, ALEGrO, BritNed, IFA and
+"interconnector"; the scenario chat prompt is `scenario-chat-v5`. GridKit has no HVDC: a link outage is a
+loss of import at its landing substation. The scenario panel and the map drawer show the new fields.
+
 ## 5. Not modelled (where a time simulation adds value)
 
 - Voltage, reactive power and rotor angles: the network is DC (active power only).

@@ -430,7 +430,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.5.0
+             * @default engine-0.6.0
              */
             engine_version: string;
             /** Existing Budget Variance M Eur */
@@ -523,7 +523,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.5.0
+             * @default engine-0.6.0
              */
             engine_version: string;
             enhanced_sensitivity?: components["schemas"]["EnhancedSensitivity"] | null;
@@ -633,7 +633,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.5.0
+             * @default engine-0.6.0
              */
             engine_version: string;
             /** Model Version */
@@ -724,7 +724,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.5.0
+             * @default engine-0.6.0
              */
             engine_version: string;
             equipment_price_shock_pct: components["schemas"]["EquipmentShockRange"];
@@ -1066,7 +1066,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.5.0
+             * @default engine-0.6.0
              */
             engine_version: string;
             /** Exclusions */
@@ -1084,6 +1084,61 @@ export interface components {
             sensitivity: components["schemas"]["SensitivityPoint"][];
             unmitigated: components["schemas"]["ScenarioOutcome"];
             weighted_exposure?: components["schemas"]["WeightedExposure"] | null;
+        };
+        /** FrequencyPoint */
+        FrequencyPoint: {
+            /** Hz */
+            hz: number;
+            /** T S */
+            t_s: number;
+        };
+        /**
+         * FrequencyResult
+         * @description Frequency of Continental Europe after a sudden loss of infeed (`freq-timeline-v1`).
+         */
+        FrequencyResult: {
+            /** Cause */
+            cause: string;
+            /**
+             * Load Shedding
+             * @description True when the nadir reaches 49.0 Hz (automatic load shedding).
+             */
+            load_shedding: boolean;
+            /**
+             * Loss Mw
+             * @description Infeed lost at once (MW).
+             */
+            loss_mw: number;
+            /**
+             * Model Version
+             * @default freq-timeline-v1
+             */
+            model_version: string;
+            /**
+             * Nadir At S
+             * @description Seconds after the loss.
+             */
+            nadir_at_s: number;
+            /**
+             * Nadir Hz
+             * @description Lowest frequency (Hz).
+             */
+            nadir_hz: number;
+            /**
+             * Rocof Hz S
+             * @description Initial rate of change of frequency (Hz/s).
+             */
+            rocof_hz_s: number;
+            /**
+             * System Inertia H S
+             * @description Inertia constant of the system (s).
+             */
+            system_inertia_h_s: number;
+            /**
+             * Timeline
+             * @description Frequency over the first 15 minutes.
+             */
+            timeline: components["schemas"]["FrequencyPoint"][];
         };
         /** FundingRequest */
         FundingRequest: {
@@ -1117,7 +1172,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.5.0
+             * @default engine-0.6.0
              */
             engine_version: string;
             /** Model Version */
@@ -1230,6 +1285,50 @@ export interface components {
              */
             value: boolean | number | string;
         };
+        /**
+         * InterconnectorOutage
+         * @description The loss of an HVDC link or an AC border (`interconnector-outage-v1`).
+         */
+        InterconnectorOutage: {
+            /** Capacity Mw */
+            capacity_mw: number | null;
+            /** Countries */
+            countries: string[];
+            /**
+             * Frequency Event
+             * @description True when the link connects another synchronous area (Great Britain).
+             */
+            frequency_event: boolean;
+            /** Import Source */
+            import_source: string;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "HVDC" | "AC";
+            /** Landing Substation */
+            landing_substation: string | null;
+            /**
+             * Lost Import Mw
+             * @description Import into the first country that stops (HVDC) or must reroute (AC); negative: export.
+             */
+            lost_import_mw: number;
+            /**
+             * Model Version
+             * @default interconnector-outage-v1
+             */
+            model_version: string;
+            /** Name */
+            name: string;
+            /** Opened Lines */
+            opened_lines: number;
+            /** Replaced From Abroad Mw */
+            replaced_from_abroad_mw: number;
+            /** Replaced In Country Mw */
+            replaced_in_country_mw: number;
+        };
         /** InterestExposureRequest */
         InterestExposureRequest: {
             /** Baseline Floating Rate Pct */
@@ -1281,7 +1380,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.5.0
+             * @default engine-0.6.0
              */
             engine_version: string;
             /** Exposure Months */
@@ -1429,9 +1528,11 @@ export interface components {
             flow_change_by_country_mw: {
                 [key: string]: number;
             };
+            frequency?: components["schemas"]["FrequencyResult"] | null;
             generation_trip: components["schemas"]["GenerationTrip"] | null;
             /** Headline */
             headline: string;
+            interconnector_outage?: components["schemas"]["InterconnectorOutage"] | null;
             /** Islanded Substations */
             islanded_substations: number;
             /** Largest Flow Changes */
@@ -1452,16 +1553,20 @@ export interface components {
              * @default dcflow-gridkit-v3
              */
             model_version: string;
+            n1_watch?: components["schemas"]["N1Watch"] | null;
             /** New Overloads */
             new_overloads: components["schemas"]["LineFlow"][];
             /** Open Branches */
             open_branches: components["schemas"]["OpenBranch"][];
+            /** Redispatch By Tso */
+            redispatch_by_tso?: components["schemas"]["TsoRedispatch"][];
             /** Risk Overloaded Lines */
             risk_overloaded_lines: number;
             /** Unserved Mw */
             unserved_mw: number;
             /** Unserved Mwh */
             unserved_mwh: number;
+            unserved_range?: components["schemas"]["UnservedRange"] | null;
             /** Value Of Lost Load */
             value_of_lost_load: components["schemas"]["LostLoadValue"][];
             /**
@@ -1595,7 +1700,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.5.0
+             * @default engine-0.6.0
              */
             engine_version: string;
             /** Expected Cost With Mitigation M Eur */
@@ -1640,6 +1745,55 @@ export interface components {
             samples: number;
             /** Seed */
             seed: number;
+        };
+        /** N1Line */
+        N1Line: {
+            /** Base Loading Pct */
+            base_loading_pct: number;
+            /** Countries */
+            countries: string[];
+            /** From Bus */
+            from_bus: number;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "line" | "trafo";
+            /** Kv */
+            kv: number | null;
+            /** Name */
+            name: string;
+            /** Rating Mw */
+            rating_mw: number | null;
+            /** Risk Loading Pct */
+            risk_loading_pct: number;
+            /** To Bus */
+            to_bus: number;
+        };
+        /**
+         * N1Watch
+         * @description Lines at 70 % or more of their rating in the risk case (N-1 proxy, `grid-risk-v1`).
+         */
+        N1Watch: {
+            /** Baseline Lines Above */
+            baseline_lines_above: number;
+            /**
+             * Lines Above
+             * @description Lines at or above the threshold in the risk case.
+             */
+            lines_above: number;
+            /**
+             * New Lines
+             * @description Lines that cross the threshold in the risk case (rise of 5 points or more).
+             */
+            new_lines: components["schemas"]["N1Line"][];
+            /**
+             * Threshold Pct
+             * @default 70
+             */
+            threshold_pct: number;
         };
         /** NearbyLine */
         NearbyLine: {
@@ -1769,7 +1923,12 @@ export interface components {
              * Disruption
              * @enum {string}
              */
-            disruption: "line_outage" | "line_derate" | "substation_outage" | "plant_outage" | "generation_trip";
+            disruption: "line_outage" | "line_derate" | "substation_outage" | "plant_outage" | "generation_trip" | "interconnector_outage";
+            /**
+             * Interconnector
+             * @description For interconnector_outage: BE-GB (Nemo), BE-DE (ALEGrO), NL-GB (BritNed), FR-GB (IFA) or an AC border (BE-NL, BE-FR, BE-LU, DE-NL, DE-FR, DE-PL, DE-CZ).
+             */
+            interconnector?: string | null;
             /**
              * Line Id
              * @description Line ID of the grid model.
@@ -1777,7 +1936,7 @@ export interface components {
             line_id?: number | null;
             /**
              * Mw
-             * @description For generation_trip.
+             * @description For generation_trip; for interconnector_outage, the import lost (optional).
              */
             mw?: number | null;
             /** Plant Name */
@@ -2318,7 +2477,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.5.0
+             * @default engine-0.6.0
              */
             engine_version: string;
             /** Expected Loss M Eur */
@@ -2416,7 +2575,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.5.0
+             * @default engine-0.6.0
              */
             engine_version: string;
             /** Proposals */
@@ -2477,7 +2636,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.5.0
+             * @default engine-0.6.0
              */
             engine_version: string;
             /** @description What the grid model has near the event. Null: the event has no precise point. */
@@ -2532,7 +2691,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.5.0
+             * @default engine-0.6.0
              */
             engine_version: string;
             /**
@@ -2639,7 +2798,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.5.0
+             * @default engine-0.6.0
              */
             engine_version: string;
             /**
@@ -2715,7 +2874,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.5.0
+             * @default engine-0.6.0
              */
             engine_version: string;
             /** Engines */
@@ -2970,7 +3129,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.5.0
+             * @default engine-0.6.0
              */
             engine_version: string;
             /** Incremental Model Cost M Eur */
@@ -3075,6 +3234,30 @@ export interface components {
              */
             terms?: string[];
         };
+        /**
+         * TsoRedispatch
+         * @description Redispatch to remove the new overloads, in the control area of one TSO.
+         */
+        TsoRedispatch: {
+            /** Eur */
+            eur: number;
+            /**
+             * Eur Mwh
+             * @description Average redispatch cost used (EUR/MWh).
+             */
+            eur_mwh: number;
+            /** Lines */
+            lines: number;
+            /**
+             * Mw
+             * @description Flow above rating on its newly overloaded lines (MW).
+             */
+            mw: number;
+            /** Mwh */
+            mwh: number;
+            /** Tso */
+            tso: string;
+        };
         /** TwoWayCell */
         TwoWayCell: {
             /** Delay Months */
@@ -3114,6 +3297,28 @@ export interface components {
             metrics: ("npv_m_eur" | "npv_loss_m_eur" | "additional_expenditure_m_eur")[];
             /** Provenance */
             provenance: components["schemas"]["InputProvenance"][];
+        };
+        /**
+         * UnservedRange
+         * @description Unserved load with and without the 150/70 kV (110 kV) backfeed (`backfeed-v1`).
+         */
+        UnservedRange: {
+            /**
+             * High Mw
+             * @description Without backfeed: all load of the cut-off substations.
+             */
+            high_mw: number;
+            /** High Mwh */
+            high_mwh: number;
+            /**
+             * Low Mw
+             * @description With backfeed to substations within 30 km.
+             */
+            low_mw: number;
+            /** Low Mwh */
+            low_mwh: number;
+            /** Moved By Backfeed Mw */
+            moved_by_backfeed_mw: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -3269,7 +3474,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.5.0
+             * @default engine-0.6.0
              */
             engine_version: string;
             /** Exclusions */
@@ -3550,7 +3755,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.5.0
+             * @default engine-0.6.0
              */
             engine_version: string;
             /** Note */
