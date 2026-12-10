@@ -1,4 +1,4 @@
-"""Observed-hour base case and least-cost redispatch on the 220-380 kV grid (``redispatch-v1``).
+"""Observed-hour base case and least-cost redispatch on the 220-380 kV grid (``redispatch-v2``).
 
 Why: ``dcflow-gridkit`` runs one stylised average hour in which every country is balanced on its own. That base
 case is not physical (some 70-140 lines over their rating before anything happens), so "new overloads" and their
@@ -46,7 +46,7 @@ from ..infra.network import BASE_MVA, _km, network, station_buses
 
 log = logging.getLogger(__name__)
 
-VERSION = "redispatch-v1"
+VERSION = "redispatch-v2"
 FLEET = Path(__file__).resolve().parents[1] / "infra" / "data" / "fleet.json"
 
 OBSERVED = ("BE", "DE", "NL", "FR")
@@ -93,6 +93,32 @@ OUTSIDE = {"GB": (52.8, -1.5), "NO": (60.5, 8.5), "SE": (60.0, 15.0), "IT": (42.
            "HU": (47.2, 19.4), "SK": (48.7, 19.7), "LT": (55.3, 23.9)}
 #: HVDC links between modelled countries: flows enter at the converter, not through the AC grid. (country pair) -> converter (lat, lon) per side.
 HVDC = {frozenset(("BE", "DE")): {"BE": (50.75, 5.68), "DE": (50.87, 6.45), "name": "ALEGrO"}}
+#: Subsea and HVDC cables to countries outside the model, at their landing substations (public project pages; rated MW).
+#: A border's observed flow is shared between its cables in proportion to their ratings.
+CABLES = {
+    "Nemo Link": {"cc": "BE", "nb": "GB", "lat": 51.263, "lon": 3.211, "mw": 1000.0},
+    "BritNed": {"cc": "NL", "nb": "GB", "lat": 51.957, "lon": 4.030, "mw": 1000.0},
+    "NorNed": {"cc": "NL", "nb": "NO", "lat": 53.436, "lon": 6.835, "mw": 700.0},
+    "NordLink": {"cc": "DE", "nb": "NO", "lat": 53.920, "lon": 9.370, "mw": 1400.0},
+    "Baltic Cable": {"cc": "DE", "nb": "SE", "lat": 53.895, "lon": 10.800, "mw": 600.0},
+    "IFA": {"cc": "FR", "nb": "GB", "lat": 50.930, "lon": 1.780, "mw": 2000.0},
+    "IFA2": {"cc": "FR", "nb": "GB", "lat": 49.140, "lon": -0.230, "mw": 1000.0},
+    "ElecLink": {"cc": "FR", "nb": "GB", "lat": 50.930, "lon": 1.780, "mw": 1000.0},
+}
+#: Names people use for the cables (lower case) -> key of ``CABLES`` or "ALEGrO".
+CABLE_ALIASES = {"nemo": "Nemo Link", "nemo link": "Nemo Link", "britned": "BritNed", "norned": "NorNed", "nordlink": "NordLink",
+                 "baltic cable": "Baltic Cable", "ifa": "IFA", "ifa2": "IFA2", "eleclink": "ElecLink", "alegro": "ALEGrO"}
+#: Sub-transmission backfeed (``backfeed-v1``): when a 220-380 kV substation is lost, the 150/70 kV grid underneath can pick
+#: up part of its load from the nearest live 220-380 kV substations of the same country within this distance, up to their
+#: spare connection capacity (``load-cap-v1``). The model has no 150/70 kV lines, so this is an assumption; results give the
+#: load lost with and without it.
+BACKFEED_KM = 30.0
+#: Quasi-steady frequency deviation after a sudden loss of infeed in Continental Europe: FCR is fully activated at 200 mHz for
+#: the 3,000 MW reference incident (Commission Regulation (EU) 2017/1485, SOGL Annex V), i.e. 15,000 MW/Hz. Load
+#: self-regulation is ignored (conservative), and the nadir (first seconds) is not modelled.
+FCR_MW_PER_HZ = 3000.0 / 0.2
+#: N-1 proxy: a line loaded above this share of its rating in the N state may not survive the loss of a parallel line.
+N1_SHARE_PCT = 70.0
 
 ASSUMPTIONS = [
     "Base case = observed hours of the last week (Energy-Charts / ENTSO-E load, generation by fuel and physical border flows for BE, DE, NL, FR), not a stylised average hour.",
@@ -224,6 +250,7 @@ class Case:
     g_cap: np.ndarray
     g_p0: np.ndarray
     diagnostics: dict
+    cables: dict = field(default_factory=dict)  # cable name -> [(network position, MW injected), ...]
 
     @property
     def inj(self) -> np.ndarray:
@@ -295,6 +322,7 @@ def build_case(snap: Snapshot, point_loads: list[dict] | None = None) -> Case:
 
     # Flows: outside countries and HVDC enter at the border substation; AC flows between modelled countries set the balance.
     ac_import: dict[str, float] = {}
+    cables: dict[str, list] = {}
     for cc in observed:
         for nb, mw in snap.flows.get(cc, {}).items():
             pair = frozenset((cc, nb))
@@ -302,6 +330,17 @@ def build_case(snap: Snapshot, point_loads: list[dict] | None = None) -> Case:
                 b = _bus_near(cc, *HVDC[pair][cc])
                 if b is not None:
                     ext[net.idx[b]] += mw
+                    cables.setdefault(HVDC[pair]["name"], []).append((net.idx[b], mw))
+                continue
+            here = [(name, c) for name, c in CABLES.items() if c["cc"] == cc and c["nb"] == nb]
+            if here:
+                tot = sum(c["mw"] for _, c in here)
+                for name, c in here:
+                    b = _bus_near(cc, c["lat"], c["lon"])
+                    if b is not None:
+                        share = mw * c["mw"] / tot
+                        ext[net.idx[b]] += share
+                        cables.setdefault(name, []).append((net.idx[b], share))
                 continue
             if nb in modelled:
                 ac_import[cc] = ac_import.get(cc, 0.0) + mw
@@ -337,7 +376,7 @@ def build_case(snap: Snapshot, point_loads: list[dict] | None = None) -> Case:
     if load.sum() > 0:
         load *= 1 + gap / load.sum()
     diag["balance_gap_mw"] = round(gap)
-    return Case(snap, load, ext, g_bus, g_group, g_cc, g_cap, g_p0, diag)
+    return Case(snap, load, ext, g_bus, g_group, g_cc, g_cap, g_p0, diag, cables)
 
 
 def tso(country: str, lat: float, lon: float) -> str:
@@ -455,6 +494,8 @@ class Event:
     demand_factor: float = 1.0
     shared_loss_mw: float = 0.0  # generation lost at once, replaced by reserves across the synchronous area
     shared_loss_cc: str | None = None
+    ext_loss: dict[int, float] = field(default_factory=dict)  # network position -> MW of infeed from outside lost (cable trips)
+    backfeed: bool = True
     notes: list[str] = field(default_factory=list)
 
 
@@ -534,6 +575,16 @@ def solve(case: Case, ev: Event | None = None, month: int | None = None) -> dict
     p[~g_live] = 0.0
     cap[~g_live] = 0.0
     ext = case.ext * ~lost_bus
+    for b, mw in ev.ext_loss.items():
+        ext[b] -= mw
+    # Sudden loss of infeed (MW), for the frequency estimate: generation and imports lost minus load lost at the same moment.
+    infeed_loss = float(case.g_p0.sum() - p.sum()) + float(sum(ev.ext_loss.values())) + float((case.ext * lost_bus).sum())
+    unserved_no_backfeed = unserved_island
+    backfed = 0.0
+    if ev.backfeed and unserved_island > 0:
+        load, backfed = _backfeed(case, load, lost_bus, p)
+        unserved_island = float((load * lost_bus).sum())
+    infeed_loss -= unserved_island
     # Market response: each country covers its own change in balance in merit order.
     base_inj = case.inj
     shortfall: dict[str, float] = {}
@@ -760,6 +811,8 @@ def solve(case: Case, ev: Event | None = None, month: int | None = None) -> dict
         "countertrade_mw": float(ct.sum() / 2), "shed_mw": float(shed.sum()), "island_unserved_mw": unserved_island, "island_lost_generation_mw": lost_gen_island,
         "redispatch_eur_h": redispatch_eur, "unserved_eur_h": float(sum(v * VOLL.get(c, VOLL_DEFAULT) for c, v in {**island_cc}.items()) + (shed * cost[o_sh:o_sh + nl]).sum()),
         "co2_t_h": float((final_p * ef).sum()), "market_cost_eur_h": float((p_market * mc).sum()),
+        "island_unserved_no_backfeed_mw": unserved_no_backfeed, "backfed_mw": backfed, "infeed_loss_mw": infeed_loss,
+        "n1_lines": {int(k) for k in lim_rows if abs(flows[k]) > N1_SHARE_PCT / 100 * rating_now[k]},
         "redispatch_up_by_country_mw": by_cc(up, np.ones(G)), "redispatch_down_by_country_mw": by_cc(dn, conv), "curtailment_by_country_mw": by_cc(dn, res),
         "redispatch_eur_by_country_h": {c: float(((up * mc - dn * mc * conv + dn * res * CURTAIL_EUR_MWH) * (case.g_cc == c)).sum()) for c in countries},
         "redispatch_eur_by_tso_h": {t: float(((up * mc - dn * mc * conv + dn * res * CURTAIL_EUR_MWH) * (g_tso == t)).sum()) for t in ("Elia", "50Hertz", "other")},
@@ -767,6 +820,43 @@ def solve(case: Case, ev: Event | None = None, month: int | None = None) -> dict
         "hvdc_change_mw": link_change,
         "shed_by_country_mw": shed_cc, "island_unserved_by_country_mw": island_cc, "market_shortfall_mw": shortfall,
     }
+
+
+def _backfeed(case: Case, load: np.ndarray, lost_bus: np.ndarray, p: np.ndarray) -> tuple[np.ndarray, float]:
+    """``backfeed-v1``: move load of lost substations to live 220-380 kV substations of the same country within
+    ``BACKFEED_KM``, up to their spare connection capacity (``CONNECTION_SHARE`` of their line ratings minus net load)."""
+    net = network()
+    station_cap, st, xy = _connection()
+    gen = np.zeros(len(load))
+    np.add.at(gen, case.g_bus, p)
+    load = load.copy()
+    net_load = load - gen - case.ext
+    st_net: dict[int, float] = {}
+    for i in np.where(~lost_bus)[0]:
+        st_net[int(st[i])] = st_net.get(int(st[i]), 0.0) + float(net_load[i])
+    room = np.array([max(0.0, CONNECTION_SHARE * station_cap[i] - st_net.get(int(st[i]), 0.0)) for i in range(len(load))])
+    moved = 0.0
+    for b in np.where(lost_bus & (load > 0))[0]:
+        cc = net.country[b]
+        bb = net.buses[net.bus_ids[b]]
+        cand = [int(j) for j in np.where(~lost_bus & (net.country == cc) & (room > 1.0))[0]
+                if _km(bb["lat"], bb["lon"], net.buses[net.bus_ids[j]]["lat"], net.buses[net.bus_ids[j]]["lon"]) <= BACKFEED_KM]
+        # One room per station (buses of one station share it).
+        seen: dict[int, int] = {}
+        for j in cand:
+            seen.setdefault(int(st[j]), j)
+        cand = list(seen.values())
+        tot = float(room[cand].sum()) if cand else 0.0
+        take = min(float(load[b]), tot)
+        if take <= 0:
+            continue
+        for j in cand:
+            add = take * room[j] / tot
+            load[j] += add
+            room[st == st[j]] -= add
+        load[b] -= take
+        moved += take
+    return load, moved
 
 
 def _link_base(snap: Snapshot, ca: str, cb: str) -> float:
@@ -822,6 +912,15 @@ def to_event(params: dict, case: Case) -> Event:
 
     net = network()
     ev = Event()
+    kind = params.get("disruption")
+    if params.get("backfeed") is False:
+        ev.backfeed = False
+    if kind == "interconnector_outage":
+        _cable_trip(params, case, ev)
+        params = params | {"disruption": "none"}
+    elif kind == "plant_outage" and not any(p.name == str(params.get("plant_name") or "") for p in simulate._plants()):
+        _fleet_unit_out(str(params.get("plant_name") or ""), case, ev)
+        params = params | {"disruption": "none"}
     opened, lost_plants, lost_buses, derate = simulate.disruption_targets(params)
     ev.open_branches |= opened
     ev.rating_factor.update(derate)
@@ -869,6 +968,64 @@ def to_event(params: dict, case: Case) -> Event:
             for cc in {c for c in case.g_cc if c}:
                 ev.output_factor.setdefault(cc, {})[g] = float(f) * ev.output_factor.get(cc, {}).get(g, 1.0)
     return ev
+
+
+def _fold(t: str) -> str:
+    import unicodedata
+
+    return "".join(c for c in unicodedata.normalize("NFKD", t.lower()) if not unicodedata.combining(c)).strip()
+
+
+def _fleet_unit_out(name: str, case: Case, ev: Event) -> None:
+    """A plant from the powerplantmatching list (``fleet.json`` units) is unavailable: its capacity leaves the rows of its fuel at its substation."""
+    net = network()
+    key = _fold(name)
+    units = [u for u in fleet().get("units", []) if _fold(u["name"]) == key] or [u for u in fleet().get("units", []) if key and key in _fold(u["name"])]
+    if not units:
+        raise ValueError("Unknown plant: not in the plant list (powerplantmatching units of 100 MW or more).")
+    for u in units:
+        if u["bus"] not in net.idx:
+            continue
+        rows = [i for i in _units_at(case, station_buses(u["bus"])) if case.g_group[i] == u["group"]]
+        left = float(u["mw"])
+        for i in rows:
+            take = min(left, case.g_cap[i] - ev.cap_loss.get(i, 0.0))
+            if take > 0:
+                ev.cap_loss[i] = ev.cap_loss.get(i, 0.0) + take
+                left -= take
+        if left > 1:
+            ev.notes.append(f"{u['name']}: {left:,.0f} MW of its {u['mw']:,.0f} MW not found at its substation in the model.")
+
+
+def _cable_trip(params: dict, case: Case, ev: Event) -> None:
+    """An interconnector cable trips: the flow it carried in the hour is lost at its landing substation(s). Where no flow was
+    measured (stylised hour), ``flow_mw`` or else the cable at full import is used (worst case) and a note says so."""
+    raw = str(params.get("interconnector") or params.get("name") or "")
+    name = CABLE_ALIASES.get(_fold(raw)) or next((n for n in list(CABLES) + ["ALEGrO"] if _fold(n) == _fold(raw)), None)
+    if name is None:
+        raise ValueError(f"Unknown interconnector. Known: {', '.join(list(CABLES) + ['ALEGrO'])}.")
+    rows = [(b, mw) for b, mw in case.cables.get(name, []) if abs(mw) > 1.0]
+    if rows and params.get("flow_mw") is None:
+        for b, mw in rows:
+            ev.ext_loss[b] = ev.ext_loss.get(b, 0.0) + mw
+        ev.notes.append(f"{name} trips while carrying the measured flow of the hour ({', '.join(f'{mw:+,.0f} MW' for _, mw in rows)}, + = import).")
+        return
+    net = network()
+    if name == "ALEGrO":
+        mw = float(params.get("flow_mw") or 1000.0)
+        be = _bus_near("BE", *HVDC[frozenset(("BE", "DE"))]["BE"])
+        de = _bus_near("DE", *HVDC[frozenset(("BE", "DE"))]["DE"])
+        if be is not None and de is not None:
+            ev.ext_loss[net.idx[be]] = mw
+            ev.ext_loss[net.idx[de]] = -mw
+    else:
+        c = CABLES[name]
+        mw = float(params.get("flow_mw") or c["mw"])
+        b = _bus_near(c["cc"], c["lat"], c["lon"])
+        if b is not None:
+            ev.ext_loss[net.idx[b]] = mw
+    src = "the flow you gave" if params.get("flow_mw") is not None else "full import at its rating (worst case; no measured flow in this hour)"
+    ev.notes.append(f"{name} trips carrying {mw:,.0f} MW: {src}.")
 
 
 # --------------------------------------------------------------------------- run
@@ -921,6 +1078,10 @@ def run(params: dict, db: Session | None = None, top: int = 15, n_hours: int = 6
             "hvdc_change_mw": scen["hvdc_change_mw"],
             "base_redispatch_mw": base["redispatch_up_mw"], "base_binding_lines": len(base["binding"]), "scenario_binding_lines": len(scen["binding"]),
             "new_binding_lines": len(new_binding), "seconds": base["seconds"] + scen["seconds"],
+            "unserved_no_backfeed_mw": scen["shed_mw"] + scen["island_unserved_no_backfeed_mw"] - base["shed_mw"],
+            "backfed_mw": scen["backfed_mw"], "infeed_loss_mw": scen["infeed_loss_mw"],
+            "n1_lines_base": len(base["n1_lines"]), "n1_lines_scenario": len(scen["n1_lines"] - ev.open_branches),
+            "n1_new_lines": len(scen["n1_lines"] - base["n1_lines"] - ev.open_branches),
         })
 
     def med(key: str) -> float:
@@ -955,13 +1116,28 @@ def run(params: dict, db: Session | None = None, top: int = 15, n_hours: int = 6
         "unserved_by_country_mwh": {c: round(float(np.median(v + [0.0] * (k_hours - len(v)))) * hours, 1) for c, v in unserved_cc.items()},
     }
     spread = {k: _pct([h[k] for h in per_hour]) for k in ("redispatch_mw", "redispatch_eur_h", "curtailment_mw", "co2_t_h", "unserved_mw")}
+    loss = med("infeed_loss_mw")
+    physics = {
+        "unserved_mw": {"with_backfeed": round(max(0.0, med("unserved_mw")), 1), "without_backfeed": round(max(0.0, med("unserved_no_backfeed_mw")), 1),
+                        "backfed_mw": round(med("backfed_mw"), 1),
+                        "definition": "Load cut off in the median hour (MW). 'Without backfeed' = every customer behind the lost substation loses supply; "
+                                      f"'with backfeed' = the 150/70 kV grid picks up what nearby substations within {BACKFEED_KM:g} km can carry (backfeed-v1, an assumption: the 150/70 kV grid is not modelled)."},
+        "frequency": {"infeed_loss_mw": round(loss, 1), "quasi_steady_deviation_mhz": round(-loss / FCR_MW_PER_HZ * 1000, 1),
+                      "quasi_steady_hz": round(50.0 - loss / FCR_MW_PER_HZ, 3), "within_reference_incident": abs(loss) <= 3000.0,
+                      "definition": ("Quasi-steady frequency after the sudden loss (MW of generation and imports lost minus load lost), with Continental Europe's "
+                                     "FCR of 3,000 MW at 200 mHz (15,000 MW/Hz, SOGL); load self-regulation ignored. The nadir in the first seconds is lower and is not modelled. "
+                                     "A loss within the 3,000 MW reference incident is covered by FCR without load shedding.")},
+        "n1_margin": {"lines_above_pct": N1_SHARE_PCT, "base_lines": int(med("n1_lines_base")), "scenario_lines": int(med("n1_lines_scenario")),
+                      "new_lines": int(med("n1_new_lines")),
+                      "definition": f"Lines in BE, NL, LU and DE loaded above {N1_SHARE_PCT:g}% of their rating after redispatch (median hour): a proxy for lines that may not survive the next outage (N-1)."},
+    }
     origin = "observed" if all(h["origin"] == "observed" for h in per_hour) else "stylised"
     return {
         "engine": VERSION, "data_origin": "model", "base_case": origin, "fleet": fleet()["version"], "duration_hours": hours, "hours": per_hour,
-        "totals": totals, "per_hour_spread": spread, "new_binding_lines": out_lines,
+        "totals": totals, "per_hour_spread": spread, "new_binding_lines": out_lines, "physics": physics,
         "definition": ("Least-cost redispatch (linear DC optimal power flow, HiGHS) on observed hours: the scenario minus the base case of the same hour. "
                        "Energy and cost = the median hour x the duration; the spread over hours is P10-P50-P90 per hour."),
-        "headline": _headline(totals, out_lines, hours, origin),
+        "headline": _headline(totals, out_lines, hours, origin, physics),
         "assumptions": ASSUMPTIONS, "limitations": LIMITATIONS, "notes": notes,
         "tso_note": "Elia = plants in Belgium; 50Hertz = plants in north-east Germany and Hamburg (approximated by a box around the control area).",
     }
@@ -989,12 +1165,23 @@ def _solve_cached(s: Snapshot, case: Case, month: int | None) -> dict:
     return _BASES[key]
 
 
-def _headline(t: dict, lines: list[dict], hours: float, origin: str) -> str:
+def _eur(v: float) -> str:
+    return f"EUR {v / 1e6:,.2f}m" if abs(v) >= 1e5 else f"EUR {v:,.0f}"
+
+
+def _headline(t: dict, lines: list[dict], hours: float, origin: str, physics: dict | None = None) -> str:
     parts = []
-    if t["unserved_mwh"] > 0:
+    u = (physics or {}).get("unserved_mw") or {}
+    if u.get("without_backfeed", 0) >= 1 and u.get("without_backfeed", 0) - u.get("with_backfeed", 0) >= 1:
+        parts.append(f"{u['with_backfeed']:,.0f} to {u['without_backfeed']:,.0f} MW of load cut off (the lower figure if the 150/70 kV grid picks up the rest)")
+    elif t["unserved_mwh"] > 0:
         parts.append(f"{t['unserved_mwh']:,.0f} MWh of load not served")
+    f = (physics or {}).get("frequency") or {}
+    if abs(f.get("infeed_loss_mw", 0)) >= 50:
+        parts.append(f"{f['infeed_loss_mw']:,.0f} MW lost at once, frequency about {f['quasi_steady_hz']:.3f} Hz after FCR "
+                     + ("(within the 3,000 MW reference incident)" if f["within_reference_incident"] else "(beyond the 3,000 MW reference incident)"))
     if t["redispatch_mwh"] >= 1:
-        parts.append(f"{t['redispatch_mwh']:,.0f} MWh of redispatch (about EUR {t['redispatch_cost_eur'] / 1e6:,.2f}m)")
+        parts.append(f"{t['redispatch_mwh']:,.0f} MWh of redispatch (about {_eur(t['redispatch_cost_eur'])})")
     else:
         parts.append("no extra redispatch needed")
     if t["curtailment_mwh"] >= 1:
@@ -1060,6 +1247,12 @@ def validate(db: Session | None, n_hours: int = 6) -> dict:
                     "de_redispatch_reference_mw": "about 3,400 MW average (30.3 TWh in 2025, Bundesnetzagentur; all German congestion management)"},
         "definition": "Base-case checks: model flows on each border before redispatch vs observed physical flows (Energy-Charts / ENTSO-E), lines over their rating before and after redispatch, and the redispatch the model needs.",
     }
+
+
+def live_validation() -> dict | None:
+    """The last ``validate`` run on measured hours (GitHub Actions, ``grid_validation_live.json``), or None."""
+    f = Path(__file__).resolve().parents[1] / "infra" / "data" / "grid_validation_live.json"
+    return json.loads(f.read_text()) if f.exists() else None
 
 
 def _border_flow(flows: np.ndarray, cc: str, nb: str) -> float:

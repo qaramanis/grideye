@@ -340,3 +340,10 @@ Scenarios no longer spread each country's demand equally over its substations.
 - **Market model** (`pypsa-zonal-v2`): clustered unit commitment, powerplantmatching units, observed or ENTSO-E NTC.
 - **New endpoints:** `POST /v1/risk/scenario/redispatch`, `GET /v1/risk/grid-model/validation`.
 - **Limits:** steady state only; the 50Hertz area is a box; border-flow validation needs stored Energy-Charts data (runs on Vercel or in Actions); seasonal ratings only (dynamic ratings and ERA5 in v3).
+
+## Grid model: outage physics (2026-12-10)
+
+- Every redispatch result now carries `physics`: load cut off with and without back-feeding from the 150/70 kV grid (a range, since that grid is not modelled), the frequency after FCR for the sudden loss (e.g. Nemo at full import: 1,000 MW, about 49.933 Hz, within the 3,000 MW reference incident), and the lines above 70% of rating (N-1 proxy).
+- New disruptions: interconnector trips (Nemo Link, BritNed, NorNed, NordLink, Baltic Cable, IFA, IFA2, ElecLink, ALEGrO) and plant outages by any powerplantmatching name (e.g. Drogenbos, Herdersbrug).
+- Event alert reports: the worst case runs the redispatch optimiser too; the company redispatch cost and the back-feed range come from it (`event-cost-v2`).
+- New workflow "Grid validation" checks the base case against 8 days of measured Energy-Charts data and stores the result for `GET /v1/risk/grid-model/validation`.

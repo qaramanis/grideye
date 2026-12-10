@@ -1,0 +1,86 @@
+name: Grid validation (redispatch base case vs measured flows)
+
+# Checks the redispatch base case against measurements, on a GitHub runner (the dev sandbox cannot reach Energy-Charts):
+#   1. a throwaway Postgres gets the schema and the last 8 days of Energy-Charts load, output by fuel and physical
+#      border flows (BE, DE, NL, FR, ...), the same ingest the API runs;
+#   2. redispatch.validate() solves the base case on 6 observed hours (peak, lowest load, most wind, most solar,
+#      latest, median) and compares modelled border flows with the measured ones;
+#   3. the result is committed as app/infra/data/grid_validation_live.json, which GET /v1/risk/grid-model/validation
+#      returns when the API has no observed hours of its own.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**", "feature/**"]
+    paths:
+      - apps/api/app/risk/redispatch.py
+      - .github/workflows/grid-validation.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: grid-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: grideye
+          POSTGRES_PASSWORD: grideye
+          POSTGRES_DB: grideye
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U grideye" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://grideye:grideye@localhost:5432/grideye
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: alembic upgrade head
+      - name: Load the last 8 days of measurements (Energy-Charts)
+        run: |
+          python - <<'PY'
+          from app.core.db import get_sessionmaker
+          from app.market.service import ingest
+          with get_sessionmaker()() as db:
+              run = ingest(db, days=8)
+              print(run.status, run.points, run.error)
+              for d in run.detail:
+                  if "error" in d:
+                      print("  failed:", d["country"], d["endpoint"], d["error"][:120])
+          PY
+      - name: Validate the base case on observed hours
+        run: |
+          python - <<'PY'
+          import json
+          from datetime import datetime, UTC
+          from app.core.db import get_sessionmaker
+          from app.risk import redispatch
+          with get_sessionmaker()() as db:
+              v = redispatch.validate(db)
+          print(json.dumps(v["summary"], indent=1, default=str))
+          for h in v["hours"]:
+              print(h["label"], h["t"], h["origin"], "over before/after:", h["lines_over_rating_before_redispatch"], h["lines_over_rating_after_redispatch"],
+                    "redispatch MW:", h["redispatch_mw"], "shed:", h["shed_mw"])
+          out = {k: v[k] for k in v if k != "fleet"} | {"checked_at": datetime.now(UTC).isoformat(timespec="seconds"), "source": "Energy-Charts (Fraunhofer ISE), last 8 days"}
+          json.dump(out, open("app/infra/data/grid_validation_live.json", "w"), default=str, separators=(",", ":"))
+          PY
+      - name: Commit the result back to the branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/infra/data/grid_validation_live.json
+          git diff --cached --quiet && echo "no change" && exit 0
+          git commit -m "Grid validation on measured hours"
+          for i in 1 2 3 4; do git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin HEAD:"${GITHUB_REF_NAME}" && exit 0; sleep $((i * 5)); done
+          exit 1

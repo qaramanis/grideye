@@ -170,7 +170,7 @@ def risk_scenario_run(body: ScenarioIn, p: Principal = Depends(get_principal), d
 
 @router.post("/risk/scenario/redispatch")
 def risk_scenario_redispatch(body: ScenarioIn, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
-    """Market dispatch, then least-cost redispatch within line ratings, on observed hours (redispatch-v1, model output)."""
+    """Market dispatch, then least-cost redispatch within line ratings, on observed hours (redispatch-v2, model output)."""
     p.require("events:read")
     if body.conditions not in simulate.CONDITIONS:
         raise HTTPException(400, f"conditions must be one of {', '.join(simulate.CONDITIONS)}")
@@ -184,7 +184,12 @@ def risk_scenario_redispatch(body: ScenarioIn, p: Principal = Depends(get_princi
 def risk_grid_validation(hours: int = 6, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     """How the base case compares with measurements: border flows (model vs observed) and the redispatch needed to respect line ratings."""
     p.require("events:read")
-    return redispatch.validate(db, n_hours=max(1, min(hours, 12)))
+    out = redispatch.validate(db, n_hours=max(1, min(hours, 12)))
+    if out["summary"]["base_case"] != "observed":  # no observed hours stored here: show the last check run on measured data, if any
+        live = redispatch.live_validation()
+        if live:
+            return live | {"note": "This API has no measured hours stored; this is the last check on measured hours, run by the Grid validation workflow."}
+    return out
 
 
 class PypsaIn(ScenarioIn):

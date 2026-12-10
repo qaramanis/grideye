@@ -234,7 +234,26 @@ def test_redispatch_and_grid_validation_endpoints(db, client, as_user):
     r = client.post("/v1/risk/scenario/redispatch", json={"disruption": "generation_trip", "country": "BE", "mw": 1000, "duration_hours": 24}, headers=h)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert body["engine"] == "redispatch-v1" and body["data_origin"] == "model" and body["headline"] and body["assumptions"]
+    assert body["engine"] == "redispatch-v2" and body["data_origin"] == "model" and body["headline"] and body["assumptions"]
     v = client.get("/v1/risk/grid-model/validation?hours=1", headers=h).json()
     assert v["data_origin"] == "model" and v["hours"] and "lines_over_rating_after_redispatch" in v["hours"][0]
     assert client.get("/v1/risk/grid-model/validation").status_code == 401
+
+
+def test_redispatch_physics_backfeed_frequency_and_cables():
+    from app.risk import redispatch
+
+    sub = redispatch.run({"disruption": "substation_outage", "bus_id": 853, "duration_hours": 6})  # Brussels 380 kV (Drogenbos)
+    u = sub["physics"]["unserved_mw"]
+    assert u["without_backfeed"] > u["with_backfeed"] >= 0 and u["backfed_mw"] > 0
+    f = sub["physics"]["frequency"]
+    assert 49.8 < f["quasi_steady_hz"] < 50.0 and f["within_reference_incident"] is True
+    assert sub["physics"]["n1_margin"]["lines_above_pct"] == 70.0
+    nemo = redispatch.run({"disruption": "interconnector_outage", "interconnector": "Nemo", "duration_hours": 1})
+    assert abs(nemo["physics"]["frequency"]["infeed_loss_mw"] - 1000) < 1 and "worst case" in " ".join(nemo["notes"])
+    plant = redispatch.run({"disruption": "plant_outage", "plant_name": "Drogenbos", "duration_hours": 1})
+    assert plant["physics"]["frequency"]["infeed_loss_mw"] > 0
+    import pytest
+
+    with pytest.raises(ValueError):
+        redispatch.run({"disruption": "interconnector_outage", "interconnector": "Atlantis"})
