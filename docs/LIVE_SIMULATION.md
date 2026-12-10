@@ -33,6 +33,8 @@ There are three simulation paths. Each result is model output, never a measureme
 
 - `POST /v1/risk/scenario/redispatch` runs live in the API: the OSM network with a HiGHS least-cost redispatch (`redispatch-v2`) on observed hours.
 - `POST /v1/risk/scenario/pypsa` queues a week-long PyPSA run (`sim_requests`). With `GITHUB_DISPATCH_TOKEN` set, the API starts `risk-requests.yml` at once (repository `GITHUB_REPO`, branch `GITHUB_DISPATCH_REF`, default `develop`; the workflow registers itself with a push run on develop, because main has no workflow files). Without the token, the 15-minute schedule picks the request up (10 and 11 Dec 2026). A run takes 3 to 8 minutes, and the app reads the result at `/v1/risk/scenario/pypsa/<id>`.
+
+**Local Docker stacks need no GitHub, Vercel or Neon.** In `docker-compose.yml` (project `grideye-old`) the `sim` container polls `sim_requests` every 30 s (`SIM_POLL_SECONDS`) and runs the same PyPSA job against the local database; the API sets `SIM_LOCAL_WORKER=true` and never dispatches. A run there skips the install step of the Actions run, so it takes only the solve time (a few minutes for a week, not measured here). In `compose.yaml` (the team stack) the web calls the `engine` container (`ENGINE_URL=http://engine:8000`) and the zonal model answers in about 10 s.
 - Nightly: `simulate.yml` (05:30 UTC) and `scenario-library.yml` (01:30 UTC, plus 12:00 UTC on 10 Dec) solve the library that the surrogate model learns from.
 
 ## 3. What GitHub needs
