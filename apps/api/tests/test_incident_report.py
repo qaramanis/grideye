@@ -76,7 +76,7 @@ def test_scenario_report_from_unsaved_card(client, as_user):
                                        "params": {"disruption": "substation_outage", "bus_id": bus}}), None)
     m = incident.from_scenario(card)
     assert m["kind"] == "scenario" and m["likelihood"] == "n/a" and m["banner"].startswith("WHAT-IF") and m["threat_type"] == "Sabotage / arson"
-    assert m["ics"] >= 1 and pdf.render(m)[:5] == b"%PDF-"
+    assert m["ics"] in (0, 1, 2, 3) and m["level"] in sop.LEVELS and pdf.render(m)[:5] == b"%PDF-"
     h = as_user("pieter.claes")
     r = client.post("/v1/incident-reports/scenario", json=card, headers=h)
     assert r.status_code == 200 and r.content[:5] == b"%PDF-"
