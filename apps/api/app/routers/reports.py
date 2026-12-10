@@ -63,7 +63,7 @@ def incident_for_alert(alert_id: str, format: Fmt = "pdf", download: bool = Fals
 def incident_for_scenario(scenario_id: int, format: Fmt = "pdf", download: bool = False, p: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     p.require("events:read")
     card = _view(db, _get(db, p, scenario_id))
-    return _out(incident.from_scenario(card, _event(db, p.org_id, card.get("event_id"))), format, download)
+    return _out(incident.from_scenario(card, _event(db, p.org_id, card.get("event_id")), db=db), format, download)
 
 
 @router.post("/incident-reports/scenario")
@@ -73,7 +73,7 @@ def incident_for_card(card: dict, format: Fmt = "pdf", download: bool = False, p
     if not isinstance(card.get("outputs"), dict) or not card.get("title"):
         raise HTTPException(400, "Send a scenario result card (title, outputs, spec).")
     ev_id = card.get("event_id")
-    return _out(incident.from_scenario(card, _event(db, p.org_id, ev_id if isinstance(ev_id, int) else None)), format, download)
+    return _out(incident.from_scenario(card, _event(db, p.org_id, ev_id if isinstance(ev_id, int) else None), db=db), format, download)
 
 
 @router.get("/incident-reports/sop-rules")
