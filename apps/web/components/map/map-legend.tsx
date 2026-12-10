@@ -82,21 +82,25 @@ export function MapLegend({ gridSummary }: { gridSummary?: BelgiumGridData["summ
         </span>
       </div>
 
-      {/* Central Europe (grid-osm-v1, fleet-ppm-v1) */}
+      {/* 50Hertz & Connected Central Europe (grid-osm-v1, fleet-ppm-v1) */}
       <div className="mt-2 border-t border-border pt-2">
         <div className="font-mono text-[9.5px] font-bold tracking-wider uppercase text-foreground">
-          Central Europe
+          50Hertz &amp; Connected Europe
         </div>
         <div className="mt-1 space-y-1 text-[10.5px] text-foreground-soft">
           <div className="flex items-center gap-2">
-            <span className="inline-block h-0.5 w-5 rounded-full bg-[#1660ca]" />
+            <span className="inline-block h-1 w-5 rounded-full bg-[#ea580c]" />
+            <span>50Hertz (Elia Group DE) 380 / 220 kV</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="inline-block h-0.5 w-5 rounded-full bg-[#1660ca]/60" />
             <span>380 kV</span>
-            <span className="ml-2 inline-block h-px w-5 rounded-full bg-[#3d7bd9]" />
-            <span>220 kV (OSM)</span>
+            <span className="ml-2 inline-block h-px w-5 rounded-full bg-[#3d7bd9]/60" />
+            <span>220 kV (NL/FR/DE/LU/DK/PL/CZ/AT/CH)</span>
           </div>
           <div className="flex items-center gap-2">
             <span className="inline-block h-0.5 w-5 border-t-2 border-dashed border-[#694daf]" />
-            <span>HVDC interconnectors</span>
+            <span>21 HVDC interconnectors</span>
           </div>
         </div>
         <div className="mt-1 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] text-foreground-soft">
