@@ -1,4 +1,4 @@
-// Clustering of articles into events `cluster-v1` (CLAUDE.md §4 step 2.3, TASKS.md T2.6, T2.7).
+// Clustering of articles into events `cluster-v2` (CLAUDE.md §4 step 2.3, TASKS.md T2.6, T2.7).
 // It runs before Claude, so it uses no LLM field. Candidates come from the HNSW index on the event
 // centroids inside a time window: an article is never compared with all events.
 import { article, type Db, event, eventArticle, source } from "@grideye/db";
@@ -20,8 +20,7 @@ export async function lockClustering(tx: Tx): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(${CLUSTER_LOCK_KEY})`);
 }
 
-export type JoinReason =
-  "strong_similarity" | "syndicated_copy" | "shared_project" | "shared_place";
+export type JoinReason = "strong_similarity" | "syndicated_copy" | "shared_place";
 
 export interface JoinCandidate {
   eventId: string;
@@ -29,8 +28,6 @@ export interface JoinCandidate {
   similarity: number;
   /** The article is a MinHash copy of an article of the event. */
   isCopy: boolean;
-  /** The article and the event name the same tracked project. */
-  sharesProject: boolean;
   /** The article and the event name the same city, region or sea. A country alone does not count. */
   sharesPlace: boolean;
 }
@@ -38,7 +35,7 @@ export interface JoinCandidate {
 /**
  * The event that an article joins, or null for a new event. The best candidate by similarity wins.
  * A candidate qualifies at `strongThreshold` on the similarity alone, and at `joinThreshold` with one
- * more signal: a MinHash copy, a shared project or a shared place.
+ * more signal: a MinHash copy or a shared place.
  */
 export function decideJoin(
   candidates: readonly JoinCandidate[],
@@ -50,7 +47,6 @@ export function decideJoin(
     let reason: JoinReason | null = null;
     if (candidate.isCopy) reason = "syndicated_copy";
     else if (candidate.similarity >= thresholds.strongThreshold) reason = "strong_similarity";
-    else if (candidate.sharesProject) reason = "shared_project";
     else if (candidate.sharesPlace) reason = "shared_place";
     if (reason) return { eventId: candidate.eventId, similarity: candidate.similarity, reason };
   }
@@ -355,17 +351,14 @@ export async function clusterArticle(db: Db, input: ClusterInput): Promise<Clust
       close.map((row) => row.eventId),
     );
     const articlePlaces = joinPlaceKeys(input.signals);
-    const articleProjects = new Set(input.signals.projects);
 
     const candidates: JoinCandidate[] = close.map((row) => {
       const members = membersByEvent.get(row.eventId) ?? [];
       const eventPlaces = new Set(members.flatMap((member) => [...joinPlaceKeys(member.signals)]));
-      const eventProjects = new Set(members.flatMap((member) => member.signals?.projects ?? []));
       return {
         eventId: row.eventId,
         similarity: row.similarity,
         isCopy: findCopiedMember(input, members) !== null,
-        sharesProject: intersects(articleProjects, eventProjects),
         sharesPlace: intersects(articlePlaces, eventPlaces),
       };
     });

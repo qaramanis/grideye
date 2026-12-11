@@ -1,11 +1,14 @@
-"""The weather forecast of the hours of a scenario in the DC load flow (`weather-flow-v1`).
+"""The weather forecast of the hours of a scenario in the DC load flow (`weather-flow-v2`).
 
-The market model runs hour by hour on the forecast (`weather-drive-v1`, `engine.grid.zonal`). The DC
+The market model runs hour by hour on the forecast (`weather-drive-v2`, `engine.grid.zonal`). The DC
 load flow is one average hour, so this rule gives it the mean of the forecast over the hours of the
 scenario, with the rules of the market model:
 
-* wind: the generic fleet power curve on the 100 m wind speed (`zonal.wind_cf`), then the mean;
-* solar: shortwave radiation / 1000 W/m2 x the performance ratio (`zonal.solar_cf`), then the mean;
+* wind: the generic fleet power curve on the 100 m wind speed (`zonal.wind_cf`: no output below
+  3 m/s and above 25 m/s), then the mean;
+* solar: the clear-sky output of each hour x (1 - 0.75 x C^3) with the cloud cover C
+  (`ZoneWeather.solar_cf`; v1 used the shortwave radiation, which a request with no cloud cover
+  still uses), then the mean;
 * load: a country with no live load has the load of its modelled generation, which stands for the
   annual mean temperature (`zonal.TYPICAL_TEMP_C`); each degree colder adds the temperature
   sensitivity of the country (MW/degC). A live load already holds today's temperature: no change.
@@ -33,10 +36,7 @@ WEATHER_FLOW_SOURCE = (
 
 def _hours(forecast: zonal.WeatherForecast, duration_hours: float) -> int:
     """The hours of the scenario that the forecast covers: at least one."""
-    shortest = min(
-        min(len(z.temperature_c), len(z.wind_speed_100m_ms), len(z.shortwave_radiation_wm2))
-        for z in forecast.zones
-    )
+    shortest = min(z.series_hours() for z in forecast.zones)
     return max(1, min(math.ceil(duration_hours), shortest))
 
 
@@ -47,6 +47,7 @@ def flow_weather(
 ) -> FlowWeather:
     """The means of the forecast for one load flow. `live_load_mw` has upper-case country codes."""
     hours = _hours(forecast, duration_hours)
+    hours_utc = forecast.hours_utc(hours)
     availability: dict[str, dict[str, float]] = {}
     load_change: dict[str, float] = {}
     mean_temp: dict[str, float] = {}
@@ -55,7 +56,7 @@ def flow_weather(
         temp = float(np.mean(zone.temperature_c[:hours]))
         availability[cc] = {
             "Wind": float(zonal.wind_cf(np.asarray(zone.wind_speed_100m_ms[:hours])).mean()),
-            "Solar": float(zonal.solar_cf(np.asarray(zone.shortwave_radiation_wm2[:hours])).mean()),
+            "Solar": float(zone.solar_cf(hours_utc).mean()),
         }
         mean_temp[cc] = temp
         live = live_load_mw.get(cc)

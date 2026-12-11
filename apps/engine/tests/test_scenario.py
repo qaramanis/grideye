@@ -214,15 +214,13 @@ def test_large_load_runs_the_load_flow_and_costs_the_connection() -> None:
         grid={"be_average_load_mw": 9500},
     )
 
-    assert result.engines[0] == "dcflow-gridkit-v3"
+    assert result.engines[0] == "dcflow-gridkit-v4"
     lines = result.outputs.overloaded_lines.value
     assert lines is not None
     assert [(line.id, line.loading_pct) for line in lines] == [
-        (14133, 154.2),
-        (3714, 140.3),
-        (9958, 138.8),
-        (14839, 138.2),
-        (4001, 114.0),
+        (14133, 136.9),
+        (9958, 135.5),
+        (3714, 133.5),
     ]
     assert [s.drawn_mw for s in result.sites] == [2250.0, 2250.0]
     cost = result.outputs.elia_cost_eur
@@ -377,9 +375,9 @@ def test_evidence_gate_puts_verify_first_and_makes_the_rest_conditional() -> Non
     assert not any(a.conditional for a in confirmed.actions.actions)
     assert any(a.owner == "Corporate Security" for a in confirmed.actions.actions)
     unserved = next(a for a in confirmed.actions.actions if "restoration" in a.action)
-    assert unserved.eur_at_stake == 189484208
+    assert unserved.eur_at_stake == 189797905
     assert unserved.eur_basis.startswith("Unserved energy (BE)")
-    assert confirmed.outputs.unserved_mwh.value == 11818.4
+    assert confirmed.outputs.unserved_mwh.value == 11838.0
 
 
 def test_a_calm_case_gives_one_monitor_action() -> None:

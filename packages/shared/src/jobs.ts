@@ -62,7 +62,7 @@ export const scoreJobSchema = z.discriminatedUnion("kind", [
   pingJob,
   z.object({ kind: z.literal("event"), eventId: id }),
   z.object({ kind: z.literal("brief"), date: z.iso.date(), language: languageSchema }),
-  /** `alert-v0`: make an alert for each new "act now" event (interim rule until `alert-v1`, T4.3). */
+  /** `alert-v1`: the rules heatmap level of each active event and weather forecast item (T4.3). */
   z.object({ kind: z.literal("alerts") }),
   /** `digest-v1`: the daily digest of the active events (interim report until `brief-v1`, T6.1). */
   z.object({ kind: z.literal("digest") }),
@@ -80,7 +80,6 @@ export const engineJobSchema = z.discriminatedUnion("kind", [
   pingJob,
   z.object({
     kind: z.enum(ENGINE_JOB_KINDS),
-    projectId: id.optional(),
     /** The full request body for the engine endpoint. The engine's OpenAPI contract checks it. */
     inputs: z.record(z.string(), z.unknown()),
   }),

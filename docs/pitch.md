@@ -74,7 +74,7 @@ Every incoming signal from external sources passes through **6 deterministic eva
 
 Every ingested article passes through a strict 7-stage `enrich` pipeline before creating or updating an `event`:
 
-1. **Rule Pre-Filter (`prefilter.ts`, zero LLM tokens):** Requires an energy/grid keyword, grid incident term, tracked project/site alias, or official energy source across `499` lines of multilingual `EN/NL/FR/DE` regex patterns (`taxonomy-patterns.ts`). Non-energy items are marked `skipped` with reason.
+1. **Rule Pre-Filter (`prefilter.ts`, zero LLM tokens):** Requires an energy/grid keyword, grid incident term, the name of Elia or 50Hertz, or official energy source across `499` lines of multilingual `EN/NL/FR/DE` regex patterns (`taxonomy-patterns.ts`). Non-energy items are marked `skipped` with reason.
 2. **Local Embeddings (`ollama/voyage-4-nano`, zero token cost):** Generates `1024`-dimensional vector stored in PostgreSQL `pgvector` (`HNSW` index).
 3. **MinHash Syndication Check & HNSW Time-Window Clustering:** Marks wire/syndicated copies so copied articles count as **1** source; clusters near-duplicates without $O(n^2)$ all-pairs comparison.
 4. **Structured LLM Classification (Claude API, prompt-versioned & cached in `llm_result`):** Runs only once per representative event (or when a Tier-1 source joins). Extracts structured JSON fields — **never performs arithmetic or invents probabilities**.

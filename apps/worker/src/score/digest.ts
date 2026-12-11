@@ -3,7 +3,7 @@
 // summaries are the stored ones. It is stored in `brief` (one row for each day and version), and a
 // `notify` job sends it. "Make now" on the same day writes the row again and sends it again.
 import { brief, event } from "@grideye/db";
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, ne, sql } from "drizzle-orm";
 import { DIGEST } from "../config";
 import type { AppContext } from "../context";
 import type { Logger } from "../logger";
@@ -32,7 +32,14 @@ export async function runDigest(context: AppContext, log: Logger) {
   const rows = await db
     .select({ id: event.id, relevance: event.relevance })
     .from(event)
-    .where(and(eq(event.status, "active"), gte(event.lastSeenAt, windowStart)))
+    // A staged demo event (synthetic, `pnpm demo:emergency`) is never in the daily report.
+    .where(
+      and(
+        eq(event.status, "active"),
+        gte(event.lastSeenAt, windowStart),
+        ne(event.dataOrigin, "synthetic"),
+      ),
+    )
     .orderBy(desc(event.relevance), desc(event.lastSeenAt), event.id);
   const actNow = rows.filter((row) => (row.relevance ?? 0) >= 3).length;
   const items = await loadEventFacts(

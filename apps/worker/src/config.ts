@@ -7,8 +7,11 @@ export const PREFILTER = {
    * v2 (2026-12-09): only energy items pass. A security word with a place in Belgium or Germany no
    * longer passes alone (rule `security_in_scope` is gone), a grid incident word passes alone (rule
    * `grid_incident`), and the anchor rule needs a grid word or an official source.
+   * v3 (2026-12-10): the names of the 7 tracked projects no longer pass an article (user decision: the
+   * project list is removed). The rule `tracked_name` now means Elia or 50Hertz. No stored article
+   * named a project, so migration 0011 gives the stored results the version v3.
    */
-  version: "prefilter-v2",
+  version: "prefilter-v3",
   /**
    * An article that fails the rules still passes when its cosine similarity to a category anchor is at
    * least this value, and it has an energy signal (a grid word, or a tier-1 source).
@@ -23,14 +26,15 @@ export const PREFILTER = {
 
 /** Clustering of articles into events (TASKS.md T2.6). */
 export const CLUSTER = {
-  version: "cluster-v1",
+  /** v2 (2026-12-10): the join signal "the same tracked project" is removed with the project list. */
+  version: "cluster-v2",
   /** An article joins only an event that was last seen inside this window. */
   windowHours: 72,
   /** Events that the HNSW search returns for one article. */
   candidates: 8,
   /**
    * Join when the cosine similarity to the event centroid is at least this value, and the article is a
-   * MinHash copy of an article of the event, or shares a place (city, region or sea) or a tracked project.
+   * MinHash copy of an article of the event, or shares a place (city, region or sea).
    */
   joinThreshold: 0.72,
   /** Join on the similarity alone at or above this value. */
@@ -120,14 +124,19 @@ export const GDELT = {
 } as const;
 
 /**
- * Interim alert rule (TASKS.md T6.2), until the rules `alert-v1` of T4.3 are built: those need the links
- * of events to projects and sites (T4.1). An active event with the action level 3 ("act now") becomes
- * one alert. The alert table has one row for each event and rules version, so an event alerts once.
+ * The alert rule `alert-v1` (TASKS.md T4.3, score/escalation.ts, docs/rules/RULES_HEATMAP.md): part B of
+ * the rules heatmap gives the level and the channel of each active event and each weather forecast item.
+ * Prepare, Act and Emergency make an alert; Watch goes only into the daily digest. The alert table has
+ * one row for each item, rules version and level, so an item alerts once for each level that it reaches.
  */
 export const ALERT = {
-  version: "alert-v0",
-  /** The action level of an event that alerts. */
-  minRelevance: 3,
+  version: "alert-v1",
+  /** Part A: an incident within this distance of an Elia Group substation is ICS 3 (km). */
+  siteKm: 50,
+  /** Part A: a protest within this distance of a 220-380 kV substation is ICS 2 (km). */
+  protestKm: 25,
+  /** Part A: a blockade within this distance of a 220-380 kV substation is ICS 3 (km). */
+  blockadeKm: 5,
   /** Only events seen inside this window alert: a new rules version must not alert on old news. */
   windowHours: 48,
   /**

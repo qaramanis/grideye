@@ -16,6 +16,7 @@ import { z } from "zod";
 import { requireAdmin } from "./auth";
 import { ALERT, DIGEST, GATE, PREFILTER, WEATHER } from "./config";
 import type { AppContext } from "./context";
+import { clearStagedEvents, stageEmergencyEvent } from "./demo/stage";
 import { enqueuePendingArticles, requestClassification } from "./enrich/article";
 import { waitsForClassification } from "./enrich/classify";
 import { requestMerge } from "./enrich/merge";
@@ -293,6 +294,16 @@ export function createHttpApp(context: AppContext, health: HealthChecks) {
   app.post("/admin/alerts/run", admin, async (_req, res) => {
     await requestAlertScan(context);
     res.status(202).json({ rules: ALERT.version, mode: context.env.NOTIFY_MODE });
+  });
+
+  // The staged emergency of the demo (demo/stage.ts): `pnpm demo:emergency` and `pnpm demo:clear`.
+  app.post("/admin/demo/emergency", admin, async (_req, res) => {
+    const staged = await stageEmergencyEvent(context, logger);
+    res.status(202).json({ ...staged, rules: ALERT.version, mode: context.env.NOTIFY_MODE });
+  });
+
+  app.delete("/admin/demo/events", admin, async (_req, res) => {
+    res.json(await clearStagedEvents(context, logger));
   });
 
   // Recovery, and the run after a new version of the rules or of the prompt: add the enrich jobs of the

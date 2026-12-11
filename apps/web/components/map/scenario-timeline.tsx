@@ -10,6 +10,7 @@
 import { Crosshair, Pause, Play, RotateCcw } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef } from "react";
 import { type PlaybackClock, usePlayback } from "./playback";
+import { Prose } from "./prose";
 import { formatHour, formatSeconds } from "./scenario-format";
 import {
   captionOf,
@@ -27,7 +28,11 @@ const KEY_STEP_MS = 500;
 const ICON_BUTTON =
   "grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-foreground-soft hover:bg-muted hover:text-foreground active:bg-secondary-hover focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
-/** What the playhead is at in the time of the scenario: seconds after the loss, or the hour. */
+/**
+ * What the playhead is at in the time of the scenario: the seconds after the loss, or the hour of the
+ * market model. Two short lines with a fixed width, at the right of the sentence: the value changes on
+ * each frame, and a fixed block keeps the sentence from moving. On a phone it is one line under it.
+ */
 function Readout({ scenario, clock }: { scenario: SimulationScenario; clock: PlaybackClock }) {
   const frequency = scenario.result.load_flow?.frequency ?? null;
   const text = usePlayback(clock, (c) => {
@@ -35,17 +40,26 @@ function Readout({ scenario, clock }: { scenario: SimulationScenario; clock: Pla
     if (chapter?.id === "frequency" && frequency) {
       const end = frequency.timeline[frequency.timeline.length - 1]?.t_s ?? 900;
       const seconds = Math.round(progressIn(scenario, "frequency", c.t) ** 2 * end);
-      return `${formatSeconds(seconds)} after the loss`;
+      return `${formatSeconds(seconds)}\nafter the loss`;
     }
     const hour = marketHourAt(scenario, c.t);
     if (hour !== null && scenario.market) {
       const iso = scenario.market.times[hour];
-      return `${iso ? `${formatHour(iso)} · ` : ""}hour ${hour + 1} of ${scenario.market.hours}`;
+      const of = `Hour ${hour + 1} of ${scenario.market.hours}`;
+      return iso ? `${formatHour(iso)}\n${of}` : of;
     }
     return "";
   });
   if (!text) return null;
-  return <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{text}</span>;
+  const [main, sub] = text.split("\n");
+  // One line on a phone: "1.4 min after the loss", "Fri 11 Dec, 17:00 UTC · Hour 21 of 72".
+  const joiner = sub?.startsWith("Hour") ? "before:content-['_·_']" : "before:content-['_']";
+  return (
+    <p className="shrink-0 text-xs leading-5 whitespace-nowrap text-muted-foreground tabular-nums sm:min-w-36 sm:text-right">
+      <span className="text-foreground-soft sm:block">{main}</span>
+      {sub ? <span className={`${joiner} sm:block sm:before:content-none`}>{sub}</span> : null}
+    </p>
+  );
 }
 
 function Caption({ scenario, clock }: { scenario: SimulationScenario; clock: PlaybackClock }) {
@@ -60,12 +74,14 @@ function Caption({ scenario, clock }: { scenario: SimulationScenario; clock: Pla
   return (
     // The text of a chapter comes in with a short fade. An hour of the market model changes the text
     // about ten times each second, so it has no fade: the key stays the same for the chapter.
+    // At most two lines. The bar is fixed at the bottom of the map, so a sentence of one line makes
+    // only its top edge lower: the controls stay in place.
     <p
       key={chapter.id}
       aria-live="polite"
-      className="line-clamp-2 min-h-10 text-sm leading-5 text-pretty text-foreground transition-[opacity,filter] duration-300 ease-out-strong starting:opacity-0 starting:blur-[2px] motion-reduce:starting:blur-none"
+      className="line-clamp-2 min-w-0 flex-1 text-sm leading-5 text-pretty text-foreground transition-[opacity,filter] duration-300 ease-out-strong starting:opacity-0 starting:blur-[2px] motion-reduce:starting:blur-none"
     >
-      {text}
+      <Prose text={text} />
     </p>
   );
 }
@@ -185,12 +201,13 @@ export function ScenarioTimeline({
       aria-label="Simulation playback"
       className="pointer-events-auto rounded-lg border border-border-strong bg-card px-3.5 pt-3 pb-2.5 text-card-foreground shadow-sm"
     >
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex items-start gap-4 max-sm:flex-col max-sm:gap-0.5">
         <Caption scenario={scenario} clock={clock} />
         <Readout scenario={scenario} clock={clock} />
       </div>
 
-      <div className="mt-2 flex items-start gap-2.5">
+      {/* The play button, the bar of the track and the buttons have one middle line, 16 px down. */}
+      <div className="mt-3 flex items-start gap-2.5">
         <button
           ref={playButton}
           type="button"
@@ -223,46 +240,59 @@ export function ScenarioTimeline({
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
           onKeyDown={onKeyDown}
-          className="relative flex min-w-0 flex-1 cursor-pointer touch-none gap-1 rounded-sm pt-3 select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:outline-none"
+          className="relative min-w-0 flex-1 cursor-pointer touch-none rounded-sm pt-[13px] select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:outline-none"
         >
-          {chapters.map((chapter, i) => (
-            <div
-              key={chapter.id}
-              ref={(node) => {
-                segments.current[i] = node;
-              }}
-              style={{ flexGrow: chapter.duration }}
-              title={chapter.note}
-              className="min-w-0 basis-0 sm:min-w-11"
-            >
-              <div className="h-1.5 overflow-hidden rounded-full bg-track">
-                <div
-                  ref={(node) => {
-                    fills.current[i] = node;
-                  }}
-                  className="h-full origin-left bg-primary"
-                  style={{ transform: "scaleX(0)" }}
-                />
-              </div>
+          <div className="flex gap-1">
+            {chapters.map((chapter, i) => (
               <div
-                className={`mt-1.5 truncate text-[11px] leading-none ${
-                  i === index ? "font-semibold text-foreground" : "text-muted-foreground"
-                }`}
+                key={chapter.id}
+                ref={(node) => {
+                  segments.current[i] = node;
+                }}
+                style={{ flexGrow: chapter.duration }}
+                title={chapter.note}
+                className="min-w-0 basis-0 sm:min-w-11"
               >
-                {chapter.label}
+                <div className="h-1.5 overflow-hidden rounded-full bg-track">
+                  <div
+                    ref={(node) => {
+                      fills.current[i] = node;
+                    }}
+                    className="h-full origin-left bg-primary"
+                    style={{ transform: "scaleX(0)" }}
+                  />
+                </div>
+                <div
+                  className={`mt-1.5 truncate text-[11px] leading-none max-sm:hidden ${
+                    i === index ? "font-semibold text-foreground" : "text-muted-foreground"
+                  }`}
+                >
+                  {chapter.label}
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
+          {/* A phone has no width for a name under each segment: one line names the chapter. The
+              slider gives the same name to a screen reader (aria-valuetext). */}
+          {current ? (
+            <p aria-hidden="true" className="mt-1.5 truncate text-[11px] leading-none sm:hidden">
+              <span className="font-semibold text-foreground">{current.label}</span>
+              <span className="text-muted-foreground">
+                {" "}
+                · {index + 1} of {chapters.length}
+              </span>
+            </p>
+          ) : null}
           {/* The playhead */}
           <div
             ref={head}
             aria-hidden="true"
-            className="pointer-events-none absolute top-2.5 left-0 -ml-[5px] size-[10px] rounded-full bg-foreground ring-2 ring-card will-change-transform"
+            className="pointer-events-none absolute top-[11px] left-0 -ml-[5px] size-[10px] rounded-full bg-foreground ring-2 ring-card will-change-transform"
           />
         </div>
 
         {/* A phone keeps the play button and the track: the track needs the width. */}
-        <div className="flex shrink-0 items-center gap-0.5 max-sm:hidden">
+        <div className="mt-0.5 flex shrink-0 items-center gap-0.5 max-sm:hidden">
           <button
             type="button"
             onClick={() => clock.setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] ?? 1)}

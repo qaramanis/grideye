@@ -107,6 +107,42 @@ function SidebarPadding({ cover }: { cover: string }) {
   return null;
 }
 
+/**
+ * "Show on map" of an Emergency toast (emergency-toasts.tsx): the camera goes to the event and its panel
+ * opens, one time for each request. A new event comes with the next answer of the map events, so the
+ * effect waits for it. Reduced motion: a jump, no flight.
+ */
+function EventFocus({
+  eventId,
+  eventById,
+  onInspectAsset,
+  onDone,
+}: {
+  eventId: string | null;
+  eventById: globalThis.Map<string, MapEvent>;
+  onInspectAsset: (asset: InspectedAsset | null) => void;
+  onDone: () => void;
+}) {
+  const { current } = useMap();
+
+  useEffect(() => {
+    if (!eventId) return;
+    const found = eventById.get(eventId);
+    const map = current?.getMap();
+    if (!found || !map) return;
+    onDone();
+    onInspectAsset(inspectEvent(found));
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    map.flyTo({
+      center: [found.point.longitude, found.point.latitude],
+      zoom: Math.max(map.getZoom(), 10),
+      duration: reduce ? 0 : 1200,
+    });
+  }, [eventId, eventById, current, onInspectAsset, onDone]);
+
+  return null;
+}
+
 type Props = Record<string, unknown>;
 
 const text = (value: unknown, fallback = ""): string =>
@@ -122,12 +158,17 @@ const MODEL_GRID_ATTRIBUTION = "Simulation grid: GridKit extract of the ENTSO-E 
 function inspectEvent(event: MapEvent): InspectedAsset {
   const level = eventLevel(event);
   const place = event.point.name ?? event.placeName ?? event.country ?? "Place not named";
+  // A staged demo event (`pnpm demo:emergency`) is synthetic data: the panel says so (CLAUDE.md §11).
+  const synthetic = event.dataOrigin === "synthetic";
   return {
     kind: `Event · ${EVENT_LEVEL_LABELS[level]}`,
     name: event.headline ?? event.title,
     text: event.summary ?? undefined,
     level: level === "act_now" ? "critical" : level === "prepare" ? "warning" : undefined,
     facts: [
+      ...(synthetic
+        ? [{ label: "Data", value: "Synthetic: a staged demo event, not a real incident" }]
+        : []),
       {
         label: "Place",
         value: `${place} · ${EVENT_PRECISION_LABELS[event.point.precision]}, about ${EVENT_RADIUS_KM[event.point.precision]} km`,
@@ -143,8 +184,9 @@ function inspectEvent(event: MapEvent): InspectedAsset {
         ),
       },
     ],
-    source:
-      event.point.basis === "actor_seat"
+    source: synthetic
+      ? "The command pnpm demo:emergency wrote this event, its place and its text."
+      : event.point.basis === "actor_seat"
         ? "The point is the seat of the organization that acted, from Claude. It is not a measured place."
         : "The point is the place in the reports, from Claude. It is not a measured place.",
     actions: [
@@ -303,6 +345,8 @@ export default function MapView({
   cameraTarget,
   onInspectAsset,
   selectedEventId,
+  focusEventId,
+  onFocusDone,
   events,
   weather,
   outages,
@@ -321,6 +365,9 @@ export default function MapView({
   onInspectAsset: (asset: InspectedAsset | null) => void;
   /** The event of the open panel: the map shows its area. */
   selectedEventId: string | null;
+  /** An event to show ("Show on map" of an Emergency toast), until `onFocusDone`. */
+  focusEventId: string | null;
+  onFocusDone: () => void;
   events: MapEvent[];
   weather: WeatherItem[];
   /** The outages (ENTSO-E, Elia Open Data) of the time now (outage-layer-v2), or undefined before they load. */
@@ -481,6 +528,12 @@ export default function MapView({
     >
       <SidebarPadding cover={cover} />
       <MapCameraController cameraTarget={cameraTarget} hasPanel={!idle} />
+      <EventFocus
+        eventId={idle ? focusEventId : null}
+        eventById={eventById}
+        onInspectAsset={onInspectAsset}
+        onDone={onFocusDone}
+      />
       <MapSymbols />
       <LayerSlots>
         <EuropeGridLayers toggles={toggles} simulation={simulation} />

@@ -4,9 +4,14 @@
 const whole = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
 const oneDecimal = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
 
+/** The number of `formatMw` with no unit: `1,230`, `38.8`. */
+export function formatMwValue(value: number): string {
+  return Math.abs(value) < 100 ? oneDecimal.format(value) : whole.format(value);
+}
+
 /** `1,230 MW`; one decimal below 100 MW (`38.8 MW`). */
 export function formatMw(value: number): string {
-  return `${Math.abs(value) < 100 ? oneDecimal.format(value) : whole.format(value)} MW`;
+  return `${formatMwValue(value)} MW`;
 }
 
 /** `+620 MW` or `−1,038 MW`: a change, with its sign. */

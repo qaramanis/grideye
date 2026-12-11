@@ -45,6 +45,18 @@ Likelihood >= 70 switches the channel from email to an automated message + call.
 - Syndicated copies and social posts never count as a second source.
 - P0/P1 items, tracked companies and items marked relevant are never hidden by the noise filter.
 
+## Used by the app: alert rule `alert-v1` (10 Dec 2026)
+
+The worker reads part B for every alert (`apps/worker/src/score/escalation.ts`, TASKS.md T4.3):
+
+- **Weather forecast items:** the level and the channel that `wx-forecast-v1` stores.
+- **News events:** code makes the four inputs from the stored fields of the event:
+  - likelihood band from the action level of the classification (3: `>= 70`, 2: `40-69`, else `< 40`), one band lower when the sources disagree. The confidence of `evidence-v1` is not the likelihood: it says if the story is true, and that is the validation.
+  - ICS from part A by type (security incident, blockade or protest, permit, geopolitics, other energy news), with the distance to the 185 Elia Group substations of 220-380 kV in `grid-osm-v1` when the place has city precision or better. Unconfirmed news is capped at ICS 2.
+  - validation from the evidence status; time from the date of an announced demonstration, else now.
+- **Routing:** Watch goes only into the daily digest. Prepare, Act and Emergency make one alert for each level that an item reaches. "email" goes to the email channel, "message" to Slack and Teams. GRIDEYE has no call channel, so the message asks the reader to call. A **police call is never automatic**: the message says that the crisis cell decides.
+- **Where the workbook and the app differ:** a Watch cell at likelihood `>= 70` names "message + call", but the level table says Watch is the dashboard only: the app follows the level table. Part A is reduced: terrorism, insider threat and P0 of the grid incidents have no rule in the app.
+
 ## Check against `develop` (10 Dec 2026)
 
 The workbook was written on 9-10 Dec against older commits. Compared with `develop` at `d7aa97b`:

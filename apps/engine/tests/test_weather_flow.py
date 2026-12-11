@@ -1,4 +1,4 @@
-"""The weather forecast of the hours of a scenario in the DC load flow (`weather-flow-v1`)."""
+"""The weather forecast of the hours of a scenario in the DC load flow (`weather-flow-v2`)."""
 
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -63,6 +63,31 @@ def test_the_means_follow_the_rules_of_the_market_model() -> None:
     names = {a.name for a in weather_flow.assumptions(fw)}
     assert {"availability_wind_be", "mean_temperature_be", "load_change_temperature_be"} <= names
     assert "load_change_temperature_de" not in names
+
+
+def test_the_solar_mean_follows_the_cloud_cover_when_the_forecast_has_it() -> None:
+    """`weather-flow-v2`: the mean of the clear-sky output x (1 - 0.75 x C^3) over the hours."""
+
+    def cloudy(cloud: float) -> zonal.WeatherForecast:
+        forecast = _forecast(temp=5.0, wind=8.0, radiation=500.0, hours=24)
+        return forecast.model_copy(
+            update={
+                "zones": [
+                    z.model_copy(update={"cloud_cover_pct": [cloud] * 24}) for z in forecast.zones
+                ]
+            }
+        )
+
+    clear = weather_flow.flow_weather(cloudy(0.0), 24.0, {})
+    overcast = weather_flow.flow_weather(cloudy(100.0), 24.0, {})
+    hours_utc = cloudy(0.0).hours_utc(24)
+    expected = float(zonal.clear_sky_share(hours_utc, *zonal.ZONE_POINT["BE"]).mean())
+
+    # 10 December in Belgium: a short day with a low sun, far below the 0.4 of the older rule.
+    assert clear.availability["BE"]["Solar"] == pytest.approx(expected)
+    assert 0.02 < expected < 0.10
+    assert overcast.availability["BE"]["Solar"] == pytest.approx(0.25 * expected)
+    assert clear.availability["BE"]["Wind"] == overcast.availability["BE"]["Wind"]
 
 
 def test_the_forecast_sets_wind_and_solar_but_not_the_load() -> None:

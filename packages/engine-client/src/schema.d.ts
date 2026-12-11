@@ -471,7 +471,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             /** Existing Budget Variance M Eur */
@@ -564,7 +564,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             enhanced_sensitivity?: components["schemas"]["EnhancedSensitivity"] | null;
@@ -741,7 +741,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             /** Model Version */
@@ -832,7 +832,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             equipment_price_shock_pct: components["schemas"]["EquipmentShockRange"];
@@ -1174,7 +1174,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             /** Exclusions */
@@ -1367,7 +1367,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             /** Model Version */
@@ -1575,7 +1575,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             /** Exposure Months */
@@ -1717,11 +1717,17 @@ export interface components {
         };
         /**
          * LoadFlowResult
-         * @description Result of `dcflow-gridkit-v3`: the baseline against the risk case.
+         * @description Result of `dcflow-gridkit-v4`: the baseline against the risk case.
          */
         LoadFlowResult: {
             /** Baseline Overloaded Lines */
             baseline_overloaded_lines: number;
+            /**
+             * Baseline Shortage Mw
+             * @description The same for the baseline (MW).
+             * @default 0
+             */
+            baseline_shortage_mw: number;
             /**
              * Conditions
              * @enum {string}
@@ -1754,12 +1760,12 @@ export interface components {
             lost_substations: components["schemas"]["LostSubstation"][];
             /**
              * Method
-             * @default Two DC load flows on the GridKit model: the baseline without the disruption and the risk case with it. Dispatch in merit order with imports from neighbours, load capped by the branch ratings, backfeed of cut-off load within 30 km, winter ratings in winter cases. Loading = |flow| / typical thermal rating. Model output for screening: real ratings, topology changes and remedial actions of the control room are not modelled.
+             * @default Two DC load flows on the GridKit model: the baseline without the disruption and the risk case with it. Dispatch in merit order with imports from neighbours, each unit up to its nominal power, load capped by the branch ratings, backfeed of cut-off load within 30 km, winter ratings in winter cases. Loading = |flow| / typical thermal rating. Model output for screening: real ratings, topology changes and remedial actions of the control room are not modelled.
              */
             method: string;
             /**
              * Model Version
-             * @default dcflow-gridkit-v3
+             * @default dcflow-gridkit-v4
              */
             model_version: string;
             n1_watch?: components["schemas"]["N1Watch"] | null;
@@ -1771,6 +1777,12 @@ export interface components {
             redispatch_by_tso?: components["schemas"]["TsoRedispatch"][];
             /** Risk Overloaded Lines */
             risk_overloaded_lines: number;
+            /**
+             * Shortage Mw
+             * @description Load of the risk case that no unit of the model can supply, because every unit is at its nominal power (MW). It is not in unserved_mw, which is the cut-off load.
+             * @default 0
+             */
+            shortage_mw: number;
             /** Unserved Mw */
             unserved_mw: number;
             /** Unserved Mwh */
@@ -1785,7 +1797,7 @@ export interface components {
             value_of_lost_load_note: string;
             /**
              * Weather
-             * @description The weather forecast that set wind, solar and the temperature effect on the load (weather-flow-v1), or null: the annual table and the conditions.
+             * @description The weather forecast that set wind, solar and the temperature effect on the load (weather-flow-v2), or null: the annual table and the conditions.
              */
             weather?: string | null;
         };
@@ -1933,7 +1945,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             /** Expected Cost With Mitigation M Eur */
@@ -2134,7 +2146,7 @@ export interface components {
         };
         /**
          * OutageParams
-         * @description The inputs of one disruption of the DC load flow (`dcflow-gridkit-v3`).
+         * @description The inputs of one disruption of the DC load flow (`dcflow-gridkit-v4`).
          */
         OutageParams: {
             /**
@@ -2266,7 +2278,7 @@ export interface components {
             base_mw: number;
             /**
              * Capacity Mw
-             * @description Installed capacity in the model (fleet of 2026).
+             * @description Capacity in service in 2026 (MW): the upper limit of its output, never above nominal_mw.
              */
             capacity_mw: number;
             /** Country */
@@ -2283,6 +2295,12 @@ export interface components {
              * @description Position of the plant in the plant list (WRI), not of its bus.
              */
             lat: number;
+            /**
+             * Listed
+             * @description False: the units of the 2026 fleet of this country and fuel that the plant list does not name. They are at the load substations of the country, so the row has no position (lat and lon are 0) and no mark on a map.
+             * @default true
+             */
+            listed: boolean;
             /** Lon */
             lon: number;
             /**
@@ -2292,6 +2310,12 @@ export interface components {
             lost: boolean;
             /** Name */
             name: string;
+            /**
+             * Nominal Mw
+             * @description Nominal power of the plant in the plant list (MW).
+             * @default 0
+             */
+            nominal_mw: number;
             /** Risk Mw */
             risk_mw: number;
         };
@@ -2748,7 +2772,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             /** Expected Loss M Eur */
@@ -2846,7 +2870,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             /** Proposals */
@@ -2907,7 +2931,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             /** @description What the grid model has near the event. Null: the event has no precise point. */
@@ -2929,7 +2953,7 @@ export interface components {
         };
         /**
          * ScenarioFlowFieldResponse
-         * @description Response of POST /v1/scenario/flows (`flow-field-v1`): the baseline against the risk
+         * @description Response of POST /v1/scenario/flows (`flow-field-v2`): the baseline against the risk
          *     case on every line of the grid model, with the substations and the plants that change.
          */
         ScenarioFlowFieldResponse: {
@@ -2963,7 +2987,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             /** Limitations */
@@ -2971,14 +2995,14 @@ export interface components {
             lines: components["schemas"]["FlowLines"];
             /**
              * Load Flow Version
-             * @default dcflow-gridkit-v3
+             * @default dcflow-gridkit-v4
              */
             load_flow_version: string;
             /** @description The link or border of an interconnector outage. Null for the other cases. */
             lost_link: components["schemas"]["LostLink"] | null;
             /**
              * Model Version
-             * @default flow-field-v1
+             * @default flow-field-v2
              */
             model_version: string;
             /**
@@ -3003,7 +3027,7 @@ export interface components {
             watch_pct: number;
             /**
              * Weather
-             * @description The weather forecast that set wind, solar and the temperature effect on the load (weather-flow-v1), or null: the annual table and the conditions. A run that an engine before engine-0.8.0 stored did not use the forecast: its rows then differ from this field.
+             * @description The weather forecast that set wind, solar and the temperature effect on the load (weather-flow-v2), or null: the annual table and the conditions. A run that an engine before engine-0.8.0 stored did not use the forecast: its rows then differ from this field.
              */
             weather?: string | null;
         };
@@ -3019,7 +3043,7 @@ export interface components {
             projects?: components["schemas"]["TrackedProject"][];
             /** Spec */
             spec: components["schemas"]["OutageSpec"] | components["schemas"]["LargeLoadSpec"] | components["schemas"]["PricePolicySpec"] | components["schemas"]["ProjectDelaySpec"] | components["schemas"]["WinterStressSpec"] | components["schemas"]["SolarSurplusSpec"];
-            /** @description Hourly weather forecast for the hours of the scenario (weather-drive-v1). The market model uses it: in the run for a price or policy shock, and on POST /v1/scenario/zonal. Since engine-0.8.0 the DC load flow of an outage or a large load with the conditions 'normal' also uses it: the mean over the hours (weather-flow-v1). */
+            /** @description Hourly weather forecast for the hours of the scenario (weather-drive-v2). The market model uses it: in the run for a price or policy shock, and on POST /v1/scenario/zonal. Since engine-0.8.0 the DC load flow of an outage or a large load with the conditions 'normal' also uses it: the mean over the hours (weather-flow-v2). */
             weather?: components["schemas"]["WeatherForecast"] | null;
         };
         /**
@@ -3057,7 +3081,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             /**
@@ -3164,7 +3188,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             /**
@@ -3217,7 +3241,7 @@ export interface components {
             projects?: components["schemas"]["TrackedProject"][];
             /** Spec */
             spec: components["schemas"]["OutageSpec"] | components["schemas"]["LargeLoadSpec"] | components["schemas"]["PricePolicySpec"] | components["schemas"]["ProjectDelaySpec"] | components["schemas"]["WinterStressSpec"] | components["schemas"]["SolarSurplusSpec"];
-            /** @description Hourly weather forecast for the hours of the scenario (weather-drive-v1). The market model uses it: in the run for a price or policy shock, and on POST /v1/scenario/zonal. Since engine-0.8.0 the DC load flow of an outage or a large load with the conditions 'normal' also uses it: the mean over the hours (weather-flow-v1). */
+            /** @description Hourly weather forecast for the hours of the scenario (weather-drive-v2). The market model uses it: in the run for a price or policy shock, and on POST /v1/scenario/zonal. Since engine-0.8.0 the DC load flow of an outage or a large load with the conditions 'normal' also uses it: the mean over the hours (weather-flow-v2). */
             weather?: components["schemas"]["WeatherForecast"] | null;
         };
         /**
@@ -3242,7 +3266,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             /** Engines */
@@ -3284,7 +3308,7 @@ export interface components {
         /**
          * ScenarioZonalRequest
          * @description Input of POST /v1/scenario/zonal: the body of /v1/scenario/run, with its optional
-         *     hourly weather forecast (`weather-drive-v1`).
+         *     hourly weather forecast (`weather-drive-v2`).
          */
         ScenarioZonalRequest: {
             /** @description The event that started the scenario, if any. */
@@ -3294,7 +3318,7 @@ export interface components {
             projects?: components["schemas"]["TrackedProject"][];
             /** Spec */
             spec: components["schemas"]["OutageSpec"] | components["schemas"]["LargeLoadSpec"] | components["schemas"]["PricePolicySpec"] | components["schemas"]["ProjectDelaySpec"] | components["schemas"]["WinterStressSpec"] | components["schemas"]["SolarSurplusSpec"];
-            /** @description Hourly weather forecast for the hours of the scenario (weather-drive-v1). The market model uses it: in the run for a price or policy shock, and on POST /v1/scenario/zonal. Since engine-0.8.0 the DC load flow of an outage or a large load with the conditions 'normal' also uses it: the mean over the hours (weather-flow-v1). */
+            /** @description Hourly weather forecast for the hours of the scenario (weather-drive-v2). The market model uses it: in the run for a price or policy shock, and on POST /v1/scenario/zonal. Since engine-0.8.0 the DC load flow of an outage or a large load with the conditions 'normal' also uses it: the mean over the hours (weather-flow-v2). */
             weather?: components["schemas"]["WeatherForecast"] | null;
         };
         /** ScreeningEstimates */
@@ -3500,7 +3524,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             /** Incremental Model Cost M Eur */
@@ -3845,7 +3869,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             /** Exclusions */
@@ -3875,7 +3899,7 @@ export interface components {
         };
         /**
          * WeatherForecast
-         * @description A weather forecast that drives load, wind and solar hour by hour (`weather-drive-v1`).
+         * @description A weather forecast that drives load, wind and solar hour by hour (`weather-drive-v2`).
          */
         WeatherForecast: {
             /**
@@ -4126,7 +4150,7 @@ export interface components {
             /**
              * Engine Version
              * @description Version of the engine that made this result.
-             * @default engine-0.9.0
+             * @default engine-0.10.0
              */
             engine_version: string;
             /** Note */
@@ -4178,7 +4202,7 @@ export interface components {
             unserved_mwh: number;
             /**
              * Weather
-             * @description The forecast that drove load, wind and solar (weather-drive-v1), if any.
+             * @description The forecast that drove load, wind and solar (weather-drive-v2), if any.
              */
             weather?: string | null;
         };
@@ -4244,6 +4268,18 @@ export interface components {
          * @description Hourly weather forecast of one zone, from the start hour on (one value for each hour).
          */
         ZoneWeather: {
+            /**
+             * Cloud Cover Pct
+             * @description Total cloud cover of each hour in % (0 clear, 100 overcast). When set, the solar output is the clear-sky output x (1 - 0.75 x C^3). Else the shortwave radiation gives it.
+             */
+            cloud_cover_pct?: number[] | null;
+            /**
+             * Latitude
+             * @description The point of the forecast, for the sun height.
+             */
+            latitude?: number | null;
+            /** Longitude */
+            longitude?: number | null;
             /** Shortwave Radiation Wm2 */
             shortwave_radiation_wm2: number[];
             /** Temperature C */

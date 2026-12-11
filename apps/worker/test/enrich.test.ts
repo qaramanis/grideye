@@ -5,15 +5,25 @@ import { decideGate } from "../src/enrich/gate";
 import { pickSurvivor } from "../src/enrich/merge";
 import { applyAnchor, evaluateRules } from "../src/enrich/prefilter";
 
-describe("prefilter-v2 rules", () => {
+describe("prefilter-v3 rules", () => {
   const rule = (title: string, sourceTier = 2, lead: string | null = null) =>
     evaluateRules({ title, lead, sourceTier });
 
-  it("passes a tracked project by its name", () => {
-    const signals = rule("Court hears appeal against Ventilus power line");
+  it("passes an item that names 50Hertz or Elia", () => {
+    const signals = rule("50Hertz names a new head of system operations");
     expect(signals.passed).toBe(true);
     expect(signals.rule).toBe("tracked_name");
-    expect(signals.projects.length).toBeGreaterThan(0);
+    expect(signals.tsos).toEqual(["50hertz"]);
+    // "Elia" is also a first name: it counts only with a grid word.
+    expect(rule("Elia wins the school prize").rule).not.toBe("tracked_name");
+    expect(rule("Elia starts work on a new substation").rule).toBe("tracked_name");
+  });
+
+  it("gives the name of a project no rule of its own (v3)", () => {
+    // With a category word and a grid word the item passes as each other item does.
+    expect(rule("Court hears appeal against Ventilus power line").rule).toBe("category_and_grid");
+    // The name alone is not a signal.
+    expect(rule("Ventilus: what happens next").passed).toBe(false);
   });
 
   it("passes a risk category word together with a grid word", () => {
@@ -186,13 +196,12 @@ describe("evidence-v1", () => {
   });
 });
 
-describe("cluster-v1 join rule", () => {
+describe("cluster-v2 join rule", () => {
   const thresholds = { joinThreshold: 0.72, strongThreshold: 0.86 };
   const candidate = (eventId: string, similarity: number, extra: Partial<JoinCandidate> = {}) => ({
     eventId,
     similarity,
     isCopy: false,
-    sharesProject: false,
     sharesPlace: false,
     ...extra,
   });
@@ -218,7 +227,7 @@ describe("cluster-v1 join rule", () => {
     expect(decideJoin([candidate("e1", 0.6, { isCopy: true })], thresholds)).toBeNull();
     const joined = decideJoin(
       [
-        candidate("far", 0.75, { sharesProject: true }),
+        candidate("far", 0.75, { sharesPlace: true }),
         candidate("near", 0.8),
         candidate("best", 0.95),
       ],

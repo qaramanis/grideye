@@ -1,25 +1,27 @@
+import Image from "next/image";
+
 import { cn } from "@/lib/utils";
 
-const EYE_PATH =
-  "M0 16A36.782 36.782 0 0 1 60 16A54.5 54.5 0 0 0 0 16ZM60 16A36.782 36.782 0 0 1 0 16A44.173 44.173 0 0 0 60 16ZM21 14.5A9 9 0 1 1 39 14.5A9 9 0 1 1 21 14.5Z";
-
-/** The GRIDEYE mark styled with Cloudflare Tangerine accent by default. */
+/**
+ * The GRIDEYE logo: the eye in a square (user request, 2026-12-10). It is the file
+ * public/brand/grideye-logo.svg, the same drawing as app/icon.svg. The logo has its own colours, so it
+ * is an image and does not use the theme tokens. Without a title it is decoration: the word mark or a
+ * label next to it gives the name.
+ */
 export function LogoMark({ className, title }: { className?: string; title?: string }) {
   return (
-    <svg
-      viewBox="0 0 60 32"
-      fill="currentColor"
-      className={cn("h-4 w-7.5 shrink-0 text-brand-orange", className)}
-      role={title ? "img" : undefined}
-      aria-label={title}
-      aria-hidden={title ? undefined : true}
-    >
-      <path d={EYE_PATH} />
-    </svg>
+    <Image
+      src="/brand/grideye-logo.svg"
+      alt={title ?? ""}
+      width={30}
+      height={30}
+      loading="eager"
+      className={cn("size-7.5 shrink-0", className)}
+    />
   );
 }
 
-/** The eye and the crisp Cloudflare-style wordmark. */
+/** The eye and the word mark. */
 export function Logo({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-2.5", className)}>

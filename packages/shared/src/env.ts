@@ -82,10 +82,15 @@ const optionalUrl = (options: Parameters<typeof z.url>[0]) =>
     z.url(options).optional(),
   );
 
+/** An empty text is unset. */
+const blankToUndefined = (value: unknown) =>
+  typeof value === "string" && value.trim() === "" ? undefined : value;
+
 /**
- * The alert bot (CLAUDE.md §4 `notify`, TASKS.md T6.2). The channels are Slack (decision D1, 2026-12-10)
- * and Microsoft Teams; each one is on when its webhook is set. In `sandbox` mode the worker only records
- * each message. It contacts a channel only in `live` mode.
+ * The alert bot (CLAUDE.md §4 `notify`, TASKS.md T6.2). The channels are Slack (decision D1, 2026-12-10),
+ * Microsoft Teams and email (alert-v1: the rules heatmap sends most alerts by email); each one is on when
+ * its settings are set. In `sandbox` mode the worker only records each message. It contacts a channel
+ * only in `live` mode.
  */
 export const notifyEnvSchema = z.object({
   NOTIFY_MODE: notifyModeSchema.default("sandbox"),
@@ -102,6 +107,26 @@ export const notifyEnvSchema = z.object({
     protocol: /^https$/,
     hostname: /\.(environment\.api\.powerplatform\.com|logic\.azure\.com)$/,
   }),
+  /**
+   * The SMTP server of the email channel, with the user and the password (a secret):
+   * `smtps://user:password@smtp.example.com:465`, or `smtp://...:587` (STARTTLS).
+   */
+  SMTP_URL: optionalUrl({ protocol: /^smtps?$/ }),
+  /** The sender address of the alert emails. */
+  ALERT_EMAIL_FROM: z.preprocess(blankToUndefined, z.email().optional()),
+  /** The receivers of the alert emails, separated by commas. */
+  ALERT_EMAIL_TO: z.preprocess(
+    (value) =>
+      typeof value === "string"
+        ? value.trim() === ""
+          ? undefined
+          : value
+              .split(",")
+              .map((part) => part.trim())
+              .filter(Boolean)
+        : value,
+    z.array(z.email()).min(1).optional(),
+  ),
   /** Base URL of the web app, for the links in the messages. */
   APP_PUBLIC_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3000"),
 });
@@ -122,11 +147,23 @@ export const workerEnvSchema = baseEnvSchema
     ENGINE_URL: z.url().default("http://127.0.0.1:8000"),
   })
   .superRefine((env, ctx) => {
-    if (env.NOTIFY_MODE === "live" && !env.SLACK_WEBHOOK_URL && !env.TEAMS_WEBHOOK_URL) {
+    if (env.SMTP_URL && (!env.ALERT_EMAIL_FROM || !env.ALERT_EMAIL_TO)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["SMTP_URL"],
+        message: "SMTP_URL needs ALERT_EMAIL_FROM and ALERT_EMAIL_TO",
+      });
+    }
+    if (
+      env.NOTIFY_MODE === "live" &&
+      !env.SLACK_WEBHOOK_URL &&
+      !env.TEAMS_WEBHOOK_URL &&
+      !env.SMTP_URL
+    ) {
       ctx.addIssue({
         code: "custom",
         path: ["NOTIFY_MODE"],
-        message: "NOTIFY_MODE=live needs SLACK_WEBHOOK_URL or TEAMS_WEBHOOK_URL",
+        message: "NOTIFY_MODE=live needs SLACK_WEBHOOK_URL, TEAMS_WEBHOOK_URL or SMTP_URL",
       });
     }
   });

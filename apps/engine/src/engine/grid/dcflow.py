@@ -1,4 +1,4 @@
-"""Baseline against risk case on the 220-380 kV grid model (`dcflow-gridkit-v3`).
+"""Baseline against risk case on the 220-380 kV grid model (`dcflow-gridkit-v5`).
 
 Port of the reference project's `risk/simulate.py` (`dcflow-gridkit-v1`, TASKS.md T5.7). Two DC
 load flows: one without and one with the disruption. It answers in about a second.
@@ -26,11 +26,19 @@ physics (rules in `engine.grid.physics`, ported from the GridEye API model `redi
 v2 changes against the reference: the engine is stateless (the caller sends the live load), no
 data-centre point loads, and `demand_factor` / `availability_factors` for stress cases.
 
-Since engine-0.8.0 a case can carry the weather forecast of its hours (`weather-flow-v1`, rules in
+Since engine-0.8.0 a case can carry the weather forecast of its hours (`weather-flow-v2`, rules in
 `engine.grid.weather_flow`): wind and solar of the forecast countries run at the mean of the
 forecast in place of the table, and the load of a country with no live load is its modelled
-generation at the table availability plus the temperature change. With no forecast, the results
-are those of v3.
+generation at the table availability plus the temperature change.
+
+v4 (2026-12-10, user decision): the limits of each unit.
+* The upper limit of the output of a plant is its nominal power (`fleet-calibration-v2`). v3 let
+  a plant go to 90 % of a capacity that the calibration had multiplied (a 465 MW gas plant had
+  823 MW). The 2026 fleet that the plant list does not name is one entry for each country and
+  fuel, at the load substations of the country in proportion to the load.
+* `merit-order-response-v2`: no unit goes above its nominal power. v1 raised every running unit
+  pro rata when no unit had free capacity. Now that load is not supplied, and the result gives it
+  as `shortage_mw`.
 
 Results are model output for screening, never Elia measurements.
 """
@@ -60,20 +68,29 @@ from engine.grid.network import (
     station_buses,
 )
 from engine.grid.plants import (
+    BATTERY_FUEL,
+    BATTERY_UNITS,
     FLEET_CALIBRATION_VERSION,
     FLEET_SOURCE,
+    HYDRO_STORAGE_VERSION,
     PLANT_MAX_KM,
     PLANTS_SOURCE,
+    REST_BUS,
+    REST_SOURCE,
     Plant,
     attached_plants,
+    battery_hours,
+    fleet_plants,
 )
 from engine.models import ILLUSTRATIVE_SCREENING_DEFAULT, SOURCE_REQUEST, Assumption
 
-DCFLOW_VERSION = "dcflow-gridkit-v3"
+#: v5 (engine-0.11.0): hydro and batteries from ENTSO-E (fleet-calibration-v3) and the battery
+#: response of merit-order-response-v3.
+DCFLOW_VERSION = "dcflow-gridkit-v5"
 #: The weather forecast of the hours of a scenario in the load flow (engine.grid.weather_flow).
-WEATHER_FLOW_VERSION = "weather-flow-v1"
+WEATHER_FLOW_VERSION = "weather-flow-v2"
 WEATHER_FLOW_LIMITATION = (
-    "Weather (weather-flow-v1): wind, solar and the temperature effect on the load are the mean of "
+    "Weather (weather-flow-v2): wind, solar and the temperature effect on the load are the mean of "
     "the forecast over the hours of the scenario, so the flows are one average hour of those "
     "hours, not the peak hour. Countries outside the forecast keep the annual table."
 )
@@ -110,6 +127,8 @@ AVAILABILITY: dict[str, float] = {
     "Waste": 0.60,
     "Cogeneration": 0.50,
     "Storage": 0.0,
+    #: A battery charges and discharges within the day: its mean output in an average hour is 0.
+    BATTERY_FUEL: 0.0,
     "Wave and Tidal": 0.20,
     "Other": 0.30,
 }
@@ -149,10 +168,14 @@ FLOW_LIMITATIONS = [
     "The base case is a stylised average hour, not the actual dispatch of today. Some baseline "
     "overloads are artefacts: compare the baseline with the risk case, not absolute values. "
     "A new overload counts only at 105 % or more, +5 points and +10 MW (materiality-v1).",
-    "Plant positions come from the WRI list (data to 2021); capacities are calibrated to the "
-    "2026 fleet by country and fuel (fleet-calibration-v1), so closures such as Doel 1-3, "
-    "Tihange 1-2 and the German nuclear exit are in the model, but new sites since 2021 sit at "
-    "the positions of older plants of the same fuel.",
+    "Plants come from the WRI list (data to 2021). The upper limit of a plant is its nominal "
+    "power (fleet-calibration-v3). Closures such as Doel 1-3, Tihange 1-2 and the German nuclear "
+    "exit are in the model. The list does not name all of the 2026 fleet: the rest of each "
+    "country and fuel (most of the wind and solar, new gas units) has no known place, so it is "
+    "at the load substations of its country in proportion to the load.",
+    "Hydro and pumped storage are one fuel from ENTSO-E (hydro-storage-v1). ENTSO-E gives no "
+    "stored energy for a hydro plant, so a pumped-storage plant has no energy limit in the model. "
+    "Batteries have one (merit-order-response-v3); ENTSO-E reports none for FR and NL.",
     "Frequency: one aggregated machine for Continental Europe (freq-timeline-v1). No voltage, "
     "rotor angles, protection or oscillations; the flows are steady state after the reserves.",
     "Backfeed through the 150/70 kV and 110 kV networks is a rule (30 km, up to half of the "
@@ -160,8 +183,9 @@ FLOW_LIMITATIONS = [
 ]
 METHOD = (
     "Two DC load flows on the GridKit model: the baseline without the disruption and the risk "
-    "case with it. Dispatch in merit order with imports from neighbours, load capped by the "
-    "branch ratings, backfeed of cut-off load within 30 km, winter ratings in winter cases. "
+    "case with it. Dispatch in merit order with imports from neighbours, each unit up to its "
+    "nominal power, load capped by the branch ratings, backfeed of cut-off load within 30 km, "
+    "winter ratings in winter cases. "
     "Loading = |flow| / typical thermal rating. Model output for screening: real ratings, "
     "topology changes and remedial actions of the control room are not modelled."
 )
@@ -173,7 +197,7 @@ VOLL_NOTE = (
 
 @dataclass(frozen=True)
 class FlowWeather:
-    """The weather forecast of the hours of a scenario for one load flow (`weather-flow-v1`).
+    """The weather forecast of the hours of a scenario for one load flow (`weather-flow-v2`).
     `engine.grid.weather_flow.flow_weather` makes it from the hourly forecast."""
 
     #: Provider, model run and the hours that the means cover.
@@ -217,7 +241,7 @@ class FlowCase:
     backfeed: bool = True
     #: For interconnector_outage: an HVDC link or AC border by key ("BE-GB") or name ("Nemo").
     interconnector: str | None = None
-    #: The weather forecast of the hours of the case (`weather-flow-v1`), or None: the table.
+    #: The weather forecast of the hours of the case (`weather-flow-v2`), or None: the table.
     weather: FlowWeather | None = None
 
 
@@ -382,7 +406,7 @@ class InterconnectorOutage(BaseModel):
 
 
 class LoadFlowResult(BaseModel):
-    """Result of `dcflow-gridkit-v3`: the baseline against the risk case."""
+    """Result of `dcflow-gridkit-v4`: the baseline against the risk case."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -419,15 +443,24 @@ class LoadFlowResult(BaseModel):
         default=None,
         description=(
             "The weather forecast that set wind, solar and the temperature effect on the load "
-            "(weather-flow-v1), or null: the annual table and the conditions."
+            "(weather-flow-v2), or null: the annual table and the conditions."
         ),
     )
+    # dcflow-gridkit-v4 (additive since engine-0.10.0)
+    shortage_mw: float = Field(
+        default=0.0,
+        description=(
+            "Load of the risk case that no unit of the model can supply, because every unit is "
+            "at its nominal power (MW). It is not in unserved_mw, which is the cut-off load."
+        ),
+    )
+    baseline_shortage_mw: float = Field(default=0.0, description="The same for the baseline (MW).")
 
 
 @dataclass(frozen=True)
 class FlowCapture:
     """The arrays of one `run`, for a caller that needs every line and every bus and not only
-    the rows of `LoadFlowResult` (`engine.grid.flow_field`, `flow-field-v1`). The arrays are in
+    the rows of `LoadFlowResult` (`engine.grid.flow_field`, `flow-field-v2`). The arrays are in
     the order of the network: branches (`Network.branches`) or buses (`Network.bus_ids`)."""
 
     #: Flow of each branch in MW: baseline and risk case. Positive: from its first bus.
@@ -449,7 +482,7 @@ class FlowCapture:
     #: N-1 watch list (`grid-risk-v1`), the most loaded first. Not cut to the `top` rows.
     new_over: tuple[int, ...]
     new_watch: tuple[int, ...]
-    #: Dispatch of the baseline and of the risk case (same plant order as `attached_plants()`).
+    #: Dispatch of the baseline and of the risk case (same plant order as `fleet_plants()`).
     d0: _Dispatch
     d1: _Dispatch
     #: Injection of each bus in the risk case (MW), before and after `backfeed-v1`.
@@ -474,7 +507,9 @@ def _modifiers(case: FlowCase) -> tuple[dict[str, float], float]:
 
 @dataclass
 class _Dispatch:
-    """Output and free capacity of each attached plant (same order as `attached_plants()`)."""
+    """Output and free capacity of each entry of the fleet (same order as `fleet_plants()`).
+    The output of an entry is never above its capacity in service, which is never above its
+    nominal power: `out + head <= mw`."""
 
     plants: tuple[Plant, ...]
     out: FloatArray
@@ -483,6 +518,14 @@ class _Dispatch:
     summary: list[CountryBalance]
     #: MW that each country takes from its neighbours (market response and imports).
     imports: dict[str, float] = field(default_factory=dict)
+    #: Entry position -> its share at each bus, for the entries that are not in the plant list
+    #: (`fleet-calibration-v2`). The shares of one entry add up to 1.
+    spread: dict[int, FloatArray] = field(default_factory=dict)
+    #: Country -> load that no unit of the model can supply (MW): every unit is at its limit.
+    shortage: dict[str, float] = field(default_factory=dict)
+    #: Entry position -> the output that it loses with a lost substation (MW), for the entries
+    #: that are not in the plant list: only their part at that substation is lost.
+    rest_lost: dict[int, float] = field(default_factory=dict)
 
     def _order(self, cc: str | None, abroad: bool) -> list[int]:
         idx = [
@@ -494,7 +537,8 @@ class _Dispatch:
 
     def supply(self, mw: float, cc: str | None) -> None:
         """Raise output by `mw`: units of `cc` with free capacity in merit order, then the free
-        capacity abroad pro rata, then (no free capacity left) every running unit pro rata."""
+        capacity abroad pro rata. No unit goes above its nominal power: when no free capacity is
+        left, the rest is load that is not supplied (`shortage`)."""
         rem = mw
         for i in self._order(cc, abroad=False):
             take = min(self.head[i], rem)
@@ -514,9 +558,23 @@ class _Dispatch:
             if cc:
                 self.imports[cc] = self.imports.get(cc, 0.0) + take
         if rem > 1e-9:
-            run = self.out > 0
-            if run.any():
-                self.out[run] += rem * self.out[run] / self.out[run].sum()
+            self._shed(rem, cc)
+
+    def _shed(self, mw: float, cc: str | None) -> None:
+        """Take `mw` off the load of `cc`, pro rata over its substations; what is more than the
+        load of `cc` comes off the load of the other countries."""
+        net = network()
+        own: BoolArray = np.array([bool(cc) and c == cc for c in net.country], dtype=np.bool_)
+        rem = mw
+        for mask in (own, ~own):
+            total = float(self.load[mask].sum())
+            take = min(rem, total)
+            if take <= 0:
+                continue
+            self.load[mask] *= 1 - take / total
+            rem -= take
+        key = cc or ""
+        self.shortage[key] = self.shortage.get(key, 0.0) + (mw - rem)
 
     def reduce(self, mw: float, idx: list[int]) -> None:
         """Lower output by `mw` among `idx`: dispatchable units from the most expensive, then the
@@ -535,11 +593,34 @@ class _Dispatch:
         if total > 0:
             self.out[rest] *= max(0.0, 1 - rem / total)
 
-    def injections(self) -> FloatArray:
+    def generation(self) -> FloatArray:
+        """Output at each bus (MW). An entry that is not in the plant list is at the load
+        substations of its country (`spread`)."""
         net = network()
         gen: FloatArray = np.zeros(len(net.bus_ids))
-        np.add.at(gen, np.array([net.idx[p.bus] for p in self.plants], dtype=np.intp), self.out)
-        return gen - self.load
+        at = [i for i, p in enumerate(self.plants) if p.bus != REST_BUS]
+        np.add.at(
+            gen, np.array([net.idx[self.plants[i].bus] for i in at], dtype=np.intp), self.out[at]
+        )
+        for i, share in self.spread.items():
+            gen += float(self.out[i]) * share
+        return gen
+
+    def injections(self) -> FloatArray:
+        return self.generation() - self.load
+
+
+def _rest_share(cc: str, lost_buses: frozenset[int] = frozenset()) -> FloatArray:
+    """Share at each bus of an entry of `cc` that is not in the plant list: the load shares of
+    the country (`load-allocation-v1`), without the lost substations. All zero when the country
+    has no live load bus."""
+    net = network()
+    share: FloatArray = np.zeros(len(net.bus_ids))
+    for b, w in load_allocation.shares(cc).items():
+        if b not in lost_buses:
+            share[net.idx[b]] = w
+    total = float(share.sum())
+    return share / total if total > 0 else share
 
 
 def _bus_capacity() -> FloatArray:
@@ -581,7 +662,7 @@ def _allocate_capped(cc: str, total: float) -> dict[int, float]:
 
 
 def _plant_share(case: FlowCase, plant: Plant, avail_by_fuel: Mapping[str, float]) -> float:
-    """Availability of one plant: the forecast mean of its country and fuel (`weather-flow-v1`)
+    """Availability of one plant: the forecast mean of its country and fuel (`weather-flow-v2`)
     times the scenario factor of the fuel, with a maximum of 100 %; else the table value."""
     forecast = case.weather.availability.get(plant.country, {}) if case.weather else {}
     share = forecast.get(plant.fuel)
@@ -590,14 +671,19 @@ def _plant_share(case: FlowCase, plant: Plant, avail_by_fuel: Mapping[str, float
     return min(1.0, share * case.availability_factors.get(plant.fuel, 1.0))
 
 
-def _dispatch(case: FlowCase, lost_plants: set[str], lost_buses: set[int]) -> _Dispatch:
-    """`merit-order-response-v1`: wind, solar and the other units run at their availability; the
+def _dispatch(
+    case: FlowCase,
+    lost_plants: set[str],
+    lost_buses: set[int],
+    cut_buses: frozenset[int] = frozenset(),
+) -> _Dispatch:
+    """`merit-order-response-v2`: wind, solar and the other units run at their availability; the
     dispatchable units of each country then meet its load in merit order, and a country that
     cannot cover its load imports from the free capacity of its neighbours. Lost plants are
     replaced in the same way. Without a live load, the load of a country equals its modelled
     generation (no schedules), as in v2."""
     net = network()
-    plants = attached_plants()
+    plants = fleet_plants()
     avail_by_fuel, demand_factor = _modifiers(case)
     typical = np.array([p.mw * avail_by_fuel.get(p.fuel, DEFAULT_AVAILABILITY) for p in plants])
     avail = (
@@ -605,19 +691,20 @@ def _dispatch(case: FlowCase, lost_plants: set[str], lost_buses: set[int]) -> _D
         if case.weather is None
         else np.array([p.mw * _plant_share(case, p, avail_by_fuel) for p in plants])
     )
-    cap = np.array(
-        [
-            p.mw * physics.MAX_OUTPUT_SHARE if p.fuel in physics.MARGINAL_COST_EUR_MWH else 0.0
-            for p in plants
-        ]
-    )
+    # The upper limit of a unit is its capacity in service, at most its nominal power
+    # (fleet-calibration-v2, merit-order-response-v2). Wind and solar give what the weather gives.
+    cap = np.array([p.mw if p.fuel in physics.MARGINAL_COST_EUR_MWH else 0.0 for p in plants])
+    battery = [i for i, p in enumerate(plants) if p.fuel == BATTERY_FUEL]
     d = _Dispatch(
         plants=plants,
         out=avail.copy(),
         head=np.maximum(cap - avail, 0.0),
         load=np.zeros(len(net.bus_ids)),
         summary=[],
+        spread={i: _rest_share(p.country) for i, p in enumerate(plants) if p.bus == REST_BUS},
     )
+    # merit-order-response-v3: a battery does not balance the average hour; it answers the event.
+    d.head[battery] = 0.0
     by_cc: dict[str, list[int]] = {}
     for i, p in enumerate(plants):
         by_cc.setdefault(p.country, []).append(i)
@@ -633,7 +720,7 @@ def _dispatch(case: FlowCase, lost_plants: set[str], lost_buses: set[int]) -> _D
         else:
             # The modelled generation at the table availability. The weather of the forecast
             # changes the wind and solar output, not the load: the load moves only with the
-            # temperature (weather-flow-v1). With no forecast, typical_avail == total_avail (v3).
+            # temperature (weather-flow-v2). With no forecast, typical_avail == total_avail (v3).
             target = typical_avail * demand_factor
             if case.weather is not None:
                 target = max(0.0, target + case.weather.load_change_mw.get(cc, 0.0))
@@ -650,8 +737,11 @@ def _dispatch(case: FlowCase, lost_plants: set[str], lost_buses: set[int]) -> _D
             d.reduce(-gap, idx)
         for b, mw in _allocate_capped(cc, target).items():
             d.load[net.idx[b]] += mw
+        listed = [i for i in idx if plants[i].listed]
         running = [
-            i for i in idx if plants[i].name not in lost_plants and plants[i].bus not in lost_buses
+            i
+            for i in listed
+            if plants[i].name not in lost_plants and plants[i].bus not in lost_buses
         ]
         d.summary.append(
             CountryBalance(
@@ -663,11 +753,16 @@ def _dispatch(case: FlowCase, lost_plants: set[str], lost_buses: set[int]) -> _D
                     else "balanced_to_modelled_generation"
                 ),
                 plants_running=len(running),
-                plants_lost=len(idx) - len(running),
+                plants_lost=len(listed) - len(running),
             )
         )
     for cc, gap in short.items():  # imports, once every country has its own dispatch
         d.supply(gap, cc)
+    # merit-order-response-v3: from here on a battery can answer the event, from full, with a
+    # mean output over the hours of the scenario that its stored energy can hold.
+    hours = max(1.0, min(case.duration_hours, 24.0 * 365))
+    for i in battery:
+        d.head[i] = min(plants[i].mw, plants[i].energy_mwh / hours)
     # Lost plants: their output is replaced in merit order, first in their own country.
     lost = [i for i, p in enumerate(plants) if p.name in lost_plants or p.bus in lost_buses]
     by_lost: dict[str, float] = {}
@@ -675,6 +770,22 @@ def _dispatch(case: FlowCase, lost_plants: set[str], lost_buses: set[int]) -> _D
         by_lost[plants[i].country] = by_lost.get(plants[i].country, 0.0) + float(d.out[i])
         d.out[i] = 0.0
         d.head[i] = 0.0
+    gone_buses = frozenset(lost_buses) | cut_buses
+    if gone_buses:
+        # The units that the plant list does not name are at the load substations: the part at
+        # a substation that is lost or cut off from the grid is lost with it. So the load of a
+        # cut-off substation stays its whole load, with nothing taken off for these units.
+        gone_at = np.array([net.idx[b] for b in gone_buses if b in net.idx], dtype=np.intp)
+        for i in list(d.spread):
+            gone = float(d.spread[i][gone_at].sum())
+            if gone <= 0:
+                continue
+            cc = plants[i].country
+            d.rest_lost[i] = float(d.out[i]) * gone
+            by_lost[cc] = by_lost.get(cc, 0.0) + d.rest_lost[i]
+            d.out[i] *= 1 - gone
+            d.head[i] *= 1 - gone
+            d.spread[i] = _rest_share(cc, gone_buses)
     for cc, mw in by_lost.items():
         if mw > 0:
             d.supply(mw, cc)
@@ -824,7 +935,9 @@ def run(case: FlowCase, top: int = 15, capture: list[FlowCapture] | None = None)
     d0 = _dispatch(case, set(), set())
     inj0 = d0.injections()
     f0, _ = _solve(inj0, set())
-    d1 = _dispatch(case, lost_plants, lost_buses)
+    _, cut = _islands(opened)
+    cut_buses = frozenset(net.bus_ids[i] for i in np.flatnonzero(cut).tolist())
+    d1 = _dispatch(case, lost_plants, lost_buses, cut_buses)
     summary = d1.summary
 
     trip: GenerationTrip | None = None
@@ -1045,6 +1158,12 @@ def run(case: FlowCase, top: int = 15, capture: list[FlowCapture] | None = None)
         [row(k) for k in derate],
         moved_mw,
     )
+    short = float(sum(d1.shortage.values()))
+    if short >= 0.05:
+        headline += (
+            f" {short:,.0f} MW of load is not supplied: every unit of the model is at its "
+            "nominal power."
+        )
     if trip is not None:
         scale = "above" if trip.exceeds_reference_incident else "within"
         headline = f"{trip_text}: {scale} the reserve sizing. {headline}"
@@ -1175,6 +1294,8 @@ def run(case: FlowCase, top: int = 15, capture: list[FlowCapture] | None = None)
             cc: round(v) for cc, v in sorted(by_cc_delta.items(), key=lambda kv: -kv[1])
         },
         headline=headline,
+        shortage_mw=round(sum(d1.shortage.values()), 1),
+        baseline_shortage_mw=round(sum(d0.shortage.values()), 1),
         limitations=(
             [*FLOW_LIMITATIONS, WEATHER_FLOW_LIMITATION] if case.weather else FLOW_LIMITATIONS
         ),
@@ -1184,6 +1305,51 @@ def run(case: FlowCase, top: int = 15, capture: list[FlowCapture] | None = None)
         n1_watch=n1,
         interconnector_outage=link,
     )
+
+
+def battery_assumptions() -> list[Assumption]:
+    """The battery fleet of each country (`hydro-storage-v1`): MW, MWh and the source of each."""
+    hours = battery_hours()
+    out: list[Assumption] = []
+    by_cc: dict[str, list[Plant]] = {}
+    for p in fleet_plants():
+        if p.fuel == BATTERY_FUEL:
+            by_cc.setdefault(p.country, []).append(p)
+    for cc, group in sorted(by_cc.items()):
+        mw = sum(p.mw for p in group)
+        mwh = sum(p.energy_mwh for p in group)
+        parts = [
+            f"{p.name} {p.mw:,.0f} MW / {p.energy_mwh:,.0f} MWh ({BATTERY_UNITS[p.id[7:]][1]})"
+            for p in group
+            if p.listed and p.id.startswith("entsoe-") and p.id[7:] in BATTERY_UNITS
+        ]
+        rest = [p for p in group if not p.listed]
+        if rest and cc in hours:
+            rest_mw = sum(p.mw for p in rest)
+            parts.append(f"the other {rest_mw:,.0f} MW at {hours[cc][0]:.2f} h ({hours[cc][1]})")
+        out.append(
+            Assumption(
+                name=f"batteries_{cc.lower()}",
+                value=f"{mw:,.0f} MW / {mwh:,.0f} MWh",
+                source=(
+                    f"{HYDRO_STORAGE_VERSION}: ENTSO-E installed capacity per production type 2026 "
+                    f"(B25 energy storage); " + "; ".join(parts)
+                ),
+            )
+        )
+    out.append(
+        Assumption(
+            name="battery_response",
+            value=physics.MERIT_ORDER_VERSION,
+            source=(
+                "A battery gives 0 MW in the average hour. After the event it is the first unit "
+                "of its country to answer, from full, with a mean output over the hours of the "
+                "scenario of at most its stored energy / those hours. The load flow does not "
+                "charge a battery. ENTSO-E reports no batteries for FR and NL."
+            ),
+        )
+    )
+    return out
 
 
 def _backfeed(inj: FloatArray, island: BoolArray, load: FloatArray) -> tuple[FloatArray, float]:
@@ -1356,11 +1522,16 @@ def assumptions(case: FlowCase) -> list[Assumption]:
             source=physics.MERIT_ORDER_SOURCE,
         ),
         Assumption(
-            name="max_output_share",
-            value=physics.MAX_OUTPUT_SHARE,
-            unit="share of the installed capacity",
-            source=ILLUSTRATIVE_SCREENING_DEFAULT,
+            name="unit_upper_limit",
+            value="nominal power",
+            source=(
+                f"{FLEET_CALIBRATION_VERSION}, {physics.MERIT_ORDER_VERSION}: the output of a "
+                "plant is never above its nominal power (the capacity of the plant list); user "
+                "decision of 2026-12-10"
+            ),
         ),
+        Assumption(name="fleet_not_in_plant_list", value="at the load", source=REST_SOURCE),
+        *battery_assumptions(),
         Assumption(
             name="load_cap_share",
             value=physics.LOAD_CAP_SHARE,

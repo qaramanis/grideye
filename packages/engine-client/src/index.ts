@@ -61,7 +61,7 @@ export type TsoRedispatch = Schemas["TsoRedispatch"];
 export type N1Watch = Schemas["N1Watch"];
 export type InterconnectorOutage = Schemas["InterconnectorOutage"];
 
-// Every line of the grid model for one scenario (`flow-field-v1`, since engine-0.9.0): POST
+// Every line of the grid model for one scenario (`flow-field-v2`, since engine-0.9.0): POST
 // /v1/scenario/flows, with the body of /v1/scenario/run. The map plays a scenario with it. The columns
 // of `FlowLines` have one position for each line. A line is its ID with its two buses (`from_bus`,
 // `to_bus`): the line ID 5392 is two lines of the grid model.

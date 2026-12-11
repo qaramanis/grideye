@@ -3,10 +3,10 @@
 Port of the reference project's `scenarios/engine.py` (`scenario-engine-v1`, TASKS.md T5.7).
 
 The source of each output:
-1. the DC load flow on the grid model (`dcflow-gridkit-v3`) for the types that it can express;
+1. the DC load flow on the grid model (`dcflow-gridkit-v5`) for the types that it can express;
    since engine-0.8.0 an outage or a large load with the conditions "normal" takes the wind, the
-   sun and the temperature from the weather forecast of its hours (`weather-flow-v1`);
-2. the zonal PyPSA market model (`zonal-pypsa-v1`) for the price change of a price or policy
+   sun and the temperature from the weather forecast of its hours (`weather-flow-v2`);
+2. the zonal PyPSA market model (`zonal-pypsa-v2`) for the price change of a price or policy
    shock, solved hour by hour over the duration of the scenario (at most one week);
 3. the delay finance model (`delay-cost-v1`) for a project delay;
 4. if no engine gives an output, its value is null and a note says why.
@@ -75,7 +75,7 @@ DEFINITIONS: dict[str, tuple[str, str]] = {
     "price_change_eur_mwh": (
         "EUR/MWh",
         "Change of the average day-ahead price of a zone against the base case, from the zonal "
-        "market model (zonal-pypsa-v1) over the solved hours of the scenario. Model output, not "
+        "market model (zonal-pypsa-v2) over the solved hours of the scenario. Model output, not "
         "a forecast.",
     ),
     "tariff_eur_mwh": (
@@ -179,10 +179,10 @@ class ScenarioRunRequest(_Model):
     weather: zonal.WeatherForecast | None = Field(
         default=None,
         description=(
-            "Hourly weather forecast for the hours of the scenario (weather-drive-v1). The market "
+            "Hourly weather forecast for the hours of the scenario (weather-drive-v2). The market "
             "model uses it: in the run for a price or policy shock, and on POST /v1/scenario/zonal."
             " Since engine-0.8.0 the DC load flow of an outage or a large load with the conditions "
-            "'normal' also uses it: the mean over the hours (weather-flow-v1)."
+            "'normal' also uses it: the mean over the hours (weather-flow-v2)."
         ),
     )
 
@@ -209,7 +209,7 @@ class ScenarioRunResponse(EngineResponse):
         default=None,
         description=(
             "The zonal market model that gave the price change of a price or policy shock "
-            "(zonal-pypsa-v1). Null for the other types: POST /v1/scenario/zonal solves them."
+            "(zonal-pypsa-v2). Null for the other types: POST /v1/scenario/zonal solves them."
         ),
     )
 
@@ -218,7 +218,7 @@ def _flow_case(
     spec: ScenarioSpec, grid: GridContext, weather: zonal.WeatherForecast | None = None
 ) -> tuple[dcflow.FlowCase | None, list[SiteResult]]:
     """The load-flow case of the types that the load flow can express. An outage or a large load
-    with the conditions "normal" takes the weather forecast of its hours (`weather-flow-v1`); a
+    with the conditions "normal" takes the weather forecast of its hours (`weather-flow-v2`); a
     condition that the person names is the what-if and keeps the table."""
     live = {cc.upper(): mw for cc, mw in grid.live_load_mw.items()}
     flow_weather = (

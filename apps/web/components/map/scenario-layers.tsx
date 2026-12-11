@@ -24,6 +24,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { Layer, Marker, Source, useMap } from "react-map-gl/maplibre";
 import type { InspectedAsset } from "./belgium-grid-layers";
 import { lengthPx } from "./css-length";
+import { LabelPlacement, type LabelPlace, PlacedLabel } from "./label-placement";
 import { SLOT } from "./layer-order";
 import { SIM_PLANT_IMAGE, MARK_PLACEMENT } from "./map-symbols";
 import { MARK, MARK_ICON_SIZE, mapPalette } from "./palette";
@@ -232,6 +233,10 @@ function SimulationCamera({
 
 const CHIP =
   "pointer-events-none rounded-md border border-border-strong bg-card px-2 py-1 text-[11px] leading-tight whitespace-nowrap text-foreground shadow-sm";
+/** The places of a label next to its point, in order (label-placement.tsx). */
+const NEXT_TO: LabelPlace[] = ["below", "above", "right", "left"];
+/** The places of a label on its point: on it, else above or below it. */
+const ON_POINT: LabelPlace[] = ["center", "above", "below"];
 /** A label comes in with a short fade from a 2 px blur, and no move. */
 const ENTER =
   "transition-[opacity,filter] duration-300 ease-out-strong starting:opacity-0 starting:blur-[2px] motion-reduce:starting:blur-none";
@@ -283,27 +288,40 @@ function AssetLabel({
             <span aria-hidden="true" className="sim-shock sim-shock-late" />
           </>
         ) : null}
-        <div className={`${CHIP} absolute bottom-3.5 left-1/2 -translate-x-1/2 px-2.5 py-1.5`}>
-          <div className="text-[10px] text-muted-foreground">{asset.kindLabel}</div>
-          <div className="max-w-56 truncate text-xs font-semibold">{asset.name}</div>
-          {failed ? (
-            <div key="what" className={`mt-0.5 flex items-center gap-1.5 ${ENTER}`}>
-              <Dot tone="critical" />
-              <span className="tabular-nums">{hz !== null ? `${hz} Hz` : asset.what}</span>
-            </div>
-          ) : (
-            <div key="ok" className="mt-0.5 text-muted-foreground">
-              {asset.idle}
-            </div>
-          )}
-        </div>
+        {/* Always above its point, and placed first: the other labels give way to it. */}
+        <PlacedLabel point={asset.point} places={["above"]} gap={14} priority={0}>
+          <div className={`${CHIP} px-2.5 py-1.5`}>
+            <div className="text-[10px] text-muted-foreground">{asset.kindLabel}</div>
+            <div className="max-w-56 truncate text-xs font-semibold">{asset.name}</div>
+            {failed ? (
+              <div key="what" className={`mt-0.5 flex items-center gap-1.5 ${ENTER}`}>
+                <Dot tone="critical" />
+                <span className="tabular-nums">{hz !== null ? `${hz} Hz` : asset.what}</span>
+              </div>
+            ) : (
+              <div key="ok" className="mt-0.5 text-muted-foreground">
+                {asset.idle}
+              </div>
+            )}
+          </div>
+        </PlacedLabel>
       </div>
     </Marker>
   );
 }
 
 /** The loading of a line, from its base value to its risk value while the new flows come in. */
-function LineLabel({ line, clock, from }: { line: SimLine; clock: PlaybackClock; from: number }) {
+function LineLabel({
+  line,
+  clock,
+  from,
+  priority,
+}: {
+  line: SimLine;
+  clock: PlaybackClock;
+  from: number;
+  priority: number;
+}) {
   const hot = line.state === "overload" || line.state === "watch" || line.state === "derated";
   const [base, risk] = hot
     ? [line.basePct, line.riskPct]
@@ -313,17 +331,19 @@ function LineLabel({ line, clock, from }: { line: SimLine; clock: PlaybackClock;
   );
   const show = (value: number) => (hot ? formatPct(value) : formatMw(value));
   return (
-    // Below its point: the label of the asset is above its point, so the two do not cover each other
-    // when the line is at the asset.
-    <Marker longitude={line.mid[0]} latitude={line.mid[1]} anchor="top" offset={[0, 7]}>
-      <div className={`${CHIP} ${ENTER} flex items-center gap-1.5`}>
-        <Dot tone={line.state === "overload" ? "critical" : hot ? "warning" : "grid"} />
-        <span className="text-muted-foreground tabular-nums">{show(Math.round(base))}</span>
-        <span aria-hidden="true" className="text-muted-foreground">
-          →
-        </span>
-        <span className="font-semibold tabular-nums">{show(now)}</span>
-      </div>
+    // Below its point first: the label of the asset is above its point, so the two do not cover each
+    // other when the line is at the asset.
+    <Marker longitude={line.mid[0]} latitude={line.mid[1]} anchor="center">
+      <PlacedLabel point={line.mid} places={NEXT_TO} gap={7} priority={priority}>
+        <div className={`${CHIP} ${ENTER} flex items-center gap-1.5`}>
+          <Dot tone={line.state === "overload" ? "critical" : hot ? "warning" : "grid"} />
+          <span className="text-muted-foreground tabular-nums">{show(Math.round(base))}</span>
+          <span aria-hidden="true" className="text-muted-foreground">
+            →
+          </span>
+          <span className="font-semibold tabular-nums">{show(now)}</span>
+        </div>
+      </PlacedLabel>
     </Marker>
   );
 }
@@ -333,10 +353,12 @@ function ZoneLabel({
   zone,
   clock,
   scenario,
+  priority,
 }: {
   zone: MarketZone;
   clock: PlaybackClock;
   scenario: SimulationScenario;
+  priority: number;
 }) {
   const hour = usePlayback(clock, (c) => marketHourAt(scenario, c.t) ?? -1);
   if (hour < 0) return null;
@@ -346,29 +368,31 @@ function ZoneLabel({
   const exchange = zone.riskImport[hour] ?? 0;
   return (
     <Marker longitude={zone.point[0]} latitude={zone.point[1]} anchor="center">
-      <div className={`${CHIP} ${ENTER} px-2.5 py-1.5`}>
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="text-xs font-semibold">{countryTitle(zone.zone)}</span>
-          {price !== undefined ? (
-            <span className="font-semibold tabular-nums">{formatEur(price)}/MWh</span>
-          ) : null}
+      <PlacedLabel point={zone.point} places={ON_POINT} gap={10} priority={priority}>
+        <div className={`${CHIP} ${ENTER} px-2.5 py-1.5`}>
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-xs font-semibold">{countryTitle(zone.zone)}</span>
+            {price !== undefined ? (
+              <span className="font-semibold tabular-nums">{formatEur(price)}/MWh</span>
+            ) : null}
+          </div>
+          <div className="mt-0.5 flex items-center gap-1.5 text-muted-foreground tabular-nums">
+            {change !== null && Math.abs(change) >= 0.05 ? (
+              <>
+                <Dot tone="model" />
+                <span className="text-foreground">
+                  {change > 0 ? "+" : "−"}
+                  {formatEur(Math.abs(change)).replace("EUR ", "")}
+                </span>
+                <span>·</span>
+              </>
+            ) : null}
+            <span>
+              {exchange >= 0 ? "imports" : "exports"} {formatMw(Math.abs(exchange))}
+            </span>
+          </div>
         </div>
-        <div className="mt-0.5 flex items-center gap-1.5 text-muted-foreground tabular-nums">
-          {change !== null && Math.abs(change) >= 0.05 ? (
-            <>
-              <Dot tone="model" />
-              <span className="text-foreground">
-                {change > 0 ? "+" : "−"}
-                {formatEur(Math.abs(change)).replace("EUR ", "")}
-              </span>
-              <span>·</span>
-            </>
-          ) : null}
-          <span>
-            {exchange >= 0 ? "imports" : "exports"} {formatMw(Math.abs(exchange))}
-          </span>
-        </div>
-      </div>
+      </PlacedLabel>
     </Marker>
   );
 }
@@ -523,6 +547,18 @@ export function ScenarioLayers({
           }
         : null,
     [scenario.lostLink],
+  );
+
+  // The marks that a label keeps free: the plants, the substations that are cut off, and the asset.
+  const marks = useMemo<[number, number][]>(
+    () => [
+      ...scenario.plants.filter((plant) => plant.placed).map((plant) => plant.point),
+      ...scenario.cutOff.map((item) => item.point),
+      ...(scenario.asset.kind === "country" || scenario.asset.kind === "area"
+        ? []
+        : [scenario.asset.point]),
+    ],
+    [scenario],
   );
 
   return (
@@ -699,34 +735,42 @@ export function ScenarioLayers({
         />
       </Source>
 
-      {/* Labels */}
+      {/* Labels: the asset first, then the lines, the plants and the zones (label-placement.tsx). */}
+      <LabelPlacement marks={marks} />
       {flowsOn && !inMarket
-        ? scenario.labelled.map((line) => (
-            <LineLabel key={line.key} line={line} clock={clock} from={flowsAt} />
+        ? scenario.labelled.map((line, i) => (
+            <LineLabel key={line.key} line={line} clock={clock} from={flowsAt} priority={10 + i} />
           ))
         : null}
       {plantsOn && !inMarket
         ? scenario.plants
             .filter((plant) => plant.labelled && !plant.lost)
-            .map((plant) => (
+            .map((plant, i) => (
               <Marker
                 key={`${plant.name}:${plant.point[0]}`}
                 longitude={plant.point[0]}
                 latitude={plant.point[1]}
-                anchor="top"
-                offset={[0, 9]}
+                anchor="center"
               >
-                <div className={`${CHIP} ${ENTER} max-sm:hidden`}>
-                  <span className="text-muted-foreground">{plant.name}</span>{" "}
-                  <span className="font-semibold tabular-nums">
-                    {formatMwChange(plant.deltaMw)}
-                  </span>
-                </div>
+                <PlacedLabel point={plant.point} places={NEXT_TO} gap={9} priority={20 + i}>
+                  <div className={`${CHIP} ${ENTER} max-sm:hidden`}>
+                    <span className="text-muted-foreground">{plant.name}</span>{" "}
+                    <span className="font-semibold tabular-nums">
+                      {formatMwChange(plant.deltaMw)}
+                    </span>
+                  </div>
+                </PlacedLabel>
               </Marker>
             ))
         : null}
-      {scenario.market?.zones.map((zone) => (
-        <ZoneLabel key={zone.zone} zone={zone} clock={clock} scenario={scenario} />
+      {scenario.market?.zones.map((zone, i) => (
+        <ZoneLabel
+          key={zone.zone}
+          zone={zone}
+          clock={clock}
+          scenario={scenario}
+          priority={30 + i}
+        />
       ))}
       {/* A country is not a place on the grid: its label gives way to the lines and the plants. */}
       {inMarket ||
@@ -806,7 +850,10 @@ export function inspectSimulation(
       name: String(p.name ?? "Plant"),
       level: p.lost === true ? "critical" : undefined,
       facts: [
-        { label: "Capacity", value: formatMw(num(p.mw)) },
+        { label: "Capacity (upper limit)", value: formatMw(num(p.mw)) },
+        ...(typeof p.nominal_mw === "number" && p.nominal_mw !== num(p.mw)
+          ? [{ label: "Nominal power", value: formatMw(p.nominal_mw) }]
+          : []),
         { label: "Output", value: `${formatMw(num(p.base_mw))} → ${formatMw(num(p.risk_mw))}` },
         { label: "Change", value: formatMwChange(num(p.delta_mw)) },
       ],

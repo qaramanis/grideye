@@ -5,6 +5,8 @@ export * from "./enums";
 export * from "./env";
 export * from "./gazetteer";
 export * from "./jobs";
+export * from "./notification-log";
+export * from "./notify-channels";
 export * from "./outages";
 export * from "./scenario-chats";
 export * from "./scenario-reports";

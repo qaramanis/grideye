@@ -1,4 +1,4 @@
-"""A scenario spec as a case of the zonal PyPSA market model (`zonal-pypsa-v1`).
+"""A scenario spec as a case of the zonal PyPSA market model (`zonal-pypsa-v2`).
 
 Two callers use it: the scenario run (`scenario-engine-v3`) solves the case of a price or policy
 shock, because its price change and its cost come from the market model; POST /v1/scenario/zonal

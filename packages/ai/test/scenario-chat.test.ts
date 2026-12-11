@@ -321,7 +321,7 @@ describe("echoContent", () => {
 
 describe("the tools of scenario-chat-v4", () => {
   it("has the seven tools in a fixed order", () => {
-    expect(SCENARIO_CHAT_PROMPT_VERSION).toBe("scenario-chat-v8");
+    expect(SCENARIO_CHAT_PROMPT_VERSION).toBe("scenario-chat-v10");
     expect(SCENARIO_CHAT_TOOLS.map((tool) => tool.name)).toEqual([
       "find_events",
       "find_weather_forecasts",
@@ -331,6 +331,19 @@ describe("the tools of scenario-chat-v4", () => {
       "get_scenario_details",
       "ask_person",
     ]);
+  });
+
+  it("has no project delay scenario and no tracked projects (scenario-chat-v9)", () => {
+    expect(SCENARIO_CHAT_SYSTEM_PROMPT).not.toContain("project_delay");
+    expect(SCENARIO_CHAT_SYSTEM_PROMPT).not.toContain("tracked project");
+    expect(SCENARIO_CHAT_SYSTEM_PROMPT).toContain("this page has no project delay scenario");
+  });
+
+  it("asks for a plain title with no tags in parentheses (scenario-chat-v10)", () => {
+    expect(SCENARIO_CHAT_SYSTEM_PROMPT).toContain(
+      '"title": what fails, how much and for how long, in plain words',
+    );
+    expect(SCENARIO_CHAT_SYSTEM_PROMPT).toContain("No parentheses and no tags");
   });
 
   it("never asks for the conditions: the weather forecast gives them (scenario-chat-v8)", () => {

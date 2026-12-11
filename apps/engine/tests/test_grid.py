@@ -4,12 +4,19 @@ The expected numbers of the parity tests come from the reference project's own c
 (`risk/simulate.py` at `origin/main` bbee715), run with the same inputs and no database.
 """
 
+import numpy as np
 import pytest
 
 from engine.grid import dcflow, load_allocation
 from engine.grid.network import hosting_ranking, network, station_buses
 from engine.grid.places import resolve_place
-from engine.grid.plants import attached_plants
+from engine.grid.plants import (
+    FLEET_2026_MW,
+    REST_BUS,
+    attached_plants,
+    fleet_plants,
+    plant_names,
+)
 
 
 def _zeebrugge() -> int:
@@ -59,18 +66,18 @@ def test_substation_outage_is_fed_back_through_the_lower_voltage_network() -> No
         dcflow.FlowCase(disruption="substation_outage", bus_id=_zeebrugge(), backfeed=False)
     )
 
-    assert result.model_version == "dcflow-gridkit-v3"
-    assert result.baseline_overloaded_lines == 67
-    assert result.risk_overloaded_lines == 68
+    assert result.model_version == "dcflow-gridkit-v4"
+    assert result.baseline_overloaded_lines == 34
+    assert result.risk_overloaded_lines == 34
     assert result.islanded_substations == 8
     # backfeed-v1: the 25 MW of the Zeebrugge site can be fed from substations within 30 km.
     assert result.unserved_mw == 0.0
     assert result.value_of_lost_load == []
     assert "fed from substations within 30 km" in result.headline
-    assert upper.unserved_mw == 25.1
-    assert upper.unserved_mwh == 603.2
+    assert upper.unserved_mw == 25.2
+    assert upper.unserved_mwh == 604.2
     assert [(v.country, v.eur, v.voll_eur_mwh) for v in upper.value_of_lost_load] == [
-        ("BE", 9671788, 16033.0)
+        ("BE", 9687800, 16033.0)
     ]
     assert upper.value_of_lost_load[0].source
     assert len(result.lost_substations) == len(station_buses(_zeebrugge()) & set(network().idx))
@@ -80,20 +87,20 @@ def test_substation_outage_is_fed_back_through_the_lower_voltage_network() -> No
 def test_drogenbos_outage_leaves_load_that_backfeed_cannot_carry() -> None:
     result = dcflow.run(dcflow.FlowCase(disruption="substation_outage", bus_id=_drogenbos()))
 
-    assert result.unserved_mw == 492.4
-    assert result.unserved_mwh == 11818.4
-    assert [(v.country, v.eur) for v in result.value_of_lost_load] == [("BE", 189484208)]
-    assert "without it, 776 MW would be unserved" in result.headline
+    assert result.unserved_mw == 493.2
+    assert result.unserved_mwh == 11838.0
+    assert [(v.country, v.eur) for v in result.value_of_lost_load] == [("BE", 189797905)]
+    assert "without it, 778 MW would be unserved" in result.headline
 
 
 def test_plant_outage_is_replaced_in_merit_order() -> None:
     result = dcflow.run(dcflow.FlowCase(disruption="plant_outage", plant_name="DOEL 4"))
 
-    assert result.risk_overloaded_lines == 67
+    assert result.risk_overloaded_lines == 34
     assert result.new_overloads == []
     assert [(r.id, r.base_mw, r.risk_mw) for r in result.largest_flow_changes[:2]] == [
-        (11201, 369.8, 903.2),
-        (4639, -681.8, -374.1),
+        (11201, 374.9, 832.9),
+        (4639, -471.2, -164.2),
     ]
     assert result.lost_plants == ["DOEL 4"]
     assert result.unserved_mw == 0.0
@@ -119,8 +126,10 @@ def test_generation_trip_above_the_reference_incident() -> None:
     assert result.generation_trip is not None
     assert result.generation_trip.exceeds_reference_incident is True
     assert "lowest point 49.628 Hz after 16 s" in result.generation_trip.reason
-    assert result.risk_overloaded_lines == 69
-    assert [(r.id, r.risk_loading_pct) for r in result.new_overloads] == [(14839, 111.2)]
+    # v4: the Belgian units cover the trip, each up to its nominal power: no new overload.
+    assert result.risk_overloaded_lines == 34
+    assert result.new_overloads == []
+    assert result.shortage_mw == 0.0
     assert result.headline.startswith("3,500 MW lost at once")
 
 
@@ -156,10 +165,10 @@ def test_new_loads_and_winter_case_match_the_reference() -> None:
     # Belgian gas units with free capacity supply the new loads: no material new overload.
     assert loads.new_overloads == []
     assert [(r.id, r.base_mw, r.risk_mw) for r in loads.largest_flow_changes[:1]] == [
-        (4633, -200.1, -1100.1)
+        (4633, -132.7, -1030.8)
     ]
-    assert winter.baseline_overloaded_lines == 83
-    assert winter_rating.baseline_overloaded_lines == 73
+    assert winter.baseline_overloaded_lines == 54
+    assert winter_rating.baseline_overloaded_lines == 42
     assert winter.new_overloads == []
 
 
@@ -201,6 +210,77 @@ def test_stress_factors_change_demand_and_availability() -> None:
     assert by_name["demand_factor"].source == "request"
     assert by_name["availability_wind"].value == pytest.approx(0.011)
     assert all(a.source for a in by_name.values())
+
+
+def test_the_upper_limit_of_a_plant_is_its_nominal_power() -> None:
+    """`fleet-calibration-v2` (user decision, 2026-12-10): no plant has more capacity than its
+    nominal power, and the 2026 fleet that the list does not name is an entry of its own."""
+    fleet = fleet_plants()
+    assert all(p.mw <= p.nominal_mw for p in fleet)
+    assert attached_plants() == tuple(p for p in fleet if p.listed)
+    by_name = {p.name: p for p in fleet}
+    # v1 gave this 465 MW gas plant 823 MW.
+    assert (by_name["DROGENBOS TGV"].mw, by_name["DROGENBOS TGV"].nominal_mw) == (465.0, 465.0)
+    # A site with closed units: the capacity in service, and the list has 2,910 MW for Doel 1-4.
+    assert by_name["DOEL 4"].mw == 1038.0
+    # Closures: the list has more biomass than the 2026 fleet, so each plant is scaled down.
+    assert by_name["RODENHUIZE 4"].mw < by_name["RODENHUIZE 4"].nominal_mw
+    rest = by_name["Other gas units (BE)"]
+    assert (rest.listed, rest.bus, rest.mw) == (False, REST_BUS, 2797.0)
+    assert "Other gas units (BE)" not in plant_names()
+    # The fleet keeps the 2026 totals of each country and fuel.
+    for cc, fuels in FLEET_2026_MW.items():
+        for fuel, total in fuels.items():
+            group = [q for q in fleet if q.country == cc and q.fuel == fuel]
+            assert sum(q.mw for q in group) == pytest.approx(total, abs=0.05 * len(group) + 0.1)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        dcflow.FlowCase(),
+        dcflow.FlowCase(
+            disruption="generation_trip",
+            country="BE",
+            mw=3000,
+            conditions="high_demand",
+            live_load_mw={"DE": 72199, "FR": 67551, "NL": 17284},
+        ),
+        dcflow.FlowCase(disruption="plant_outage", plant_name="DOEL 4", conditions="low_wind"),
+        dcflow.FlowCase(disruption="substation_outage", bus_id=5103),
+        dcflow.FlowCase(disruption="interconnector_outage", interconnector="Nemo"),
+        dcflow.FlowCase(disruption="generation_trip", country="BE", mw=250000),
+    ],
+)
+def test_no_unit_runs_above_its_nominal_power(case: dcflow.FlowCase) -> None:
+    """`merit-order-response-v2`: in the baseline and in the risk case, each unit is at or below
+    its capacity in service, and the injections of the model add up to zero."""
+    capture: list[dcflow.FlowCapture] = []
+    dcflow.run(case, capture=capture)
+    cap = capture[0]
+    limit = np.array([p.mw for p in cap.d0.plants])
+    for d in (cap.d0, cap.d1):
+        assert float((d.out - limit).max()) <= 1e-6
+        assert float(d.out.min()) >= -1e-6
+        assert float((d.out + d.head - limit).max()) <= 1e-6
+    assert float(cap.d0.injections().sum()) == pytest.approx(0.0, abs=1e-3)
+    assert float(cap.inj1.sum()) == pytest.approx(0.0, abs=1e-3)
+
+
+def test_load_that_no_unit_can_supply_is_a_shortage() -> None:
+    """v1 raised every running unit above its limit. Now the load is not supplied."""
+    capture: list[dcflow.FlowCapture] = []
+    dcflow.run(dcflow.FlowCase(), capture=capture)
+    free = float(capture[0].d0.head.sum())  # the free capacity of all units of the model
+
+    fits = dcflow.run(dcflow.FlowCase(disruption="generation_trip", country="BE", mw=free - 500))
+    short = dcflow.run(dcflow.FlowCase(disruption="generation_trip", country="BE", mw=free + 800))
+
+    assert fits.shortage_mw == 0.0
+    assert "not supplied" not in fits.headline
+    assert short.shortage_mw == pytest.approx(800.0, abs=0.2)
+    assert short.baseline_shortage_mw == 0.0
+    assert "800 MW of load is not supplied" in short.headline
 
 
 @pytest.mark.parametrize(

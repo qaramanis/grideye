@@ -11,7 +11,6 @@ import {
   type PermitStage,
   RISK_CATEGORY_KEYS,
   type RiskCategory,
-  TRACKED_PROJECTS,
 } from "@grideye/shared";
 import { z } from "zod";
 import type { ClaudeClient, LlmEffort } from "./claude";
@@ -57,8 +56,8 @@ export const classificationSchema = z.object({
   relevanceReason: z.string(),
   categories: z.array(z.enum(RISK_CATEGORY_KEYS)),
   organizations: z.array(z.string()),
-  trackedProjects: z.array(z.string()),
-  otherProjects: z.array(z.string()),
+  /** Names of the grid projects that the item is about. */
+  projects: z.array(z.string()),
   placeName: z.string().nullable(),
   country: z.string().nullable(),
   /**
@@ -117,7 +116,6 @@ export interface ClassifyClient {
   classify(inputs: readonly ClassifyInput[]): Promise<ClassifyResult>;
 }
 
-const trackedKeys = new Set(TRACKED_PROJECTS.map((project) => project.key));
 const uniqueTrimmed = (values: readonly string[], max: number) =>
   [...new Set(values.map((value) => value.trim()).filter((value) => value !== ""))].slice(0, max);
 const orNull = (value: string | null) => (value && value.trim() !== "" ? value.trim() : null);
@@ -170,8 +168,7 @@ export function toClassification(item: ClassifiedItemOutput): Classification {
     relevanceReason: limitWords(item.relevance_reason, 40),
     categories: [...new Set(item.categories)].sort() as RiskCategory[],
     organizations: uniqueTrimmed(item.organizations, 12),
-    trackedProjects: uniqueTrimmed(item.tracked_projects, 10).filter((key) => trackedKeys.has(key)),
-    otherProjects: uniqueTrimmed(item.other_projects, 10),
+    projects: uniqueTrimmed(item.projects, 10),
     placeName: orNull(item.place_name),
     country: country && /^[A-Z]{2}$/.test(country) ? country : null,
     location: checkLocation(item.location),

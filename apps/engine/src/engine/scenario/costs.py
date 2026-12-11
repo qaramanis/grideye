@@ -18,7 +18,7 @@ Items, each with its formula, its inputs and its source:
   site, ACER median.
 * Grid-loss purchases (price shocks): Elia buys about 500 GWh a year to offset the losses on
   its 26-70 kV grid, spread evenly here over the 8,760 hours of a year. For each hour of the
-  scenario: the change of the Belgian day-ahead price in the market model (`zonal-pypsa-v1`) x
+  scenario: the change of the Belgian day-ahead price in the market model (`zonal-pypsa-v2`) x
   the loss energy of one hour. The model solves at most one week; a longer scenario uses the
   average change of the solved hours for its other hours, and a note says so.
 * Tariff effect: annuity of the one-off capex at the regulated return over the asset life,

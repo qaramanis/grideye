@@ -1,5 +1,5 @@
 // Scenario builder, server side (TASKS.md T6.6). The engine is stateless (CLAUDE.md §7): this module
-// reads the GRIDEYE data that a scenario needs (the event, the tracked projects, the stored load), sends
+// reads the GRIDEYE data that a scenario needs (the event, the stored load, the weather forecast), sends
 // it with the request to the engine, and stores each run in `sim_run`.
 // A scenario is interactive (a run takes less than a second), so the web server calls the engine
 // directly, not through the `engine` queue (user decision, 2026-12-09).
@@ -19,12 +19,11 @@ import {
   type ScenarioDrafter,
   toScenarioSpecs,
 } from "@grideye/ai";
-import { event, observation, project, series, simRun, weatherItem, weatherRun } from "@grideye/db";
+import { event, observation, series, simRun, weatherItem, weatherRun } from "@grideye/db";
 import {
   ENGINE_PATHS,
   type EventContext,
   type GridContext,
-  type ProjectKind,
   type Proposal,
   type ScenarioCheckResponse,
   type ScenarioDraftRequest,
@@ -34,7 +33,6 @@ import {
   type ScenarioRunRequest,
   type ScenarioRunResponse,
   type ScenarioSpec,
-  type TrackedProject,
   type ScenarioZonalRequest,
   type ZonalResponse,
 } from "@grideye/engine-client";
@@ -52,7 +50,6 @@ import {
   scenarioInputsSchema,
   scenarioRunAnswerSchema,
   scenarioRunListResponseSchema,
-  TRACKED_PROJECTS,
 } from "@grideye/shared";
 import { and, desc, eq, ilike, inArray, ne, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -199,69 +196,6 @@ async function loadEvent(eventId: string): Promise<LoadedEvent | null> {
       location_precision: row.precision,
     },
     note: { id: row.id, heading, point: usePoint ? "sent" : hasPoint ? "not_precise" : "none" },
-  };
-}
-
-/**
- * The engine kind of each tracked project, for the time when the registry has no rows (TASKS.md T3.2 is
- * open). The kind selects the illustrative budget of the delay cost (`delay-cost-v1`), so a wrong kind
- * gives a wrong order of magnitude. Remove this map when the registry seed exists.
- */
-const WATCHLIST_KIND: Record<string, ProjectKind> = {
-  "princess-elisabeth-island": "offshore_hub",
-  nautilus: "interconnector",
-  tritonlink: "interconnector",
-  suedostlink: "onshore_hvdc",
-};
-
-/** `project.type` of the registry (free text) to the four kinds that the engine knows. */
-function kindOfType(type: string): ProjectKind {
-  const low = type.toLowerCase();
-  if (low.includes("offshore")) return "offshore_hub";
-  if (low.includes("interconnector")) return "interconnector";
-  if (low.includes("hvdc")) return "onshore_hvdc";
-  return "onshore_line";
-}
-
-async function trackedProjects(): Promise<{
-  items: TrackedProject[];
-  origin: ScenarioInputs["projects"]["origin"];
-}> {
-  const rows = await getDb()
-    .select({
-      key: project.key,
-      name: project.name,
-      aliases: project.aliases,
-      type: project.type,
-      latitude: sql<number | null>`ST_Y(ST_Centroid(${project.geometry}))`,
-      longitude: sql<number | null>`ST_X(ST_Centroid(${project.geometry}))`,
-    })
-    .from(project)
-    .orderBy(project.key)
-    .limit(100);
-  if (rows.length > 0) {
-    return {
-      origin: "registry",
-      items: rows.map((row) => ({
-        key: cut(row.key, 100),
-        name: cut(row.name, 200),
-        kind: kindOfType(row.type),
-        terms: row.aliases.slice(0, 30),
-        lat: row.latitude,
-        lon: row.longitude,
-      })),
-    };
-  }
-  // No registry seed yet: only the names of the tracked projects. A project then has no place, so the
-  // engine cannot say that it is near an event.
-  return {
-    origin: "watchlist",
-    items: TRACKED_PROJECTS.map((item) => ({
-      key: item.key,
-      name: item.name,
-      kind: WATCHLIST_KIND[item.key] ?? "onshore_line",
-      terms: [],
-    })),
   };
 }
 
@@ -444,28 +378,23 @@ export async function loadWeatherStart(key: string): Promise<WeatherStart | null
 }
 
 async function draftWithRules(body: ScenarioDraftBody, place?: DraftPlace, start?: EventContext) {
-  const [loaded, projects] = await Promise.all([
-    body.eventId ? loadEvent(body.eventId) : null,
-    trackedProjects(),
-  ]);
+  const loaded = body.eventId ? await loadEvent(body.eventId) : null;
   if (body.eventId && !loaded) throw new EventNotFoundError("the event does not exist");
   const request: ScenarioDraftRequest = {
     text: body.text || null,
     event: loaded?.context ?? start ?? (place ? placeContext(place, body.text) : null),
-    projects: projects.items,
     limit: DRAFT_LIMIT,
   };
   const draft = await callEngine<ScenarioDraftResponse>(ENGINE_PATHS.scenarioDraft, request);
   const answer: ScenarioDraftAnswer = {
     inputs: {
       event: loaded?.note ?? null,
-      projects: { count: projects.items.length, origin: projects.origin },
       loadCountries: [],
     },
     draft,
     drafter: { by: "rules", note: null },
   };
-  return { answer, loaded, projects };
+  return { answer, loaded };
 }
 
 /**
@@ -512,7 +441,7 @@ function defaultSiteMw(draft: ScenarioDraftResponse): number {
 export async function draftScenariosWithClaude(
   body: ScenarioDraftBody,
 ): Promise<ScenarioDraftAnswer> {
-  const { answer, loaded, projects } = await draftWithRules(body);
+  const { answer, loaded } = await draftWithRules(body);
   const rules = (note: string): ScenarioDraftAnswer => ({
     ...answer,
     drafter: { by: "rules", note },
@@ -564,10 +493,7 @@ export async function draftScenariosWithClaude(
     defaultSiteMw: defaultSiteMw(answer.draft),
   });
   if (specs.length === 0) return rules(`Claude found no scenario: ${result.output.reasoning}`);
-  const check = await callEngine<ScenarioCheckResponse>(ENGINE_PATHS.scenarioCheck, {
-    specs,
-    projects: projects.items,
-  });
+  const check = await callEngine<ScenarioCheckResponse>(ENGINE_PATHS.scenarioCheck, { specs });
   if (check.proposals.length === 0) {
     const reason = check.refused[0]?.reason ?? "no valid draft";
     return rules(`The engine refused Claude's drafts (${reason}), so these are the rule drafts.`);
@@ -611,10 +537,8 @@ export async function followUpScenario(
  * a ScenarioRejectedError with the reason of the engine.
  */
 export async function checkScenarioSpec(spec: Record<string, unknown>): Promise<Proposal> {
-  const projects = await trackedProjects();
   const check = await callEngine<ScenarioCheckResponse>(ENGINE_PATHS.scenarioCheck, {
     specs: [spec],
-    projects: projects.items,
   });
   const proposal = check.proposals[0];
   if (!proposal) {
@@ -646,10 +570,9 @@ function marketHours(spec: Record<string, unknown>): number {
 
 export async function runScenario(body: ScenarioRunBody): Promise<ScenarioRunAnswer> {
   const eventId = typeof body.spec.event_id === "string" ? body.spec.event_id : null;
-  const [loaded, projects, weather] = await Promise.all([
+  const [loaded, weather] = await Promise.all([
     // An event that is gone does not stop the run: the result then has no evidence gate.
     eventId && UUID.test(eventId) ? loadEvent(eventId) : null,
-    trackedProjects(),
     // The weather forecast for the hours of the scenario. The market model of the run (a price
     // shock) and the market model of the panel (each other type) use this one forecast.
     zoneForecast(marketHours(body.spec)),
@@ -659,7 +582,6 @@ export async function runScenario(body: ScenarioRunBody): Promise<ScenarioRunAns
     spec: body.spec as ScenarioSpec,
     event: loaded?.context ?? null,
     grid,
-    projects: projects.items,
     weather,
   };
   // A price shock solves the market model inside the run (scenario-engine-v3): allow its time.
@@ -670,7 +592,6 @@ export async function runScenario(body: ScenarioRunBody): Promise<ScenarioRunAns
   );
   const inputs: ScenarioInputs = {
     event: loaded?.note ?? null,
-    projects: { count: projects.items.length, origin: projects.origin },
     loadCountries,
     loadAsOf,
   };
@@ -781,15 +702,35 @@ async function startZonalRow(runId: string, request: ScenarioRunRequest): Promis
 
 /** Stores the outputs of a started zonal run (startZonalRow) as succeeded. */
 async function finishZonalRow(zonalRunId: string, result: ZonalResponse): Promise<ZonalRunAnswer> {
-  await getDb()
-    .update(simRun)
-    .set({
-      outputs: result,
-      status: "succeeded",
-      engineVersion: result.engine_version ?? "unknown",
-      finishedAt: new Date(),
-    })
-    .where(eq(simRun.id, zonalRunId));
+  const engineVersion = result.engine_version ?? "unknown";
+  await getDb().transaction(async (tx) => {
+    // A row starts with the engine version "pending" and gets the real one here. When the same run was
+    // solved before on this engine version (the same scenario made again in the same hour, or "start
+    // again" of the panel), that older row has the unique key of `sim_run` (kind, input hash, engine
+    // version): the new solve replaces it. Without this the update fails and the run loses its market
+    // model.
+    const [started] = await tx
+      .select({ inputHash: simRun.inputHash })
+      .from(simRun)
+      .where(eq(simRun.id, zonalRunId))
+      .limit(1);
+    if (started) {
+      await tx
+        .delete(simRun)
+        .where(
+          and(
+            eq(simRun.kind, ZONAL_RUN_KIND),
+            eq(simRun.inputHash, started.inputHash),
+            eq(simRun.engineVersion, engineVersion),
+            ne(simRun.id, zonalRunId),
+          ),
+        );
+    }
+    await tx
+      .update(simRun)
+      .set({ outputs: result, status: "succeeded", engineVersion, finishedAt: new Date() })
+      .where(eq(simRun.id, zonalRunId));
+  });
   return { status: "succeeded", zonalRunId, error: null, result };
 }
 
@@ -855,7 +796,7 @@ export async function getZonalForRun(runId: string): Promise<ZonalRunAnswer> {
 
 const storedInputsSchema = z.object({ grideye: scenarioInputsSchema });
 
-// ─── Flow of every line of a run, for the live map (flow-field-v1) ──────────────────────────────
+// ─── Flow of every line of a run, for the live map (flow-field-v2) ──────────────────────────────
 
 /** `sim_run.kind` of the flow field of a scenario run (`POST /v1/scenario/flows`, since engine-0.9.0). */
 export const FLOW_FIELD_RUN_KIND = "scenario_flows";
@@ -863,7 +804,7 @@ export const FLOW_FIELD_RUN_KIND = "scenario_flows";
 const FLOW_FIELD_TIMEOUT_MS = 30_000;
 
 /**
- * The flow of every line of the grid model for a stored scenario run (`flow-field-v1`): the baseline and
+ * The flow of every line of the grid model for a stored scenario run (`flow-field-v2`): the baseline and
  * the risk case, the cut-off substations and the plants that change output. The live map draws it
  * (TASKS.md T7.15). The engine calculates it from the stored request of the run, so the case is the same
  * as the run; the answer is stored in `sim_run` and read from there the next time. `field` is null when
@@ -935,7 +876,7 @@ export async function getFlowFieldForRun(runId: string): Promise<MapFlowFieldAns
   }
   const field = mapFlowFieldSchema.safeParse(answer);
   if (!field.success) {
-    return { field: null, reason: "The engine answer is not a flow field (flow-field-v1)." };
+    return { field: null, reason: "The engine answer is not a flow field (flow-field-v2)." };
   }
   await db
     .insert(simRun)

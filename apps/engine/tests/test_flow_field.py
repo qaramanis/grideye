@@ -1,4 +1,4 @@
-"""Every line of the grid model for one scenario (`flow-field-v1`, POST /v1/scenario/flows)."""
+"""Every line of the grid model for one scenario (`flow-field-v2`, POST /v1/scenario/flows)."""
 
 from collections import Counter
 from collections.abc import Mapping
@@ -215,8 +215,13 @@ def test_substation_outage_gives_the_cut_off_load_and_the_backfeed() -> None:
     assert lost[0].risk_mw == 0.0
     assert lost[0].delta_mw == -lost[0].base_mw
     belgium = next(c for c in field.countries if c.country == "BE")
-    assert belgium.lost_mw == lost[0].base_mw
+    # fleet-calibration-v2: the units that the plant list does not name are at the load
+    # substations, so their part at Drogenbos is lost with the substation.
+    assert belgium.lost_mw > lost[0].base_mw
     assert belgium.up_mw + belgium.extra_import_mw == pytest.approx(belgium.lost_mw, abs=0.2)
+    rest = [p for p in field.plants if not p.listed]
+    assert rest
+    assert all(not p.lost and (p.lat, p.lon) == (0.0, 0.0) for p in rest)
 
 
 def test_generation_trip_shows_the_plants_that_replace_it() -> None:
@@ -225,7 +230,12 @@ def test_generation_trip_shows_the_plants_that_replace_it() -> None:
     assert field.plants
     assert all(not p.lost and p.delta_mw >= flow_field.PLANT_MIN_DELTA_MW for p in field.plants)
     assert all(p.risk_mw == pytest.approx(p.base_mw + p.delta_mw, abs=0.11) for p in field.plants)
+    # The upper limit of a plant is its nominal power (fleet-calibration-v2).
     assert all(p.risk_mw <= p.capacity_mw + 0.1 for p in field.plants)
+    assert all(p.capacity_mw <= p.nominal_mw + 0.1 for p in field.plants)
+    drogenbos = next(p for p in field.plants if p.name == "DROGENBOS TGV")
+    assert (drogenbos.nominal_mw, drogenbos.listed) == (465.0, True)
+    assert drogenbos.risk_mw <= 465.0
     assert [abs(p.delta_mw) for p in field.plants] == sorted(
         (abs(p.delta_mw) for p in field.plants), reverse=True
     )
@@ -241,12 +251,13 @@ def test_generation_trip_shows_the_plants_that_replace_it() -> None:
 
 
 def test_plant_list_has_a_limit_and_keeps_the_lost_plants() -> None:
-    large = flow_field.build(dcflow.FlowCase(disruption="generation_trip", country="BE", mw=6000))
+    # 12,000 MW is more than the free capacity of the Belgian units at their nominal power.
+    large = flow_field.build(dcflow.FlowCase(disruption="generation_trip", country="BE", mw=12000))
     assert len(large.plants) == flow_field.PLANT_LIMIT
     belgium = next(c for c in large.countries if c.country == "BE")
     assert belgium.extra_import_mw > 0
     # The countries count every plant, not only the plants of the list.
-    assert sum(c.up_mw for c in large.countries) == pytest.approx(6000.0, abs=1.0)
+    assert sum(c.up_mw for c in large.countries) == pytest.approx(12000.0, abs=1.0)
 
     winter = _field(
         {
@@ -309,11 +320,9 @@ def test_field_and_run_of_one_spec_agree() -> None:
     lines = run.outputs.overloaded_lines.value
     assert lines is not None
     assert [(line.id, line.loading_pct) for line in lines] == [
-        (14133, 154.2),
-        (3714, 140.3),
-        (9958, 138.8),
-        (14839, 138.2),
-        (4001, 114.0),
+        (14133, 136.9),
+        (9958, 135.5),
+        (3714, 133.5),
     ]
     assert run.load_flow is not None
     buses = {row.id: _key(row) for row in run.load_flow.new_overloads}
@@ -327,7 +336,7 @@ def test_field_and_run_of_one_spec_agree() -> None:
 
 
 def test_field_uses_the_weather_forecast_as_the_run_does() -> None:
-    """`weather-flow-v1`: a case with the conditions "normal" takes the forecast of the request,
+    """`weather-flow-v2`: a case with the conditions "normal" takes the forecast of the request,
     in the field as in the run. A named condition is the what-if and keeps the table."""
     forecast = zonal.WeatherForecast(
         start=datetime(2026, 12, 10, 0, tzinfo=UTC),
@@ -380,8 +389,8 @@ def test_http_flows(client: TestClient) -> None:
 
     assert body["data_origin"] == "model"
     assert body["engine_version"]
-    assert body["model_version"] == "flow-field-v1"
-    assert body["load_flow_version"] == "dcflow-gridkit-v3"
+    assert body["model_version"] == "flow-field-v2"
+    assert body["load_flow_version"] == "dcflow-gridkit-v4"
     assert (body["watch_pct"], body["overload_pct"]) == (70.0, 100.0)
     assert body["assumptions"]
     assert all(a["source"] for a in body["assumptions"])

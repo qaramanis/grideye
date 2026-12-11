@@ -47,7 +47,7 @@ export const mapScenarioQueries = {
       staleTime: Number.POSITIVE_INFINITY,
     }),
   /**
-   * The flow of every line of the grid model for one run (flow-field-v1). The first request makes the
+   * The flow of every line of the grid model for one run (flow-field-v2). The first request makes the
    * engine calculate it. An answer with a field does not change; an answer without one is asked again
    * later, because the engine can be back.
    */

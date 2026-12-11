@@ -1,7 +1,7 @@
-"""PyPSA zonal market model, solved per request (`zonal-pypsa-v1`, POST /v1/grid/zonal).
+"""PyPSA zonal market model, solved per request (`zonal-pypsa-v2`, POST /v1/grid/zonal).
 
 One node per country (BE, DE, NL, FR; Great Britain as an external market), the interconnectors
-between them, and the 2026 plant fleet of the engine (`fleet-calibration-v1`). PyPSA builds a
+between them, and the 2026 plant fleet of the engine (`fleet-calibration-v3`). PyPSA builds a
 linear optimal power flow for each hour of the period and HiGHS solves it: first the baseline,
 then the risk case. A 24-hour case solves in a few seconds, so it runs inside the request.
 
@@ -28,9 +28,21 @@ import numpy as np
 import pandas as pd  # type: ignore[import-untyped]
 from pydantic import BaseModel, ConfigDict, Field
 
-from engine.grid.dcflow import AVAILABILITY, CONDITION_AVAILABILITY, CONDITION_DEMAND, Conditions
+from engine.grid.dcflow import (
+    AVAILABILITY,
+    CONDITION_AVAILABILITY,
+    CONDITION_DEMAND,
+    Conditions,
+    battery_assumptions,
+)
 from engine.grid.network import network, station_buses
-from engine.grid.plants import FLEET_SOURCE, attached_plants
+from engine.grid.plants import (
+    BATTERY_FUEL,
+    FLEET_CALIBRATION_VERSION,
+    FLEET_SOURCE,
+    attached_plants,
+    fleet_plants,
+)
 from engine.models import (
     ILLUSTRATIVE_SCREENING_DEFAULT,
     SOURCE_REQUEST,
@@ -38,7 +50,15 @@ from engine.models import (
     EngineResponse,
 )
 
-ZONAL_VERSION = "zonal-pypsa-v1"
+#: v2 (engine-0.11.0): the batteries of each zone are a PyPSA storage unit (fleet-calibration-v3).
+ZONAL_VERSION = "zonal-pypsa-v2"
+#: Efficiency of one battery charge and of one discharge (inverter), so 0.955 x 0.955 = 0.91
+#: for a full cycle.
+BATTERY_EFFICIENCY = 0.955
+BATTERY_EFFICIENCY_SOURCE = (
+    "PyPSA technology-data (outputs/costs_2025.csv, 'battery inverter' efficiency 0.955), from the "
+    "Danish Energy Agency technology catalogue for energy storage (CC BY 4.0)"
+)
 ZONES = ("BE", "DE", "NL", "FR")
 ZONE_LABEL = {"BE": "Belgium", "DE": "Germany", "NL": "Netherlands", "FR": "France", "GB": "GB"}
 #: (key, from, to, MW, kind, label): rounded public capacities (same as apps/sim config).
@@ -89,7 +109,8 @@ UC_SOURCE = (
     "(Palmintier & Webster), linear relaxation"
 )
 UC_BLOCKS = 3
-#: Share of a thermal fleet that can run (planned outages, reserves), as physics.MAX_OUTPUT_SHARE.
+#: Share of a thermal fleet that can run at the same time (planned outages, reserves). It is a
+#: value for a fleet of many units: the limit of one unit is its nominal power (dcflow-gridkit-v5).
 MAX_OUTPUT_SHARE = 0.9
 VOLL_EUR_MWH = 3000.0
 GB_PRICE = 85.0
@@ -105,6 +126,7 @@ WRI_TO_MODEL = {
     "Hydro": "hydro",
     "Wind": "wind",
     "Solar": "solar",
+    BATTERY_FUEL: "battery",
 }
 DISPATCHABLE = ("nuclear", "coal", "gas", "oil")
 #: Hourly shape of the load (UTC, winter weekday in Central Europe, mean 1).
@@ -141,7 +163,7 @@ PROFILE_SOURCE = (
     "Typical hourly shapes: load of a winter weekday (mean 1), solar as a half sine from 06 to "
     "18 UTC (mean = availability), wind flat at its availability"
 )
-WEATHER_VERSION = "weather-drive-v1"
+WEATHER_VERSION = "weather-drive-v2"
 #: Load change for each degree colder (MW/degC): BE and DE from the GridEye forecast-v1 backtest
 #: (24 months, Energy-Charts load against Open-Meteo temperature); FR is RTE's published winter
 #: sensitivity (about 2,400 MW/degC); NL is scaled from BE by load (illustrative).
@@ -152,35 +174,105 @@ TEMP_SENSITIVITY_SOURCE = (
 )
 #: Temperature at which the typical load holds (annual mean, about 11 degC in the area).
 TYPICAL_TEMP_C = 11.0
-#: Wind fleet power curve on the 100 m wind speed: cut-in, rated, cut-out (m/s), and the fleet
-#: loss factor (wakes, availability). Solar: output = sunshine / 1000 W/m2 x performance ratio.
+#: Wind fleet power curve on the 100 m wind speed (user decision, 2026-12-10): no output below
+#: the cut-in speed of 3 m/s, and no output above the shutdown speed of 25 m/s. Between them: a
+#: cubic rise to the rated speed, then the rated output, times the fleet loss factor (wakes,
+#: availability).
 WIND_CUT_IN_MS, WIND_RATED_MS, WIND_CUT_OUT_MS, WIND_FLEET_FACTOR = 3.0, 12.5, 25.0, 0.85
+#: Solar (user decision, 2026-12-10): output = clear-sky output x (1 - 0.75 x C^3), where C is
+#: the cloud cover as a fraction (0 clear, 1 overcast). The formula of the person has the nominal
+#: power in the place of the clear-sky output; that gives the nominal power at night under a
+#: clear sky, so the reference here is the output under a clear sky at the height of the sun of
+#: the hour. The nominal power of a solar plant is its output at 1,000 W/m2.
+SOLAR_CLOUD_FACTOR = 0.75
+SOLAR_CLOUD_EXPONENT = 3.0
+SOLAR_NOMINAL_WM2 = 1000.0
+#: The older rule, for a request with no cloud cover: shortwave radiation / 1000 W/m2 x 0.8.
 SOLAR_PERFORMANCE_RATIO = 0.8
+#: The point of each zone, when the request gives no point: the points that the web asks the
+#: forecast for (`apps/web/lib/server/weather.ts`).
+ZONE_POINT: dict[str, tuple[float, float]] = {
+    "BE": (50.64, 4.67),
+    "DE": (51.1, 10.4),
+    "NL": (52.2, 5.5),
+    "FR": (46.6, 2.4),
+}
 WEATHER_RULE_SOURCE = (
-    "Generic wind power curve on the 100 m speed (cut-in 3, rated 12.5, cut-out 25 m/s, fleet "
-    "factor 0.85); solar output = shortwave radiation / 1000 W/m2 x 0.8; illustrative defaults"
+    "Wind: generic power curve on the 100 m speed, no output below the cut-in speed of 3 m/s and "
+    "above the shutdown speed of 25 m/s (rated at 12.5 m/s, fleet factor 0.85). Solar: nominal "
+    "power x the clear-sky share of the hour (Haurwitz clear-sky model at the height of the sun, "
+    "1,000 W/m2 = nominal power) x (1 - 0.75 x C^3), C = cloud cover fraction; a request with no "
+    "cloud cover uses shortwave radiation / 1000 W/m2 x 0.8. User decision of 2026-12-10"
 )
 
 
 def wind_cf(speed_ms: np.ndarray) -> np.ndarray:
+    """Wind output as a share of the nominal power: 0 below 3 m/s and above 25 m/s."""
     v = np.asarray(speed_ms, dtype=np.float64)
     ramp = (v**3 - WIND_CUT_IN_MS**3) / (WIND_RATED_MS**3 - WIND_CUT_IN_MS**3)
     cf = np.where(v < WIND_CUT_IN_MS, 0.0, np.where(v < WIND_RATED_MS, ramp, 1.0))
-    cf = np.where(v >= WIND_CUT_OUT_MS, 0.0, cf)
+    cf = np.where(v > WIND_CUT_OUT_MS, 0.0, cf)
     return np.clip(cf * WIND_FLEET_FACTOR, 0.0, 1.0)
 
 
 def solar_cf(ghi_wm2: np.ndarray) -> np.ndarray:
+    """The older solar rule, from the shortwave radiation (a request with no cloud cover)."""
     return np.clip(np.asarray(ghi_wm2, dtype=np.float64) / 1000.0 * SOLAR_PERFORMANCE_RATIO, 0, 1)
+
+
+def clear_sky_share(hours_utc: pd.DatetimeIndex, lat: float, lon: float) -> np.ndarray:
+    """Output of a solar plant under a clear sky, as a share of its nominal power, for each hour
+    that starts at `hours_utc` (UTC, the sun at the middle of the hour). Sun position: Spencer
+    (1971). Clear-sky global horizontal irradiance: Haurwitz (1945), 1098 x cos(z) x
+    exp(-0.057 / cos(z)) W/m2, where z is the zenith angle. 0 when the sun is down, at most 1."""
+    t = hours_utc + pd.Timedelta(minutes=30)
+    day = np.asarray(t.day_of_year, dtype=np.float64)
+    hour = np.asarray(t.hour, dtype=np.float64) + np.asarray(t.minute, dtype=np.float64) / 60.0
+    g = 2.0 * np.pi / 365.0 * (day - 1.0 + (hour - 12.0) / 24.0)
+    declination = (
+        0.006918
+        - 0.399912 * np.cos(g)
+        + 0.070257 * np.sin(g)
+        - 0.006758 * np.cos(2 * g)
+        + 0.000907 * np.sin(2 * g)
+        - 0.002697 * np.cos(3 * g)
+        + 0.00148 * np.sin(3 * g)
+    )
+    equation_of_time_min = 229.18 * (
+        0.000075
+        + 0.001868 * np.cos(g)
+        - 0.032077 * np.sin(g)
+        - 0.014615 * np.cos(2 * g)
+        - 0.040849 * np.sin(2 * g)
+    )
+    hour_angle = np.radians((hour * 60.0 + equation_of_time_min + 4.0 * lon) / 4.0 - 180.0)
+    phi = np.radians(lat)
+    cos_zenith = np.sin(phi) * np.sin(declination) + np.cos(phi) * np.cos(declination) * np.cos(
+        hour_angle
+    )
+    up = np.clip(cos_zenith, 0.0, None)
+    ghi = np.where(up > 0, 1098.0 * up * np.exp(-0.057 / np.maximum(up, 1e-6)), 0.0)
+    return np.clip(ghi / SOLAR_NOMINAL_WM2, 0.0, 1.0)
+
+
+def solar_cf_cloud(cloud_cover_pct: np.ndarray, clear_share: np.ndarray) -> np.ndarray:
+    """Solar output as a share of the nominal power: the clear-sky share x (1 - 0.75 x C^3),
+    with the cloud cover C as a fraction from 0 (clear) to 1 (overcast)."""
+    c = np.clip(np.asarray(cloud_cover_pct, dtype=np.float64) / 100.0, 0.0, 1.0)
+    share = np.asarray(clear_share, dtype=np.float64)
+    return np.clip(share * (1.0 - SOLAR_CLOUD_FACTOR * c**SOLAR_CLOUD_EXPONENT), 0.0, 1.0)
 
 
 LIMITATIONS = [
     "One node per country: no internal grid, so internal lines and substations do not limit "
-    "flows here. The DC load flow (dcflow-gridkit-v3) covers the internal grid.",
+    "flows here. The DC load flow (dcflow-gridkit-v5) covers the internal grid.",
     "Typical hourly profiles and a stated average load, not observed hours. The nightly PyPSA "
     "run of the GridEye app (apps/sim) uses the observed week.",
     "Great Britain is an external market at an assumed price.",
     "Prices are the marginal prices of the model, not forecasts of market prices.",
+    "Batteries (zonal-pypsa-v2): one storage unit for each zone, with the same charge at the start "
+    "and at the end of the period. ENTSO-E reports no batteries for FR and NL, so these zones have "
+    "none. Hydro, pumped storage included, has no energy limit.",
 ]
 
 logging.getLogger("pypsa").setLevel(logging.WARNING)
@@ -229,14 +321,64 @@ class ZoneWeather(_Model):
     temperature_c: list[float] = Field(min_length=1, max_length=168)
     wind_speed_100m_ms: list[float] = Field(min_length=1, max_length=168)
     shortwave_radiation_wm2: list[float] = Field(min_length=1, max_length=168)
+    # weather-drive-v2 (additive since engine-0.10.0)
+    cloud_cover_pct: list[float] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=168,
+        description=(
+            "Total cloud cover of each hour in % (0 clear, 100 overcast). When set, the solar "
+            "output is the clear-sky output x (1 - 0.75 x C^3). Else the shortwave radiation "
+            "gives it."
+        ),
+    )
+    latitude: float | None = Field(
+        default=None, ge=-90, le=90, description="The point of the forecast, for the sun height."
+    )
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+
+    def series_hours(self) -> int:
+        """The hours that every series of the zone covers."""
+        lengths = [
+            len(self.temperature_c),
+            len(self.wind_speed_100m_ms),
+            len(self.shortwave_radiation_wm2),
+        ]
+        if self.cloud_cover_pct is not None:
+            lengths.append(len(self.cloud_cover_pct))
+        return min(lengths)
+
+    def point(self) -> tuple[float, float] | None:
+        """Latitude and longitude of the forecast: the request, else the point of the zone."""
+        if self.latitude is not None and self.longitude is not None:
+            return self.latitude, self.longitude
+        return ZONE_POINT.get(self.zone.upper())
+
+    def solar_cf(self, hours_utc: pd.DatetimeIndex) -> np.ndarray:
+        """Solar output of each hour as a share of the nominal power (`weather-drive-v2`)."""
+        n = len(hours_utc)
+        point = self.point()
+        if self.cloud_cover_pct is not None and point is not None:
+            clear = clear_sky_share(hours_utc, point[0], point[1])
+            return solar_cf_cloud(np.asarray(self.cloud_cover_pct[:n]), clear)
+        return solar_cf(np.asarray(self.shortwave_radiation_wm2[:n]))
 
 
 class WeatherForecast(_Model):
-    """A weather forecast that drives load, wind and solar hour by hour (`weather-drive-v1`)."""
+    """A weather forecast that drives load, wind and solar hour by hour (`weather-drive-v2`)."""
 
     start: datetime = Field(description="UTC time of the first hour.")
     source: str = Field(min_length=1, max_length=300, description="Provider and model run.")
     zones: list[ZoneWeather] = Field(min_length=1, max_length=8)
+
+    def hours_utc(self, hours: int) -> pd.DatetimeIndex:
+        """The first `hours` hours of the forecast, as UTC times with no time zone."""
+        start = (
+            pd.Timestamp(self.start).tz_localize(None)
+            if self.start.tzinfo is None
+            else pd.Timestamp(self.start).tz_convert(None)
+        )
+        return pd.date_range(start.floor("h"), periods=hours, freq="h")
 
 
 class ZonalRequest(_Model):
@@ -299,7 +441,7 @@ class ZoneChange(_Model):
 
 
 class ZonalResult(_Model):
-    """Baseline against risk case of the zonal PyPSA model (`zonal-pypsa-v1`)."""
+    """Baseline against risk case of the zonal PyPSA model (`zonal-pypsa-v2`)."""
 
     model_version: str = ZONAL_VERSION
     solver: str = "HiGHS via PyPSA (linear optimal power flow, linearised unit commitment)"
@@ -309,7 +451,7 @@ class ZonalResult(_Model):
     )
     weather: str | None = Field(
         default=None,
-        description="The forecast that drove load, wind and solar (weather-drive-v1), if any.",
+        description="The forecast that drove load, wind and solar (weather-drive-v2), if any.",
     )
     solve_seconds: float
     applied: list[str]
@@ -413,14 +555,11 @@ def _build(req: ZonalRequest, ch: _Changes) -> Any:
 
     wx = {w.zone: w for w in req.weather.zones} if req.weather else {}
     hours = _hours(req)
-    start = (
-        pd.Timestamp(req.weather.start).tz_localize(None)
-        if req.weather and req.weather.start.tzinfo is None
-        else pd.Timestamp(req.weather.start).tz_convert(None)
+    idx = (
+        req.weather.hours_utc(hours)
         if req.weather
-        else pd.Timestamp("2026-01-12")
+        else pd.date_range(pd.Timestamp("2026-01-12"), periods=hours, freq="h")
     )
-    idx = pd.date_range(start.floor("h"), periods=hours, freq="h")
     hod = np.asarray(idx.hour, dtype=np.int64)
     base_avail = _availability(req.conditions, {})
     shape = LOAD_SHAPE[hod]
@@ -438,6 +577,7 @@ def _build(req: ZonalRequest, ch: _Changes) -> Any:
         "hydro",
         "biomass",
         "other",
+        "battery",
         *DISPATCHABLE,
     ):
         n.add("Carrier", carrier)
@@ -446,12 +586,17 @@ def _build(req: ZonalRequest, ch: _Changes) -> Any:
     for fuel, add in ch.fuel_add.items():
         cost[fuel] = max(0.0, cost[fuel] + add)
     fleet: dict[tuple[str, str], list[tuple[str, float]]] = {}
-    for p in attached_plants():
+    battery_mwh: dict[str, float] = {}
+    # The whole 2026 fleet: the plants of the list at their nominal power or below it, and the
+    # units that the list does not name (fleet-calibration-v3).
+    for p in fleet_plants():
         if p.country not in ZONES or p.name in ch.plants_out or p.mw <= 0:
             continue
         model_fuel = WRI_TO_MODEL.get(p.fuel)
         if model_fuel:
             fleet.setdefault((p.country, model_fuel), []).append((p.name, p.mw))
+        if p.fuel == BATTERY_FUEL:
+            battery_mwh[p.country] = battery_mwh.get(p.country, 0.0) + p.energy_mwh
     avail_model = {WRI_TO_MODEL.get(k, k): v for k, v in ch.avail.items()}
     for z in ZONES:
         n.add("Bus", z, carrier="AC")
@@ -494,7 +639,7 @@ def _build(req: ZonalRequest, ch: _Changes) -> Any:
                 raw = (
                     wind_cf(np.asarray(w.wind_speed_100m_ms[:hours]))
                     if fuel == "wind"
-                    else solar_cf(np.asarray(w.shortwave_radiation_wm2[:hours]))
+                    else w.solar_cf(idx)
                 )
                 prof = np.clip(raw * scale, 0.0, 1.0)
             n.add(
@@ -505,6 +650,22 @@ def _build(req: ZonalRequest, ch: _Changes) -> Any:
                 p_nom=cap,
                 p_max_pu=pd.Series(prof, index=idx),
                 marginal_cost=cost.get(fuel, 0.0),
+            )
+        battery_mw = sum(mw for _, mw in fleet.get((z, "battery"), []))
+        if battery_mw > 0 and battery_mwh.get(z, 0.0) > 0:
+            # zonal-pypsa-v2: the batteries of the zone charge and discharge where the solve
+            # finds it best, with the same charge at the start and at the end of the period.
+            n.add(
+                "StorageUnit",
+                f"{z} battery",
+                bus=z,
+                carrier="battery",
+                p_nom=battery_mw,
+                max_hours=battery_mwh[z] / battery_mw,
+                efficiency_store=BATTERY_EFFICIENCY,
+                efficiency_dispatch=BATTERY_EFFICIENCY,
+                cyclic_state_of_charge=True,
+                marginal_cost=0.0,
             )
         for fuel in DISPATCHABLE:
             units = sorted(fleet.get((z, fuel), []), key=lambda u: -u[1])
@@ -571,10 +732,7 @@ def _hours(req: ZonalRequest) -> int:
     """The hours of the run: the request, cut to the shortest forecast series."""
     if not req.weather:
         return req.hours
-    shortest = min(
-        min(len(w.temperature_c), len(w.wind_speed_100m_ms), len(w.shortwave_radiation_wm2))
-        for w in req.weather.zones
-    )
+    shortest = min(w.series_hours() for w in req.weather.zones)
     return max(1, min(req.hours, shortest))
 
 
@@ -600,6 +758,11 @@ def _case(n: Any) -> ZonalCase:
     for z in ZONES:
         cols = n.generators.index[n.generators.bus == z]
         by = gen[cols].T.groupby(carrier[cols]).sum().T.sum()
+        stores = n.storage_units.index[n.storage_units.bus == z]
+        if len(stores):
+            # Net output of the batteries over the period: discharge minus charge (the losses).
+            by = by.copy()
+            by["battery"] = float(n.storage_units_t.p[stores].to_numpy().sum())
         loads = n.loads.index[n.loads.bus == z]
         load_h = n.loads_t.p_set[loads].sum(axis=1)
         shed = float(by.get("shed", 0.0))
@@ -723,7 +886,14 @@ def run(req: ZonalRequest) -> ZonalResult:
 def assumptions(req: ZonalRequest) -> list[Assumption]:
     out = [
         Assumption(name="zonal_model", value=ZONAL_VERSION, source="PyPSA 1.4 + HiGHS"),
-        Assumption(name="plant_fleet", value="fleet-calibration-v1", source=FLEET_SOURCE),
+        Assumption(name="plant_fleet", value=FLEET_CALIBRATION_VERSION, source=FLEET_SOURCE),
+        *[a for a in battery_assumptions() if a.name != "battery_response"],
+        Assumption(
+            name="battery_efficiency",
+            value=BATTERY_EFFICIENCY,
+            unit="per charge and per discharge",
+            source=BATTERY_EFFICIENCY_SOURCE,
+        ),
         Assumption(name="marginal_costs", value="fuel + CO2 at 75 EUR/t", source=COST_SOURCE),
         Assumption(name="unit_commitment", value="clustered, linearised", source=UC_SOURCE),
         Assumption(name="interconnectors", value="rounded public capacities", source=LINK_SOURCE),
@@ -772,7 +942,7 @@ def plants_at(bus_id: int) -> list[str]:
 
 
 class ZonalResponse(EngineResponse):
-    """Response of POST /v1/grid/zonal and POST /v1/scenario/zonal (`zonal-pypsa-v1`)."""
+    """Response of POST /v1/grid/zonal and POST /v1/scenario/zonal (`zonal-pypsa-v2`)."""
 
     result: ZonalResult | None = Field(
         description="Null when the scenario type has no effect on the zonal market model."

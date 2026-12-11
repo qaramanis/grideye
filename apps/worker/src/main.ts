@@ -18,6 +18,7 @@ import { syncSchedules } from "./ingest/schedule";
 import { applyPipelinePaused, isPipelinePaused } from "./ingest/settings";
 import { createLogger } from "./logger";
 import { createNotifyHandler } from "./notify";
+import { createEmailAdapter } from "./notify/email";
 import { createSlackAdapter } from "./notify/slack";
 import { createTeamsAdapter } from "./notify/teams";
 import { createQueues, createWorkers } from "./queues";
@@ -67,6 +68,15 @@ const context: AppContext = {
   notifiers: [
     ...(env.SLACK_WEBHOOK_URL ? [createSlackAdapter({ webhookUrl: env.SLACK_WEBHOOK_URL })] : []),
     ...(env.TEAMS_WEBHOOK_URL ? [createTeamsAdapter({ webhookUrl: env.TEAMS_WEBHOOK_URL })] : []),
+    ...(env.SMTP_URL && env.ALERT_EMAIL_FROM && env.ALERT_EMAIL_TO
+      ? [
+          createEmailAdapter({
+            url: env.SMTP_URL,
+            from: env.ALERT_EMAIL_FROM,
+            to: env.ALERT_EMAIL_TO,
+          }),
+        ]
+      : []),
   ],
 };
 

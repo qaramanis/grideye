@@ -1,6 +1,6 @@
 # GRIDEYE — European Historical Risk Scenarios & Elia Group Reference Library
 
-_Companion document to [HACKRALLY.md](./HACKRALLY.md), [TASKS.md](./TASKS.md), and [data/reference/LICENCES.md](../data/reference/LICENCES.md)._
+_Companion document to [TASKS.md](./TASKS.md) and [data/reference/LICENCES.md](../data/reference/LICENCES.md)._
 
 This document compiles **15 documented European transmission-grid and infrastructure risk incidents** across **6 risk domains** — plus **7-year empirical weather return rates (2020–2026)** and **recent Nov–Dec 2026 Belgian grid extremes** extracted directly from our downloaded datasets (`data/reference/` and `data/raw/`).
 

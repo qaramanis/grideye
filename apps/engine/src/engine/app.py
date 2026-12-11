@@ -139,7 +139,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
-    # Every line of the grid model for the map (flow-field-v1): the two load flows of the run.
+    # Every line of the grid model for the map (flow-field-v2): the two load flows of the run.
     @app.post(
         "/v1/scenario/flows",
         tags=["scenario"],

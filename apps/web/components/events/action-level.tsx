@@ -32,7 +32,7 @@ export const ACTION_GROUPS: Record<
     label: "Act now",
     hint: "Directly concerns Elia or 50Hertz",
     definition:
-      "A new fact that directly concerns Elia or 50Hertz: their assets, sites or tracked projects, or the grid and the supply in Belgium or in the 50Hertz area. Level 3 of 3, from the Claude classification. It is not a probability.",
+      "A new fact that directly concerns Elia or 50Hertz: their assets, sites or projects, or the grid and the supply in Belgium or in the 50Hertz area. Level 3 of 3, from the Claude classification. It is not a probability.",
     dotClassName: "bg-critical",
     minLevel: 3,
   },

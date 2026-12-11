@@ -287,7 +287,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -532,7 +532,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -908,7 +908,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -1099,7 +1099,7 @@
             "type": "array"
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -2028,7 +2028,7 @@
             "$ref": "#/components/schemas/RiskDelta"
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -2372,7 +2372,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -2855,7 +2855,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -3221,11 +3221,17 @@
       },
       "LoadFlowResult": {
         "additionalProperties": false,
-        "description": "Result of `dcflow-gridkit-v3`: the baseline against the risk case.",
+        "description": "Result of `dcflow-gridkit-v4`: the baseline against the risk case.",
         "properties": {
           "baseline_overloaded_lines": {
             "title": "Baseline Overloaded Lines",
             "type": "integer"
+          },
+          "baseline_shortage_mw": {
+            "default": 0.0,
+            "description": "The same for the baseline (MW).",
+            "title": "Baseline Shortage Mw",
+            "type": "number"
           },
           "conditions": {
             "enum": [
@@ -3331,12 +3337,12 @@
             "type": "array"
           },
           "method": {
-            "default": "Two DC load flows on the GridKit model: the baseline without the disruption and the risk case with it. Dispatch in merit order with imports from neighbours, load capped by the branch ratings, backfeed of cut-off load within 30 km, winter ratings in winter cases. Loading = |flow| / typical thermal rating. Model output for screening: real ratings, topology changes and remedial actions of the control room are not modelled.",
+            "default": "Two DC load flows on the GridKit model: the baseline without the disruption and the risk case with it. Dispatch in merit order with imports from neighbours, each unit up to its nominal power, load capped by the branch ratings, backfeed of cut-off load within 30 km, winter ratings in winter cases. Loading = |flow| / typical thermal rating. Model output for screening: real ratings, topology changes and remedial actions of the control room are not modelled.",
             "title": "Method",
             "type": "string"
           },
           "model_version": {
-            "default": "dcflow-gridkit-v3",
+            "default": "dcflow-gridkit-v4",
             "title": "Model Version",
             "type": "string"
           },
@@ -3374,6 +3380,12 @@
           "risk_overloaded_lines": {
             "title": "Risk Overloaded Lines",
             "type": "integer"
+          },
+          "shortage_mw": {
+            "default": 0.0,
+            "description": "Load of the risk case that no unit of the model can supply, because every unit is at its nominal power (MW). It is not in unserved_mw, which is the cut-off load.",
+            "title": "Shortage Mw",
+            "type": "number"
           },
           "unserved_mw": {
             "title": "Unserved Mw",
@@ -3414,7 +3426,7 @@
                 "type": "null"
               }
             ],
-            "description": "The weather forecast that set wind, solar and the temperature effect on the load (weather-flow-v1), or null: the annual table and the conditions.",
+            "description": "The weather forecast that set wind, solar and the temperature effect on the load (weather-flow-v2), or null: the annual table and the conditions.",
             "title": "Weather"
           }
         },
@@ -3804,7 +3816,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -4401,7 +4413,7 @@
       },
       "OutageParams": {
         "additionalProperties": false,
-        "description": "The inputs of one disruption of the DC load flow (`dcflow-gridkit-v3`).",
+        "description": "The inputs of one disruption of the DC load flow (`dcflow-gridkit-v4`).",
         "properties": {
           "bus_id": {
             "anyOf": [
@@ -4756,7 +4768,7 @@
             "type": "number"
           },
           "capacity_mw": {
-            "description": "Installed capacity in the model (fleet of 2026).",
+            "description": "Capacity in service in 2026 (MW): the upper limit of its output, never above nominal_mw.",
             "title": "Capacity Mw",
             "type": "number"
           },
@@ -4778,6 +4790,12 @@
             "title": "Lat",
             "type": "number"
           },
+          "listed": {
+            "default": true,
+            "description": "False: the units of the 2026 fleet of this country and fuel that the plant list does not name. They are at the load substations of the country, so the row has no position (lat and lon are 0) and no mark on a map.",
+            "title": "Listed",
+            "type": "boolean"
+          },
           "lon": {
             "title": "Lon",
             "type": "number"
@@ -4790,6 +4808,12 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "nominal_mw": {
+            "default": 0.0,
+            "description": "Nominal power of the plant in the plant list (MW).",
+            "title": "Nominal Mw",
+            "type": "number"
           },
           "risk_mw": {
             "title": "Risk Mw",
@@ -6297,7 +6321,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -6542,7 +6566,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -6661,7 +6685,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -6713,7 +6737,7 @@
       },
       "ScenarioFlowFieldResponse": {
         "additionalProperties": false,
-        "description": "Response of POST /v1/scenario/flows (`flow-field-v1`): the baseline against the risk\ncase on every line of the grid model, with the substations and the plants that change.",
+        "description": "Response of POST /v1/scenario/flows (`flow-field-v2`): the baseline against the risk\ncase on every line of the grid model, with the substations and the plants that change.",
         "properties": {
           "assumptions": {
             "description": "Every input value that the result depends on, each with its source.",
@@ -6755,7 +6779,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -6771,7 +6795,7 @@
             "$ref": "#/components/schemas/FlowLines"
           },
           "load_flow_version": {
-            "default": "dcflow-gridkit-v3",
+            "default": "dcflow-gridkit-v4",
             "title": "Load Flow Version",
             "type": "string"
           },
@@ -6787,7 +6811,7 @@
             "description": "The link or border of an interconnector outage. Null for the other cases."
           },
           "model_version": {
-            "default": "flow-field-v1",
+            "default": "flow-field-v2",
             "title": "Model Version",
             "type": "string"
           },
@@ -6827,7 +6851,7 @@
                 "type": "null"
               }
             ],
-            "description": "The weather forecast that set wind, solar and the temperature effect on the load (weather-flow-v1), or null: the annual table and the conditions. A run that an engine before engine-0.8.0 stored did not use the forecast: its rows then differ from this field.",
+            "description": "The weather forecast that set wind, solar and the temperature effect on the load (weather-flow-v2), or null: the annual table and the conditions. A run that an engine before engine-0.8.0 stored did not use the forecast: its rows then differ from this field.",
             "title": "Weather"
           }
         },
@@ -6915,7 +6939,7 @@
                 "type": "null"
               }
             ],
-            "description": "Hourly weather forecast for the hours of the scenario (weather-drive-v1). The market model uses it: in the run for a price or policy shock, and on POST /v1/scenario/zonal. Since engine-0.8.0 the DC load flow of an outage or a large load with the conditions 'normal' also uses it: the mean over the hours (weather-flow-v1)."
+            "description": "Hourly weather forecast for the hours of the scenario (weather-drive-v2). The market model uses it: in the run for a price or policy shock, and on POST /v1/scenario/zonal. Since engine-0.8.0 the DC load flow of an outage or a large load with the conditions 'normal' also uses it: the mean over the hours (weather-flow-v2)."
           }
         },
         "required": [
@@ -7001,7 +7025,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -7218,7 +7242,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -7364,7 +7388,7 @@
                 "type": "null"
               }
             ],
-            "description": "Hourly weather forecast for the hours of the scenario (weather-drive-v1). The market model uses it: in the run for a price or policy shock, and on POST /v1/scenario/zonal. Since engine-0.8.0 the DC load flow of an outage or a large load with the conditions 'normal' also uses it: the mean over the hours (weather-flow-v1)."
+            "description": "Hourly weather forecast for the hours of the scenario (weather-drive-v2). The market model uses it: in the run for a price or policy shock, and on POST /v1/scenario/zonal. Since engine-0.8.0 the DC load flow of an outage or a large load with the conditions 'normal' also uses it: the mean over the hours (weather-flow-v2)."
           }
         },
         "required": [
@@ -7406,7 +7430,7 @@
             ]
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -7550,7 +7574,7 @@
       },
       "ScenarioZonalRequest": {
         "additionalProperties": false,
-        "description": "Input of POST /v1/scenario/zonal: the body of /v1/scenario/run, with its optional\nhourly weather forecast (`weather-drive-v1`).",
+        "description": "Input of POST /v1/scenario/zonal: the body of /v1/scenario/run, with its optional\nhourly weather forecast (`weather-drive-v2`).",
         "properties": {
           "event": {
             "anyOf": [
@@ -7617,7 +7641,7 @@
                 "type": "null"
               }
             ],
-            "description": "Hourly weather forecast for the hours of the scenario (weather-drive-v1). The market model uses it: in the run for a price or policy shock, and on POST /v1/scenario/zonal. Since engine-0.8.0 the DC load flow of an outage or a large load with the conditions 'normal' also uses it: the mean over the hours (weather-flow-v1)."
+            "description": "Hourly weather forecast for the hours of the scenario (weather-drive-v2). The market model uses it: in the run for a price or policy shock, and on POST /v1/scenario/zonal. Since engine-0.8.0 the DC load flow of an outage or a large load with the conditions 'normal' also uses it: the mean over the hours (weather-flow-v2)."
           }
         },
         "required": [
@@ -8250,7 +8274,7 @@
             "type": "number"
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -9123,7 +9147,7 @@
             "type": "object"
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -9216,7 +9240,7 @@
       },
       "WeatherForecast": {
         "additionalProperties": false,
-        "description": "A weather forecast that drives load, wind and solar hour by hour (`weather-drive-v1`).",
+        "description": "A weather forecast that drives load, wind and solar hour by hour (`weather-drive-v2`).",
         "properties": {
           "source": {
             "description": "Provider and model run.",
@@ -9767,7 +9791,7 @@
             "type": "string"
           },
           "engine_version": {
-            "default": "engine-0.9.0",
+            "default": "engine-0.10.0",
             "description": "Version of the engine that made this result.",
             "title": "Engine Version",
             "type": "string"
@@ -9896,7 +9920,7 @@
                 "type": "null"
               }
             ],
-            "description": "The forecast that drove load, wind and solar (weather-drive-v1), if any.",
+            "description": "The forecast that drove load, wind and solar (weather-drive-v2), if any.",
             "title": "Weather"
           }
         },
@@ -10072,6 +10096,50 @@
         "additionalProperties": false,
         "description": "Hourly weather forecast of one zone, from the start hour on (one value for each hour).",
         "properties": {
+          "cloud_cover_pct": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "maxItems": 168,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total cloud cover of each hour in % (0 clear, 100 overcast). When set, the solar output is the clear-sky output x (1 - 0.75 x C^3). Else the shortwave radiation gives it.",
+            "title": "Cloud Cover Pct"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": -90.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The point of the forecast, for the sun height.",
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "maximum": 180.0,
+                "minimum": -180.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
           "shortwave_radiation_wm2": {
             "items": {
               "type": "number"
@@ -10120,7 +10188,7 @@
   "info": {
     "description": "Stateless simulations over HTTP: delay, finance, grid screening, scenarios and scenario reports. Results are model output (data_origin: model).",
     "title": "GRIDEYE engine",
-    "version": "engine-0.9.0"
+    "version": "engine-0.10.0"
   },
   "openapi": "3.1.0",
   "paths": {

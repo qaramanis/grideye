@@ -10,7 +10,8 @@ plain white page.
 
 Fonts: Montserrat (SIL Open Font License 1.1, see fonts/OFL.txt), Latin subset.
 Map outlines: Natural Earth 1:50m via world-atlas (public domain).
-Logo: assets/client-logo.png, the Elia Group logo that the team supplied (assets/README.md).
+Logos: assets/grideye-logo.svg, the GridEye logo at the top left of page 1, and
+assets/client-logo.png, the Elia Group logo that the team supplied (assets/README.md).
 """
 
 from __future__ import annotations
@@ -64,13 +65,9 @@ TAG_COLOUR: dict[str, Rgb] = {
     "model": VIOLET,
 }
 
-LOGO_SVG = (
-    b'<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">'
-    b'<rect width="64" height="64" rx="12" fill="#394D55"/>'
-    b'<path d="M8 32 Q32 10 56 32 Q32 54 8 32Z" fill="#EAF6F5"/>'
-    b'<circle cx="32" cy="32" r="10" fill="#F36410"/>'
-    b'<circle cx="32" cy="32" r="4" fill="#394D55"/></svg>'
-)
+# The GridEye logo, the same file as apps/web/public/brand/grideye-logo.svg (assets/README.md).
+# fpdf2 does not read <title> and logs a warning for it, so the title goes before the PDF gets it.
+LOGO_SVG = re.sub(rb"<title>.*?</title>", b"", (HERE / "assets" / "grideye-logo.svg").read_bytes())
 
 Json = dict[str, Any]
 Box = tuple[float, float, float, float]

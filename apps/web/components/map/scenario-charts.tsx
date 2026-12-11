@@ -7,7 +7,7 @@
 // Violet is the model output; grey is the baseline that it is compared with. Each chart has its unit on
 // the axis and a text for a screen reader.
 import { inSteps, type PlaybackClock, usePlayback } from "./playback";
-import { formatEur, formatHour, formatSeconds } from "./scenario-format";
+import { formatCount, formatEur, formatSeconds } from "./scenario-format";
 
 const W = 312;
 const H = 132;
@@ -18,6 +18,23 @@ const INNER_H = H - PAD.top - PAD.bottom;
 const CURSOR_STEPS = 240;
 
 const AXIS = "fill-muted-foreground text-[10px] tabular-nums";
+
+/**
+ * The values of an axis from `low` to `high`: round numbers (1, 2 or 5 times a power of ten), about
+ * `count` steps apart, so that a person can read a value between two lines.
+ */
+export function axisTicks(low: number, high: number, count = 3): number[] {
+  const raw = (high - low) / Math.max(1, count);
+  if (!(raw > 0)) return [low];
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const n = raw / power;
+  const step = (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * power;
+  const ticks: number[] = [];
+  for (let tick = Math.ceil(low / step) * step; tick <= high + 1e-9; tick += step) {
+    ticks.push(Number(tick.toFixed(6)));
+  }
+  return ticks;
+}
 
 function path(points: [number, number][]): string {
   return points
@@ -211,17 +228,17 @@ export function PriceChart({
 
   return (
     <figure className="m-0">
-      <div className="flex items-baseline justify-between gap-2 text-xs">
+      {/* One line: the time of the hour is on the timeline of the map, under the chart. */}
+      <div className="flex items-baseline justify-between gap-3 text-xs leading-5">
         <span className="shrink-0 text-muted-foreground">{zoneName} · EUR/MWh</span>
         {hour !== null ? (
-          <span className="truncate font-semibold text-foreground tabular-nums">
+          <span className="shrink-0 font-semibold whitespace-nowrap text-foreground tabular-nums">
             {formatEur(now)}
             <span className="font-normal text-muted-foreground">
               {" "}
               {Math.abs(change) >= 0.05
                 ? `(${change > 0 ? "+" : "−"}${formatEur(Math.abs(change)).replace("EUR ", "")})`
                 : "(no change)"}
-              {times[at] ? ` · ${formatHour(times[at]).replace(" UTC", "")}` : ` · hour ${at + 1}`}
             </span>
           </span>
         ) : null}
@@ -232,7 +249,7 @@ export function PriceChart({
         aria-label={`Hourly price in ${zoneName} over ${hours} hours: mean ${formatEur(mean(risk))} per MWh in the risk case, ${formatEur(mean(base))} per MWh in the baseline.`}
         className="mt-1 block w-full"
       >
-        {[high, (high + low) / 2, low].map((tick) => (
+        {axisTicks(low, high).map((tick) => (
           <g key={tick}>
             <line
               x1={PAD.left}
@@ -243,7 +260,7 @@ export function PriceChart({
               strokeDasharray="2 3"
             />
             <text x={PAD.left - 5} y={y(tick) + 3} textAnchor="end" className={AXIS}>
-              {Math.round(tick)}
+              {formatCount(tick)}
             </text>
           </g>
         ))}

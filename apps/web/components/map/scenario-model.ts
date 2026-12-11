@@ -6,7 +6,7 @@
 //   flows      the new steady state after the reserves: the risk case of the load flow
 //   market     the hours of the scenario: the zonal market model (`zonal-pypsa-v1`), if it is stored
 //   result     the result with the ranked actions
-// This module turns the run, its flow field (`flow-field-v1`: the flow of every line), the grid model and
+// This module turns the run, its flow field (`flow-field-v2`: the flow of every line), the grid model and
 // the market model into what the map and the panel draw. Every grid number comes from the engine. This
 // module calculates no grid value: it picks the lines to show, finds the points for the marks, puts the
 // hourly border flows of a zone together, and writes the sentences. Without a flow field (an older
@@ -153,7 +153,11 @@ export type SimPlant = {
   fuel: string;
   country: string;
   point: Point;
+  /** False: units of the 2026 fleet that the plant list does not name. No place, no mark. */
+  placed: boolean;
   capacityMw: number;
+  /** The nominal power of the plant: the upper limit of its output. Null for an older field. */
+  nominalMw: number | null;
   baseMw: number;
   riskMw: number;
   deltaMw: number;
@@ -864,18 +868,25 @@ export function toSimulationScenario(
   const ranked = [...(field?.plants ?? [])].sort(
     (a, b) => Number(b.lost) - Number(a.lost) || Math.abs(b.delta_mw) - Math.abs(a.delta_mw),
   );
-  const plants: SimPlant[] = ranked.map((item, index) => ({
-    name: item.name,
-    fuel: item.fuel,
-    country: item.country,
-    point: [item.lon, item.lat],
-    capacityMw: item.capacity_mw,
-    baseMw: item.base_mw,
-    riskMw: item.risk_mw,
-    deltaMw: item.delta_mw,
-    lost: item.lost,
-    labelled: index < LABEL_MAX_PLANTS,
-  }));
+  let placedCount = 0;
+  const plants: SimPlant[] = ranked.map((item) => {
+    const placed = item.listed !== false;
+    if (placed) placedCount += 1;
+    return {
+      name: item.name,
+      fuel: item.fuel,
+      country: item.country,
+      point: [item.lon, item.lat],
+      placed,
+      capacityMw: item.capacity_mw,
+      nominalMw: item.nominal_mw ?? null,
+      baseMw: item.base_mw,
+      riskMw: item.risk_mw,
+      deltaMw: item.delta_mw,
+      lost: item.lost,
+      labelled: placed && placedCount <= LABEL_MAX_PLANTS,
+    };
+  });
 
   const sites = result.sites.map((site) => ({
     name: site.name,
@@ -1005,20 +1016,24 @@ export function toSimulationScenario(
       },
       plants: {
         type: "FeatureCollection",
-        features: plants.map((plant) => ({
-          type: "Feature",
-          geometry: { type: "Point", coordinates: plant.point },
-          properties: {
-            name: plant.name,
-            fuel: plant.fuel,
-            country: plant.country,
-            mw: plant.capacityMw,
-            base_mw: plant.baseMw,
-            risk_mw: plant.riskMw,
-            delta_mw: plant.deltaMw,
-            lost: plant.lost,
-          },
-        })),
+        // Only the plants with a place: the rest of the fleet is at the load substations.
+        features: plants
+          .filter((plant) => plant.placed)
+          .map((plant) => ({
+            type: "Feature",
+            geometry: { type: "Point", coordinates: plant.point },
+            properties: {
+              name: plant.name,
+              fuel: plant.fuel,
+              country: plant.country,
+              mw: plant.capacityMw,
+              nominal_mw: plant.nominalMw,
+              base_mw: plant.baseMw,
+              risk_mw: plant.riskMw,
+              delta_mw: plant.deltaMw,
+              lost: plant.lost,
+            },
+          })),
       },
     },
   };

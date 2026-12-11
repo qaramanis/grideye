@@ -1,7 +1,8 @@
-// Rule pre-filter `prefilter-v2` (CLAUDE.md §4 step 2.1, TASKS.md T2.0). No LLM.
+// Rule pre-filter `prefilter-v3` (CLAUDE.md §4 step 2.1, TASKS.md T2.0). No LLM.
 // It decides which articles go on to the clustering and to Claude. Only energy items pass: an article
-// needs a grid or energy word, a grid incident word, a tracked name or an official energy source. Most
-// general news fails here, so most articles never cost a token. A skipped article keeps its signals and its vector: it stays searchable.
+// needs a grid or energy word, a grid incident word, the name of Elia or 50Hertz, or an official energy
+// source. Most general news fails here, so most articles never cost a token. A skipped article keeps
+// its signals and its vector: it stays searchable.
 // The functions are pure. The enrich handler gives them the text, the source tier and the anchor result.
 import {
   matchGridContext,
@@ -17,7 +18,7 @@ import { PREFILTER } from "../config";
 
 /** The rule that let an article pass. */
 export type PassRule =
-  /** It names a tracked project, or 50Hertz or Elia. */
+  /** It names 50Hertz or Elia. */
   | "tracked_name"
   /** It reports a loss of electricity supply or a failure of grid equipment. */
   | "grid_incident"
@@ -51,8 +52,7 @@ export interface PrefilterSignals {
   gridTerms: string[];
   /** Words that report an outage or a failure of grid equipment. */
   incidentTerms: string[];
-  /** Keys of the tracked projects that the text names. */
-  projects: string[];
+  /** TSOs of Elia Group that the text names. */
   tsos: Tso[];
   places: PlaceHit[];
   sourceTier: number;
@@ -96,7 +96,7 @@ export function evaluateRules(input: PrefilterInput): PrefilterSignals {
   const hasCategory = categoryKeys.length > 0;
 
   let rule: PassRule | SkipReason;
-  if (watch.projects.length > 0 || watch.tsos.length > 0) rule = "tracked_name";
+  if (watch.tsos.length > 0) rule = "tracked_name";
   else if (incidentTerms.length > 0) rule = "grid_incident";
   // An official source needs one signal, not two. An item with no signal (an event notice, a text about
   // another sector) does not pass on its source alone.
@@ -118,7 +118,6 @@ export function evaluateRules(input: PrefilterInput): PrefilterSignals {
     categories,
     gridTerms,
     incidentTerms,
-    projects: watch.projects,
     tsos: watch.tsos,
     places,
     sourceTier: input.sourceTier,

@@ -164,7 +164,7 @@ export function wildfirePct(temp: number, rh: number, wind: number): number | nu
 // ─── Level: rules heatmap part B ────────────────────────────────────────────────────────────────
 
 type TimeBand = "<24h" | "1-3d" | "3-7d" | ">7d";
-const TIME_LABEL: Record<TimeBand, string> = {
+export const TIME_LABEL: Record<TimeBand, string> = {
   "<24h": "under 24 h",
   "1-3d": "1-3 days",
   "3-7d": "3-7 days",
@@ -193,17 +193,41 @@ export interface SopStep {
   level: string;
 }
 
-/** Level and channel from likelihood x ICS x validation x time (GridEye_Rules_Heatmap.xlsx, part B). */
-export function heatmapLevel(pct: number, ics: number, validation: string, hours: number) {
-  const likelihood = pct < 40 ? "< 40" : pct < 70 ? "40-69" : ">= 70";
-  const val =
-    validation === "confirmed" || validation === "reported"
-      ? "confirmed_or_reported"
-      : "unconfirmed";
+export const LIKELIHOOD_BANDS = ["< 40", "40-69", ">= 70"] as const;
+export type LikelihoodBand = (typeof LIKELIHOOD_BANDS)[number];
+
+export const likelihoodBand = (pct: number): LikelihoodBand =>
+  pct < 40 ? "< 40" : pct < 70 ? "40-69" : ">= 70";
+
+/** The validation column of part B: confirmed or reported, else unconfirmed. */
+export const validationColumn = (validation: string) =>
+  validation === "confirmed" || validation === "reported"
+    ? ("confirmed_or_reported" as const)
+    : ("unconfirmed" as const);
+
+/**
+ * One cell of part B of the rules heatmap: the level and the channel for a likelihood band, an ICS,
+ * a validation and the hours to the event. The weather forecast and the alert rule `alert-v1` read it.
+ */
+export function heatmapCell(
+  likelihood: LikelihoodBand,
+  ics: number,
+  validation: string,
+  hours: number,
+) {
+  const val = validationColumn(validation);
   const band = timeBand(hours);
   const cell = HEATMAP.get(`${likelihood}|${Math.min(3, Math.max(0, ics))}|${val}|${band}`);
   if (!cell)
     throw new Error(`rules heatmap has no cell for ${likelihood}, ICS ${ics}, ${val}, ${band}`);
+  return { level: cell.level, channel: cell.channel, validation: val, band };
+}
+
+/** Level and channel from likelihood x ICS x validation x time (GridEye_Rules_Heatmap.xlsx, part B). */
+export function heatmapLevel(pct: number, ics: number, validation: string, hours: number) {
+  const likelihood = likelihoodBand(pct);
+  const { level, channel, validation: val, band } = heatmapCell(likelihood, ics, validation, hours);
+  const cell = { level, channel };
   const steps: SopStep[] = [
     {
       rule: `Rules heatmap B: likelihood ${pct} (${likelihood}), ICS ${ics}, ${val.replaceAll("_", " ")}, ${TIME_LABEL[band]}`,

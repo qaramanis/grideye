@@ -107,6 +107,7 @@ export function createTeamsAdapter(options: {
 }): ChannelAdapter {
   return {
     channel: "teams",
+    kind: "chat",
     // A 202 answer means that the workflow took the request. A later failure of the workflow (for
     // example a deleted channel) shows only in the run history of the workflow.
     send: (message) =>

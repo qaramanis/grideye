@@ -15,8 +15,8 @@ GRIDEYE enhances situational awareness for large-scale transmission infrastructu
 |---|---|
 | **1. Daily Threat Brief** | Multilingual (`EN`, `NL`, `FR`, `DE`) executive briefing with bottom line, status (*Stay alert / Calm*), evidence labels (*confirmed / reported / unconfirmed*), distance to Elia HQ (Brussels) and 50Hertz HQ (Berlin), and linked sources. |
 | **2. Event & Hazard Alerting** | Likelihood & severity routing across physical, cyber/hybrid, permitting, opposition, and weather/grid hazards (icing, storms, wildfire, heat, cascade), with time-sensitive channel selection (call, WhatsApp, email, in-app) — **sandboxed by default** (`NOTIFY_MODE=sandbox`). |
-| **3. Case Tracking & Demonstration Agenda** | Security case timelines with automatic event attachment, severity & indicators, plus a 7-day forecast of public protests and assemblies near Brussels and Berlin offices with relevance scoring (institutional/public-registry data only; zero personal data). |
-| **4. Project Risk Radar & Corridor Siting** | Tracks Elia Group's flagship projects (**Princess Elisabeth Island**, **Ventilus / Gezelle**, **Boucle du Hainaut**, **Nautilus**, **TritonLink**, **SuedOstLink**) with multilingual 8-category risk taxonomy, permit ladder (`inquiry` → `granted` → `appeal` → `suspended` → `annulled`), 0–100 weighted signal index, threats near substations, and corridor siting screens. |
+| **3. Live Grid Map** | A full-size map of the Elia Group area: the 220–380 kV grid with the 150 and 70 kV lines of Belgium, the events from the news with their action level, the extreme-weather forecast (`wx-forecast-v1`) and the outages of ENTSO-E and Elia Open Data. Each mark names its source. A stored scenario plays on the map as a simulation with chapters. |
+| **4. Events, Signals & Scenario Chat** | Each fetched item shows the result of the rule pre-filter. One event is one energy story, with our headline and summary, the action level for Elia Group and a confidence from its sources (`evidence-v1`). From an event or a what-if, the scenario chat (Claude) asks for the inputs, the engine calculates the scenario, and a PDF report gives the result. |
 | **5. Grid Scenario & Physics Engine (`apps/engine`)** | Stateless baseline-vs-risk DC load flow on real 220–380 kV BE+DE/CWE topology, N-1 contingency screening, 3,000 MW FCR inverter-trip check, Belgian VoLL valuation, and PyPSA zonal market confirmation. |
 | **6. Deterministic Financial & Economic Risk Analysis (`apps/engine`)** | Two complementary deterministic engines (zero LLM arithmetic, zero invented probabilities):<br>• **Fast screening (`delay-v1`, `delay-cost-v1`):** signal-to-delay ranges, CAPEX equipment-shock breakdown, Baseline vs. Unmitigated vs. Mitigated BCR, explicit-weight exposure.<br>• **Multi-perspective valuation (`finance-v4`, `impact-v1`, `financing-v1`, `risk-v1`):** forward-looking vs. full-project DCF, CAPEX budget variance, VoLL/system impact without double-counting PyPSA penalties, deferred societal benefits, debt/interest exposure, and break-even mitigation probabilities. See [docs/FINANCIAL_ANALYSIS.md](docs/FINANCIAL_ANALYSIS.md). |
 | **7. 15 Verified EU Historical Reference Scenarios** | Real European TSO precedents (Estlink 2 anchor drag, Cannes substation arson, Brandenburg pylon sabotage, Denmark 22-operator cyberattack, Enercon KA-SAT, 2025 Iberian blackout, 2021/2006 EU grid splits, 2021–2026 weather shocks, HVDC permitting & CAPEX squeezes) mapped directly to Elia & 50Hertz analogues. See [docs/SCENARIOS.md](docs/SCENARIOS.md). |
@@ -25,7 +25,7 @@ GRIDEYE enhances situational awareness for large-scale transmission infrastructu
 
 ## Repository Layout
 
-This repository is one **containerized monorepo** (`compose.yaml`, project `grideye`). The GridEye app of troullos (`apps/api`, `apps/grideye-web`, `apps/sim`, `docker-compose.yml` and its GitHub workflows) left this repository on 2026-12-10. Its last version is in the git history of this repository (commit `d7aa97b`); the troullos repository (`AntoniosTroullos/grideye`) has an older version.
+This repository is one **containerized monorepo** (`compose.yaml`, project `grideye`).
 
 ```text
 grideye/
@@ -46,7 +46,7 @@ grideye/
 │  │                   9 empirical 2021–2025 extreme-weather grid events & pinned ECB/Eurostat/VoLL data
 │  └─ scripts/         Reproducible public data downloaders & offline financial validators
 ├─ docker/             Custom Postgres (PostGIS + pgvector) & local Ollama embeddings images
-├─ docs/               Architecture, tasks, scenarios, financial analysis & reference docs
+├─ docs/               Tasks, data sources, scenarios, simulation, reports & financial analysis
 └─ compose.yaml        The containerized monorepo stack (project: grideye)
 ```
 
@@ -110,13 +110,15 @@ python data/scripts/validate_financial_reference.py
 | Document | Purpose |
 |---|---|
 | [CLAUDE.md](CLAUDE.md) | Agreed architecture, pipeline stages, governance & engineering rules |
-| [docs/TASKS.md](docs/TASKS.md) & [docs/HACKRALLY.md](docs/HACKRALLY.md) | Live workstreams, task ownership & HackRally board sync rules |
+| [docs/TASKS.md](docs/TASKS.md) | Live workstreams and task ownership |
 | [docs/SCENARIOS.md](docs/SCENARIOS.md) | 15 verified EU historical security/grid scenarios, causes, mitigations & Elia/50Hertz analogues |
 | [docs/FINANCIAL_ANALYSIS.md](docs/FINANCIAL_ANALYSIS.md) | Multi-perspective financial & economic risk analysis (`finance-v4`, `impact-v1`, `financing-v1`, `risk-v1`) |
+| [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) | Grid infrastructure and data sources of the map and the pipeline |
+| [docs/LIVE_SIMULATION.md](docs/LIVE_SIMULATION.md) | What runs when someone asks for a scenario: load flow, market model, weather |
+| [docs/SCENARIO_REPORTS.md](docs/SCENARIO_REPORTS.md) | The PDF report of a scenario run (`scenario-report-v1`) |
+| [docs/WEATHER_FORECAST.md](docs/WEATHER_FORECAST.md) | The extreme-weather forecast layer (`wx-forecast-v1`) |
+| [docs/pitch.md](docs/pitch.md) | Pitch guide and evaluation parameters |
 | [data/reference/LICENCES.md](data/reference/LICENCES.md) & [data/reference/financial/MANIFEST.md](data/reference/financial/MANIFEST.md) | Dataset licences, provenance & pinned financial benchmarks |
-| [docs/BRANCHES.md](docs/BRANCHES.md) | History: the branch map of the GridEye app of troullos (`apps/api`, `apps/grideye-web`, `apps/sim`), which left this repository on 2026-12-10 |
-| [docs/CONCEPT_AND_ALIGNMENT.md](docs/CONCEPT_AND_ALIGNMENT.md) | Vision, capabilities, team handoff matrix & dataset architecture |
-| [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DATA_MODEL.md](docs/DATA_MODEL.md), [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md), [docs/GLOBAL_MAP.md](docs/GLOBAL_MAP.md), [docs/PROGRESS.md](docs/PROGRESS.md) | History: the specifications, data model, demo script and progress log of the GridEye app of troullos, which left this repository on 2026-12-10. They do not describe the code that is here now |
 
 ---
 

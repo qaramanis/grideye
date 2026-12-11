@@ -1,7 +1,9 @@
 // The texts of the alert bot (TASKS.md T6.2). Code builds every line from stored fields: the headline
-// and the summary are our own text from the classification, the confidence comes from `evidence-v1`.
+// and the summary are our own text from the classification, the confidence comes from `evidence-v1`,
+// the level and its inputs from the alert rule `alert-v1`, and a weather item from `wx-forecast-v1`.
 // Nothing here calls Claude, and nothing here calculates a new number.
 import {
+  dataOriginSchema,
   EVENT_KIND_LABELS,
   type EventKind,
   type EvidenceStatus,
@@ -10,7 +12,8 @@ import {
   type RiskCategory,
 } from "@grideye/shared";
 import { z } from "zod";
-import { ALERT, DIGEST } from "../config";
+import { DIGEST, WEATHER } from "../config";
+import type { AlertExplanation, Level } from "../score/escalation";
 import { type ChannelMessage, type MessageItem, type MessageLink, safeUrl } from "./message";
 
 /** The fields of one event that a message shows. JSON-safe: the digest stores it in `brief.content`. */
@@ -31,6 +34,8 @@ export const eventFactsSchema = z.object({
   lastSeenAt: z.iso.datetime({ offset: true }),
   source: z.object({ url: z.string(), outlet: z.string().nullable() }).nullable(),
   classifyVersion: z.string().nullable(),
+  /** `synthetic`: a staged demo event (`pnpm demo:emergency`). A stored digest before this field is live. */
+  dataOrigin: dataOriginSchema.default("live"),
 });
 export type EventFacts = z.infer<typeof eventFactsSchema>;
 
@@ -167,20 +172,127 @@ function footer(rules: string, classifyVersions: Array<string | null>): string {
   );
 }
 
-/** The message of one alert (`alert-v0`). */
-export function alertMessage(
+/** What a level asks for (RULES_HEATMAP.md, the level table). */
+const LEVEL_TEXT: Record<Level, string> = {
+  Watch: "dashboard only",
+  Prepare: "the owners check and prepare",
+  Act: "the owners act now",
+  Emergency: "inform the crisis cell now",
+};
+
+const RULE_NOTE =
+  "rules heatmap part B (GridEye_Rules_Heatmap.xlsx; its thresholds are team placeholders, not calibrated)";
+
+/** The four inputs and the level, in one line. */
+function ruleLine(x: AlertExplanation): string {
+  const pct = x.likelihood.pct === null ? "" : ` (${x.likelihood.pct}%)`;
+  const validation = x.validation.value === "unconfirmed" ? "unconfirmed" : "confirmed or reported";
+  return (
+    `Rule: likelihood ${x.likelihood.band}${pct}, ICS ${x.ics.value} (${x.ics.threat}: ${x.ics.reason}), ` +
+    `${validation}, ${x.time.band}: ${x.level}.`
+  );
+}
+
+/** Who acts, and the parts of the channel that GRIDEYE does not do itself. */
+function actionText(x: AlertExplanation): string {
+  const parts = [`${x.level}: ${LEVEL_TEXT[x.level]}.`];
+  if (x.who) parts.push(`Who: ${x.who}.`);
+  if (x.route.call) {
+    parts.push(
+      "The rule asks for a phone call to the owners: GRIDEYE has no call channel, so call them.",
+    );
+  }
+  if (x.route.police) {
+    parts.push(
+      "A police call (101 or 112) is a decision of the crisis cell: GRIDEYE makes no call.",
+    );
+  }
+  return parts.join(" ");
+}
+
+/** The message of one alert of a news event (`alert-v1`). */
+export function eventAlertMessage(
   facts: EventFacts,
-  alert: { severity: number },
+  x: AlertExplanation,
   appUrl: string,
 ): ChannelMessage {
-  const action = ACTION_LABELS[facts.relevance] ?? "Prepare";
+  const item = eventItem(facts, false);
+  const lines = [...item.lines, ruleLine(x)];
+  if (x.site) {
+    lines.push(
+      `Nearest Elia Group substation: ${x.site.name} (${x.site.kv} kV), ${x.site.km} km from the place of the event.`,
+    );
+  }
   const label = evidenceLabel(facts.evidenceStatus);
+  // A staged demo event is synthetic data, so the message says so first (CLAUDE.md §11). The rule and
+  // the route are the real ones; the event, its text and its evidence are not.
+  if (facts.dataOrigin === "synthetic") {
+    return {
+      heading: `GRIDEYE alert: ${x.level} (staged demo event, synthetic data)`,
+      intro: `Staged demo event: this is not a real incident. ${actionText(x)}`,
+      items: [{ ...item, lines }],
+      links: appLinks(appUrl),
+      footer:
+        `Rule ${x.version}: ${RULE_NOTE}. The command pnpm demo:emergency wrote this event, its text and ` +
+        "its evidence status. GRIDEYE does not replace grid-control or emergency systems.",
+    };
+  }
   return {
-    heading: `GRIDEYE alert: ${action.toLowerCase()}${facts.evidenceStatus === "unverified" ? " (unverified)" : ""}`,
-    intro: `Severity ${alert.severity} of 3. ${label ?? "The sources support this event."}`,
-    items: [eventItem(facts, false)],
+    heading: `GRIDEYE alert: ${x.level}${facts.evidenceStatus === "unverified" ? " (unverified)" : ""}`,
+    intro: `${actionText(x)} ${label ?? "The sources support this event."}`,
+    items: [{ ...item, lines }],
     links: appLinks(appUrl),
-    footer: footer(`Rule ${ALERT.version}`, [facts.classifyVersion]),
+    footer: footer(`Rule ${x.version}: ${RULE_NOTE}`, [facts.classifyVersion]),
+  };
+}
+
+/** The fields of one weather forecast item that a message shows. */
+export interface WeatherFacts {
+  label: string;
+  place: string;
+  country: string;
+  day: string;
+  pct: number;
+  rule: string;
+  sopRuleId: string | null;
+  sopRule: string | null;
+  firstActions: string[];
+}
+
+const DAY_SHORT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "UTC",
+  weekday: "long",
+  day: "numeric",
+  month: "short",
+});
+
+/** The message of one alert of a weather forecast item (`alert-v1`). */
+export function weatherAlertMessage(
+  item: WeatherFacts,
+  x: AlertExplanation,
+  appUrl: string,
+): ChannelMessage {
+  const lines = [
+    `${DAY_SHORT.format(new Date(`${item.day}T12:00:00Z`))}: ${item.pct}% of the ensemble members are over the threshold (${item.rule}).`,
+    ruleLine(x),
+  ];
+  if (item.sopRuleId && item.sopRule) lines.push(`${item.sopRuleId}: ${item.sopRule}`);
+  if (item.firstActions.length > 0) lines.push(`First actions: ${item.firstActions.join("; ")}`);
+  const map = safeUrl(new URL("/monitoring/live-grid-map", appUrl).href);
+  return {
+    heading: `GRIDEYE weather alert: ${x.level}`,
+    intro: `${actionText(x)} This is a forecast: model output, not a measurement.`,
+    items: [
+      {
+        title: `${item.label}: ${formatPlace(item.place, item.country)}`,
+        lines,
+        links: map ? [{ label: "Open the live map", url: map }] : [],
+      },
+    ],
+    links: [],
+    footer:
+      `Rule ${x.version}: ${RULE_NOTE}. Forecast ${WEATHER.version} from the Open-Meteo ensembles. ` +
+      "GRIDEYE does not replace grid-control or emergency systems.",
   };
 }
 

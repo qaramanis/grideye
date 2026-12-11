@@ -463,7 +463,7 @@ export const SOURCE_SEEDS: SourceSeed[] = [
   ),
   gdelt(
     "gdelt-project-permits",
-    "permits and opposition for tracked projects",
+    "permits and opposition for grid projects of Elia and 50Hertz",
     '(Ventilus OR "Boucle du Hainaut" OR "Princess Elisabeth" OR "Prinses Elisabeth" OR SuedOstLink OR Gezelle OR 50Hertz OR Elia) (appeal OR beroep OR recours OR Klage OR protest OR vergunning OR permis OR permit OR Genehmigung OR schorsing)',
   ),
   gdelt(

@@ -41,6 +41,7 @@ What can run in parallel after G1: WS1, WS3, WS5 and WS7. WS7 works with fixture
 | D2 | Brief languages | EN, NL, FR, DE |
 | D3 | Brief schedule | 07:00 Europe/Brussels, plus "make now" |
 | D4 | VoLL for Germany | Leave it out until an official source is found. Belgium uses €16,033/MWh (EU 2022/639). |
+| D5 | Tracked projects, and the tables that no code uses | **Decided 2026-12-10 (user): removed.** No stored article named a tracked project, and no page and no table used the list. The list, the project feed of the scenario requests and the 13 tables that no code filled or read are removed (migration `0011_drop_unused_tables`): `project`, `asset`, `site`, `channel`, `project_channel`, `hazard_layer`, `security_case`, `case_event`, `assembly`, `event_link`, `risk_score`, `emerging_factor`, `eval_snapshot`. T3.2 and T3.3 are removed. A task that needs one of these tables or the tracked projects (T1.7, T2.9, T3.1, T3.4–T3.6, T4.1–T4.4, T4.6, T4.7, T6.3, T6.4, T7.5–T7.7, T8.5, T10.2–T10.4, T10.15) starts with a new decision and a new migration |
 
 ---
 
@@ -170,13 +171,13 @@ Order of the steps for each article: pre-filter (T2.0), embedding (T2.4), cluste
 
 An event is one energy story that Elia Group must act on or prepare for (CLAUDE.md §11). The list shows only the events that pass the gate.
 
-- [ ] **T2.0** (P0) **Rule pre-filter `prefilter-v2`.** Owner: qaramanis (Claude) · Needs: T0.7, T2.3 · Done: rules, anchors, skip reasons, config. v2 (2026-12-09): only energy items pass. On 2026-12-09 it skipped 610 of 879 articles (69%); the GDELT file adapter selects rows before this step. Open: the hand check of 30 skipped articles (T10.6), and the anchor threshold (0.43) with the eval set.
+- [ ] **T2.0** (P0) **Rule pre-filter `prefilter-v3`.** Owner: qaramanis (Claude) · Needs: T0.7, T2.3 · Done: rules, anchors, skip reasons, config. v2 (2026-12-09): only energy items pass. On 2026-12-09 it skipped 610 of 879 articles (69%); the GDELT file adapter selects rows before this step. v3 (2026-12-10): the names of the tracked projects are removed (D5); no stored article named one, so the stored results keep their values with the version v3 (migration 0011). Open: the hand check of 30 skipped articles (T10.6), and the anchor threshold (0.43) with the eval set.
   - No LLM. It checks:
     - multilingual taxonomy patterns (port the troullos `risk/taxonomy.py` regexes);
     - gazetteer hits in BE, DE and the neighbours;
-    - names of tracked projects and sites;
+    - the names Elia and 50Hertz (until v2 also the names of 7 tracked projects);
     - source tier.
-  - v2: only energy items pass. An article needs a grid or energy word, a grid incident word (an outage, a failure of grid equipment), a tracked name or an official energy source. A security word with a place in Belgium or Germany is not enough: a protest with no energy link is skipped.
+  - v2: only energy items pass. An article needs a grid or energy word, a grid incident word (an outage, a failure of grid equipment), the name of Elia or 50Hertz, or an official energy source. A security word with a place in Belgium or Germany is not enough: a protest with no energy link is skipped.
   - After embedding: similarity to topic anchor vectors (one short text for each category), only together with a grid word or an official source.
   - Store `skipped` with its reason. The thresholds are in config, with a version.
   - Done when: on one day of real articles, at least 70% are skipped, and a hand check of 30 skipped articles finds no relevant one.
@@ -188,7 +189,7 @@ An event is one energy story that Elia Group must act on or prepare for (CLAUDE.
   - `cache_control` on the fixed system prompt; typed SDK errors; usage log.
   - `llm_result` cache keyed by input hash, task, prompt version and model.
   - Done when: a second call with the same input reads the cache, and the tests mock the SDK.
-- [ ] **T2.2** (P0) **Classification `classify-v4`.** Owner: qaramanis (Claude) · Needs: T2.1, T2.6 · Done: the prompt, the schema, the job (up to 10 events in one request) and unit tests. On 2026-12-09 the live API rated 192 topics in EN, NL, FR and DE with no error. v2: Claude also gives the energy flag, the kind of news, the action level and the headline. v3: the level and its reason must agree. v4: Claude also gives the point of the event for the map (T2.3); the v4 run on 2026-12-09 rated 192 topics with about 180,000 tokens. Open: channels and asset mentions.
+- [ ] **T2.2** (P0) **Classification `classify-v5`.** Owner: qaramanis (Claude) · Needs: T2.1, T2.6 · Done: the prompt, the schema, the job (up to 10 events in one request) and unit tests. On 2026-12-09 the live API rated 192 topics in EN, NL, FR and DE with no error. v2: Claude also gives the energy flag, the kind of news, the action level and the headline. v3: the level and its reason must agree. v4: Claude also gives the point of the event for the map (T2.3); the v4 run on 2026-12-09 rated 192 topics with about 180,000 tokens. v5 (2026-12-10): the list of tracked projects is removed from the prompt (D5), and one field `projects` has the names of the grid projects of the item; the instructions for the other fields are the same, so the stored v4 results are kept as v5 (migration 0011) and no topic was rated again. Open: channels and asset mentions.
   - One call for each new event: send its representative article (the best tier, then the earliest).
   - Classify again only when a tier-1 source joins the event, or when the prompt version changes.
   - Input: the title and the lead, at most 1,500 characters. Up to 10 events in one request.
@@ -201,7 +202,7 @@ An event is one energy story that Elia Group must act on or prepare for (CLAUDE.
     - action level for Elia Group (3 act now, 2 prepare, 1 context, 0 not energy) and its reason;
     - risk categories (`taxonomy-v1`) and channels;
     - organizations;
-    - project, asset and site mentions;
+    - names of the grid projects of the item (no list of tracked projects since v5); asset and site mentions;
     - place names, country, permit stage;
     - security type;
     - **demonstration announcement** (date, place, organizer, topic) when there is one;
@@ -225,7 +226,7 @@ An event is one energy story that Elia Group must act on or prepare for (CLAUDE.
 - [x] **T2.6** (P0) **Clustering into events.** Owner: qaramanis (Claude) · Needs: T2.0, T2.4 · Check: on 2026-12-09, 18 articles of one storm from 5 independent publishers made 1 event, and EN and NL articles joined one event. Open: the thresholds (0.72 and 0.86) are initial values; check them with the duplicate pairs of T10.7.
   - It runs before Claude, so it uses no LLM fields.
   - Candidates come from the HNSW search inside a 72-hour window.
-  - Join an event when the cosine similarity passes its threshold, and the article is a MinHash copy or shares a gazetteer place or a project name. The thresholds are in config, with a version.
+  - Join an event when the cosine similarity passes its threshold, and the article is a MinHash copy or shares a gazetteer place. The thresholds are in config, with a version (`cluster-v2`, 2026-12-10: the signal "the same tracked project" is removed with the project list, D5).
   - The event centroid is the mean vector, normalized.
   - Done when: copies of one story from 3 outlets make 1 event.
 - [ ] **T2.7** (P0) **Syndication and evidence.** Owner: qaramanis (Claude) · Needs: T2.6 · Done: MinHash copies and `evidence-v1`, with a unit test for each status. Open: the brief labels (with T6.1).
@@ -271,14 +272,8 @@ An event is one energy story that Elia Group must act on or prepare for (CLAUDE.
 - [ ] **T3.1** (P0) **Sites.** Owner: _ · Needs: T0.6
   - Elia HQ (Brussels), 50Hertz HQ (Berlin) and key public substations (Gezelle first).
   - Use public addresses only. Each site has a source.
-- [ ] **T3.2** (P0) **Tracked projects.** Owner: _ · Needs: T0.6
-  - Princess Elisabeth Island, Ventilus, Boucle du Hainaut, Nautilus, TritonLink, SuedOstLink.
-  - For each one: aliases (EN, NL, FR, DE), TSO, type, voltage, status, permit stage, planned date, geometry (corridor or end points, with a precision note), source, `data_origin = reference`.
-  - Start from troullos `reference/grid_projects.py`.
-  - Done when: the 6 projects show on the map with their aliases.
-- [ ] **T3.3** (P1) **50Hertz projects from netzausbau.de.** Owner: _ · Needs: T3.2
-  - BBPlG/EnLAG projects where 50Hertz is the TSO: status, procedure dates.
-  - Check the terms first.
+- [x] **T3.2** (P0) **Tracked projects (removed).** Owner: qaramanis (Claude) · Done: removed (user decision of 2026-12-10, D5). The task was never started: the `project` table was empty. The list of 7 names in `packages/shared` (it let an article pass the pre-filter, and Claude returned its keys) is removed with the table, because no stored article named one of them and no page used a hit.
+- [x] **T3.3** (P1) **50Hertz projects from netzausbau.de (removed).** Owner: qaramanis (Claude) · Done: removed with T3.2 (user decision of 2026-12-10, D5). The task was never started.
 - [ ] **T3.4** (P0) **Channels.** Owner: _ · Needs: T0.6
   - `channel` rows: suppliers (public names of cable and transformer makers), commodities (copper, aluminium, steel, gas), technologies (HVDC, offshore, GIS), routes (North Sea, Baltic Sea), regulations (EU and national), threat types (sabotage, drones, cyber, protests).
   - `project_channel` for each tracked project.
@@ -315,13 +310,18 @@ An event is one energy story that Elia Group must act on or prepare for (CLAUDE.
   - Port troullos `risk/radar.py`: category weight × evidence weight × recency (half-life 60 days), plus a standing term for the permit stage. Index = 100 × (1 − exp(−sum / 8)).
   - Store the explanation JSON. The UI must say that the index is not a probability.
   - Done when: each tracked project has a `risk_score` with reasons.
-- [ ] **T4.3** (P0) **Alert rules `alert-v1`.** Owner: _ · Needs: T4.1
-  - An event becomes an alert when it passes one of these rules:
-    - severity ≥ 2 and within N km of a site or project;
-    - it names a tracked project with a security or permit category;
-    - it is a confirmed security incident on grid assets in BE or DE.
-  - One alert for each event. Unverified events carry the label **UNVERIFIED**.
-  - Each alert adds a `notify` job.
+- [ ] **T4.3** (P0) **Alert rules `alert-v1`.** Owner: qaramanis (Claude) · Needs: — · Done: MVP of 2026-12-10 (user request, with the rules heatmap of `docs/rules/`): the rule for the active events and the weather forecast items, routing by the channel of the cell, the email channel, migration `0012_alert_heatmap`, the Elia Group substation list, unit tests, a dry run on the live data (6 events and 8 weather items Prepare or Act by email, 1 weather item Act by message). Open: a scan test on a database (a test event makes exactly one alert for each level); the rest of part A (terrorism, insider threat, P0 of the grid incidents, the open points of `docs/rules/RULES_HEATMAP.md`); a call channel; the page `/alerts` (T7.4).
+  - The rule: part B of the rules heatmap (`GridEye_Rules_Heatmap.xlsx`, the 96 cells that the weather forecast already reads) gives the level (Watch, Prepare, Act, Emergency) and the channel from likelihood, ICS 0–3, validation and time to the event (`apps/worker/src/score/escalation.ts`).
+  - A weather forecast item has the four inputs and its level from `wx-forecast-v1`. Its alert key is the item key, the same in each run.
+  - A news event gets them from its stored fields, by code:
+    - likelihood band from the action level (3: ≥ 70, 2: 40–69, 1 and 0: < 40); one band lower when the sources disagree (the −20 modifier). The confidence of `evidence-v1` is not the likelihood: it says if the story is true, and that is the validation.
+    - ICS from part A by type: a security incident starts at 2, and is 3 when it names Elia or 50Hertz or is within 50 km of an Elia Group substation; a blockade 2, and 3 within 5 km (a street or exact place only); a protest 1, and 2 within 25 km; permit news 1, 2 when annulled or suspended, 3 when also within 50 km; geopolitics 1; other energy news from the action level (3: 2, 2: 1, else 0). Unconfirmed news is capped at 2.
+    - validation from the evidence status (confirmed or corroborated: confirmed or reported).
+    - time from the date of an announced demonstration, else 0 h (the news is about now).
+    - The distance counts only for a place of city precision or better. The sites are the 185 Elia and 50Hertz substations of 220–380 kV in `grid-osm-v1` (`apps/worker/src/score/sites-data.ts`, `node apps/worker/scripts/build-sites.mjs`).
+  - Prepare, Act and Emergency make one alert for each level that an item reaches; Watch goes only into the daily digest. The unique keys (event or weather key, rules version, level) make the scan idempotent.
+  - Each alert adds a `notify` job for the channels of its cell: "email" to the email channel, "message" to Slack and Teams. A "call" has no channel: the message asks the reader to call. A "police call" is never automatic: the message says that the crisis cell decides (CLAUDE.md §11).
+  - Unverified events carry the label **UNVERIFIED**. Each message has the level, the four inputs with their reasons, who acts (SOP rulebook), and the note that the thresholds are team placeholders, not calibrated.
   - Done when: the rules have unit tests, and a test event makes exactly one alert.
 - [ ] **T4.4** (P1) **Emerging factors `emerging-v1`.** Owner: _ · Needs: T4.1
   - Count and weight in the last 7 days compared with a 60-day baseline, for each category, channel and region.
@@ -366,7 +366,7 @@ An event is one energy story that Elia Group must act on or prepare for (CLAUDE.
   - `engine_v1.*` views for the project, registry and topology inputs. The engine reads only these views.
 - [ ] **T5.6** (P2) **Zonal model.** Owner: _ · Needs: T5.4
   - PyPSA zonal model for system cost (`POST /v1/grid/zonal`).
-- [x] **T5.7** (P1) **Scenario builder (engine).** Owner: qaramanis (Claude) · Needs: T5.2 · Done: `engine.grid` and `engine.scenario` with three endpoints (engine-0.2.0), and `POST /v1/scenario/check` (engine-0.3.0): it refuses a draft that is not a valid spec or that names a line, substation, plant or project that the model does not have. ruff, mypy and pytest pass. For the same inputs, the load flow, the costs, the actions and the rule drafts give the same numbers as the troullos code. Open: a person checks the cost values (T10.8); the grid model is the GridKit extract of troullos, inside the engine package, until T5.4 and T5.5 change it to the T3.5 topology.
+- [x] **T5.7** (P1) **Scenario builder (engine).** Owner: qaramanis (Claude) · Needs: T5.2 · Done: `engine.grid` and `engine.scenario` with three endpoints (engine-0.2.0), and `POST /v1/scenario/check` (engine-0.3.0): it refuses a draft that is not a valid spec or that names a line, substation, plant or project that the model does not have. engine-0.10.0 (user decision, 2026-12-10): the upper limit of the output of each plant is its nominal power (`dcflow-gridkit-v4`, `fleet-calibration-v2`, `merit-order-response-v2`), the wind output is 0 below 3 m/s and above 25 m/s, and the solar output is the clear-sky output of the hour × (1 − 0.75 × C³) with the cloud cover C (`weather-drive-v2`, `weather-flow-v2`); the numbers of the load flow changed with it. ruff, mypy and pytest pass (170 tests). For the same inputs, the load flow, the costs, the actions and the rule drafts give the same numbers as the troullos code. Open: a person checks the cost values (T10.8); the grid model is the GridKit extract of troullos, inside the engine package, until T5.4 and T5.5 change it to the T3.5 topology.
   - Port the troullos scenario builder (`scenarios/`, `risk/builder.py`, `risk/simulate.py`, `infra/network.py`, `infra/load_allocation.py`): draft what-if scenarios from an event or from a plain-language request, then calculate them.
   - Grid model `ptdf-gridkit-v1` with `load-allocation-v1` (GridKit extract, WRI plants, GeoNames population; all CC BY 4.0) and DC load flow `dcflow-gridkit-v2`: baseline against risk case, newly overloaded lines, unserved energy × VoLL with its source.
   - `scenario-spec-v3`: outage, large load, price or policy shock, project delay, winter stress, solar surplus. Rule drafter `scenario-drafter-v1` with `scenario-builder-v1`, cost rules `elia-cost-v2` with `unit-costs-v1`, actions `actions-v1`, result `scenario-engine-v2`.
@@ -385,16 +385,18 @@ An event is one energy story that Elia Group must act on or prepare for (CLAUDE.
   - Languages from D2. A plain-text version for the alert bot.
   - Runs on the D3 schedule, and on demand.
   - Done when: a brief for today shows in the web app in EN and NL, and each item links to its sources.
-- [ ] **T6.2** (P0) **Alert bot.** Owner: qaramanis (Claude) · Needs: T4.3, T0.8 · Done: the Slack and Teams adapters, the `notify` and `score` handlers, the interim rule `alert-v0` and the daily digest `digest-v1`, unit tests; in live mode the Slack channel got the test message and the digest (2026-12-10). Open: a live test of the Teams channel (needs `TEAMS_WEBHOOK_URL`), the distance from the sites (needs the `site` rows and T4.1), the rules `alert-v1` (T4.3) and the brief `brief-v1` (T6.1) in place of the interim ones.
-  - `notify` queue: channel adapters (D1) behind an interface, a rate limit (1 message each 1.1 s), retries and one `notification` row for each channel. A channel is on when its webhook is set:
+- [ ] **T6.2** (P0) **Alert bot.** Owner: qaramanis (Claude) · Needs: T4.3, T0.8 · Done: the Slack, Teams and email adapters, the `notify` and `score` handlers, the rules `alert-v1` (T4.3) in place of the interim rule `alert-v0`, routing of each alert to the channels of its heatmap cell, the daily digest `digest-v1`, unit tests; in live mode the Slack channel got the test message and the digest (2026-12-10). Open: a live test of the Teams channel (needs `TEAMS_WEBHOOK_URL`) and of the email channel (needs `SMTP_URL`, `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO`); a call or SMS channel (needs a provider); the brief `brief-v1` (T6.1) in place of the digest.
+  - `notify` queue: channel adapters (D1) behind an interface, a rate limit (1 message each 1.1 s), retries and one `notification` row for each channel. A channel is on when its settings are set:
     - Slack: incoming webhook, `SLACK_WEBHOOK_URL`;
     - Microsoft Teams: Workflows webhook (template "Send webhook alerts to a channel"), `TEAMS_WEBHOOK_URL`, one Adaptive Card under the 28 KB limit. The Office 365 Connector webhooks of Teams were retired in May 2026.
+    - Email (2026-12-10, for `alert-v1`): SMTP with nodemailer, `SMTP_URL` (with the user and the password), `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO` (separated by commas); one plain-text email for each message.
+  - An alert goes only to the kinds of channel of its heatmap cell ("email": email; "message": Slack and Teams). In live mode a kind with no channel set gets a `notification` row `failed` with the reason, and the other channels still get the message. The digest and the test message go to every channel.
   - A retry skips the channels that already got the message.
-  - The message holds the severity, the **UNVERIFIED** label when needed, one line on what happened, the distance from the sites, and a link into the app (`APP_PUBLIC_URL`).
+  - The message holds the level with its four inputs, the **UNVERIFIED** label when needed, one line on what happened, the nearest Elia Group substation when the rule used it, and a link into the app (`APP_PUBLIC_URL`).
   - It also sends the daily brief (plain text).
-  - Until T4.3 and T6.1 are done, interim rules make the messages from the active events, with no LLM call:
-    - `alert-v0`: an active event with action level 3 ("act now") makes one alert, after the merge check (or 30 minutes);
+  - Until T6.1 is done, an interim report makes the daily message from the active events, with no LLM call:
     - `digest-v1`: the active events of the last 24 h, at 07:00 Europe/Brussels (D3), stored in `brief`.
+    - The interim rule `alert-v0` (an alert for each "act now" event) is replaced by `alert-v1` (T4.3). An event alerts after the merge check (or 30 minutes).
   - Admin actions (`ADMIN_TOKEN`): `POST /admin/notify/test`, `POST /admin/digest/run` ("make now"), `POST /admin/alerts/run`.
   - `NOTIFY_MODE=sandbox` by default.
   - Done when: in sandbox mode the message is recorded, and in live mode a test phone or channel gets it.
@@ -414,12 +416,12 @@ An event is one energy story that Elia Group must act on or prepare for (CLAUDE.
   - Retrieval: hybrid vector and full-text search over events and articles. Send the results as `search_result` or `document` blocks with `citations: { enabled: true }`.
   - Tools are read-only.
   - Done when: each answer shows citations that open the source.
-- [ ] **T6.6** (P1) **Scenario builder: our data and Claude drafts.** Owner: qaramanis (Claude) · Needs: T5.7, T0.10 · Progress: `apps/web/lib/server/scenarios.ts` builds the engine request from the stored event and the tracked projects, calls the engine directly (decision of 2026-12-09: a run takes less than a second) and stores each run in `sim_run`. The Claude draft `scenario-draft-v1` works: tested live on a text and on four stored events, each draft checked by `POST /v1/scenario/check`, with the LLM cache and the daily token budget (`LLM_DAILY_TOKEN_BUDGET_SCENARIO_DRAFT`). Open: no stored load yet (T1.11), and the projects come from the watchlist names until the registry seed exists (T3.2); the follow-up uses the rules only; no eval set for the prompt yet.
-  - Build the engine request from our data: the event (headline, summary, kind, categories, evidence status, point with its precision), the tracked projects (T3.2) and the latest stored load of each country (`observation`).
+- [ ] **T6.6** (P1) **Scenario builder: our data and Claude drafts.** Owner: qaramanis (Claude) · Needs: T5.7, T0.10 · Progress: `apps/web/lib/server/scenarios.ts` builds the engine request from the stored event, the stored load and the weather forecast (the tracked projects are removed, D5), calls the engine directly (decision of 2026-12-09: a run takes less than a second) and stores each run in `sim_run`. The Claude draft `scenario-draft-v1` works: tested live on a text and on four stored events, each draft checked by `POST /v1/scenario/check`, with the LLM cache and the daily token budget (`LLM_DAILY_TOKEN_BUDGET_SCENARIO_DRAFT`). Open: no stored load yet (T1.11); the follow-up uses the rules only; no eval set for the prompt yet.
+  - Build the engine request from our data: the event (headline, summary, kind, categories, evidence status, point with its precision) and the latest stored load of each country (`observation`). Until 2026-12-10 also the tracked projects (removed, D5).
   - Call `POST /v1/scenario/draft`, `/followup` and `/run`. Check each response with the `packages/engine-client` types. Store each run in `sim_run`.
   - Claude draft (prompt `scenario-draft-v1` in `packages/ai`, structured output): Claude chooses the scenario type and the inputs from the trusted context of the draft response (nearest substation, lines, plants, hosting capacity, projects, rule drafts). Code makes the specs, and the engine checks each one (`POST /v1/scenario/check`). With no valid draft, use the rule drafts. Claude calculates nothing; an input with no number in the texts has the source "assumption: …".
   - The web calls the engine directly for an interactive run (`ENGINE_URL` of the web). `draftScenarios` stays rules-only for the scenario chat (T7.14); the page uses `draftScenariosWithClaude`.
-  - Done when: a draft that starts from a stored event gives a result with our event, our projects and our load in its inputs.
+  - Done when: a draft that starts from a stored event gives a result with our event and our load in its inputs.
 
 ## WS7 — Web (`apps/web`)
 

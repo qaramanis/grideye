@@ -1,5 +1,5 @@
 // Prompt and output schema of the story merge `merge-v1` (CLAUDE.md §4 step 2.6, §6).
-// The clustering (`cluster-v1`) uses vectors, and a vector cannot tell "the same story" from "the same
+// The clustering (`cluster-v2`) uses vectors, and a vector cannot tell "the same story" from "the same
 // topic": two outages in two towns are closer than two reports of one law in two languages. So the
 // worker finds candidate events with the vector index, and Claude decides which of them tell the same
 // story. Code then joins them. When you change the prompt text or the schema, increase

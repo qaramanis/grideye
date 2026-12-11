@@ -1,6 +1,6 @@
 // The `score` stage handler (CLAUDE.md §4). For now it runs the alert bot work of TASKS.md T6.2: the
-// alert scan (`alert-v0`) and the daily digest (`digest-v1`). Links, risk index and the brief come with
-// their tasks (T4.1, T4.2, T6.1).
+// alert scan (`alert-v1`, the rules heatmap) and the daily digest (`digest-v1`). The brief comes with its
+// task (T6.1); the links and the risk index are removed (user decision of 2026-12-10, CLAUDE.md §1).
 import { UnrecoverableError } from "bullmq";
 import type { AppContext } from "../context";
 import type { StageHandler } from "../queues";

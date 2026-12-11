@@ -1,6 +1,6 @@
 # Scenario reports (`scenario-report-v1`)
 
-A PDF report of one stored scenario run, in the layout of the team template `GridEye_Incident_Report_Template.pdf` (the same layout as the incident report of the reference app, `docs/INCIDENT_REPORTS.md`). User request of 2026-12-10: a "PDF report" button on each generated scenario, and a report that is stored once and is then available in each chat that shows the run.
+A PDF report of one stored scenario run, in the layout of the team template `GridEye_Incident_Report_Template.pdf`. User request of 2026-12-10: a "PDF report" button on each generated scenario, and a report that is stored once and is then available in each chat that shows the run.
 
 ## Flow
 

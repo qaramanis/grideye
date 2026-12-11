@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from engine.grid import zonal
+from engine.grid.plants import fleet_plants
 from engine.scenario.run import ScenarioRunRequest
 from engine.scenario.spec import validate_spec
 from engine.scenario.zonal import to_request
@@ -144,7 +145,7 @@ def test_a_cold_still_forecast_drives_load_up_and_wind_down() -> None:
     mild = zonal.run(zonal.ZonalRequest(weather=_forecast(temp=12.0, wind=11.0)))
 
     assert cold.weather is not None
-    assert cold.weather.startswith("weather-drive-v1: test forecast")
+    assert cold.weather.startswith("weather-drive-v2: test forecast")
     assert cold.hourly_time[0] == datetime(2026, 12, 10, 0, tzinfo=UTC)
     cold_be = next(z for z in cold.baseline.zones if z.zone == "BE")
     mild_be = next(z for z in mild.baseline.zones if z.zone == "BE")
@@ -163,3 +164,103 @@ def test_wind_power_curve() -> None:
     assert cf[0] == 0
     assert cf[2] == pytest.approx(zonal.WIND_FLEET_FACTOR)
     assert cf[4] == 0
+
+
+def test_wind_has_no_output_below_the_cut_in_and_above_the_shutdown_speed() -> None:
+    """User decision of 2026-12-10: cut-in at 3 m/s, shutdown above 25 m/s."""
+    import numpy as np
+
+    cf = zonal.wind_cf(np.array([0.0, 2.99, 3.0, 3.5, 12.5, 25.0, 25.01, 40.0]))
+    assert list(cf[:3]) == [0.0, 0.0, 0.0]
+    assert 0 < cf[3] < cf[4]
+    assert cf[4] == cf[5] == pytest.approx(zonal.WIND_FLEET_FACTOR)
+    assert list(cf[6:]) == [0.0, 0.0]
+    assert float(cf.max()) <= 1.0  # never above the nominal power
+
+
+def test_solar_output_is_the_clear_sky_output_times_the_cloud_rule() -> None:
+    """User decision of 2026-12-10: p = clear-sky output x (1 - 0.75 x C^3), C = cloud cover."""
+    import numpy as np
+    import pandas as pd  # type: ignore[import-untyped]
+
+    clear = np.array([0.0, 0.5, 1.0, 0.8])
+    assert list(zonal.solar_cf_cloud(np.array([0.0, 0.0, 0.0, 0.0]), clear)) == list(clear)
+    overcast = zonal.solar_cf_cloud(np.array([100.0] * 4), clear)
+    assert list(overcast) == pytest.approx(list(clear * 0.25))
+    half = zonal.solar_cf_cloud(np.array([50.0] * 4), clear)
+    assert list(half) == pytest.approx(list(clear * (1 - 0.75 * 0.5**3)))
+    # Values out of range are cut to 0 % and 100 %, and the output is never above nominal.
+    assert list(zonal.solar_cf_cloud(np.array([-20.0, 300.0]), np.array([1.0, 1.0]))) == [1.0, 0.25]
+
+    # The clear-sky output follows the sun: Belgium on 10 December and on 21 June (UTC hours).
+    winter = zonal.clear_sky_share(pd.date_range("2026-12-10", periods=24, freq="h"), 50.64, 4.67)
+    summer = zonal.clear_sky_share(pd.date_range("2026-06-21", periods=24, freq="h"), 50.64, 4.67)
+    assert (winter[0], winter[23], summer[0]) == (0, 0, 0)  # night: no output
+    assert int(np.argmax(winter)) in (11, 12)  # the sun is highest near 11:40 UTC
+    assert 0.15 < float(winter.max()) < 0.35  # sun height about 16 degrees at noon
+    assert 0.80 < float(summer.max()) <= 1.0  # sun height about 63 degrees at noon
+    assert int((winter > 0).sum()) < int((summer > 0).sum())
+
+
+def test_a_forecast_with_cloud_cover_uses_the_cloud_rule() -> None:
+    hours = 24
+    base: dict[str, object] = {
+        "zone": "BE",
+        "temperature_c": [5.0] * hours,
+        "wind_speed_100m_ms": [8.0] * hours,
+        # The older rule would give 600 W/m2 x 0.8 / 1000 = 0.48 in every hour, also at night.
+        "shortwave_radiation_wm2": [600.0] * hours,
+    }
+
+    def zone(**more: object) -> zonal.ZoneWeather:
+        return zonal.ZoneWeather.model_validate({**base, **more})
+
+    idx = zonal.WeatherForecast(
+        start=datetime(2026, 12, 10, 0, tzinfo=UTC),
+        source="test",
+        zones=[zone()],
+    ).hours_utc(hours)
+
+    old_rule = zone().solar_cf(idx)
+    clear = zone(cloud_cover_pct=[0.0] * hours).solar_cf(idx)
+    overcast = zone(cloud_cover_pct=[100.0] * hours).solar_cf(idx)
+    moved = zone(cloud_cover_pct=[0.0] * hours, latitude=40.0, longitude=4.67).solar_cf(idx)
+
+    assert list(old_rule) == pytest.approx([0.48] * hours)
+    assert clear[0] == 0  # night
+    assert clear[12] > 0  # noon
+    assert list(overcast) == pytest.approx(list(clear * 0.25))
+    assert float(moved.max()) > float(clear.max())  # the sun is higher at 40 degrees north
+    assert zone(cloud_cover_pct=[0.0] * 6).series_hours() == 6
+
+
+def test_the_market_model_takes_the_solar_output_from_the_cloud_cover() -> None:
+    def forecast(cloud: float) -> zonal.WeatherForecast:
+        return zonal.WeatherForecast(
+            start=datetime(2026, 6, 21, 0, tzinfo=UTC),
+            source="test forecast",
+            zones=[
+                zonal.ZoneWeather(
+                    zone=z,
+                    temperature_c=[15.0] * 24,
+                    wind_speed_100m_ms=[6.0] * 24,
+                    shortwave_radiation_wm2=[0.0] * 24,
+                    cloud_cover_pct=[cloud] * 24,
+                )
+                for z in zonal.ZONES
+            ],
+        )
+
+    clear = zonal.run(zonal.ZonalRequest(weather=forecast(0.0)))
+    overcast = zonal.run(zonal.ZonalRequest(weather=forecast(100.0)))
+    clear_be = next(z for z in clear.baseline.zones if z.zone == "BE")
+    overcast_be = next(z for z in overcast.baseline.zones if z.zone == "BE")
+
+    assert clear_be.hourly_solar_mw[0] == 0  # night
+    assert max(clear_be.hourly_solar_mw) > 0  # not the radiation series, which is all zero
+    # Overcast: a quarter of the clear-sky output in each hour, unless the model curtails it.
+    assert sum(overcast_be.hourly_solar_mw) == pytest.approx(
+        0.25 * sum(clear_be.hourly_solar_mw), rel=0.02
+    )
+    solar_be = sum(p.mw for p in fleet_plants() if p.country == "BE" and p.fuel == "Solar")
+    assert max(clear_be.hourly_solar_mw) <= solar_be + 0.5  # never above the nominal power

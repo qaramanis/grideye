@@ -53,8 +53,7 @@ const item = (id: string, overrides: Partial<ClassifiedItemOutput> = {}): Classi
   relevance_reason: "A storm damaged a transmission line in the scope area.",
   categories: ["weather_climate"],
   organizations: ["Elia"],
-  tracked_projects: [],
-  other_projects: [],
+  projects: [],
   place_name: "Ghent",
   country: "be",
   location: {

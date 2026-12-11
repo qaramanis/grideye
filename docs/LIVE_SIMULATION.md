@@ -6,7 +6,7 @@ There are three simulation paths. Each result is model output, never a measureme
 
 | Step | Where | Time |
 |---|---|---|
-| Scenario run: DC load flow `dcflow-gridkit-v3`, costs, actions | `POST /v1/scenario/run` (engine) | under 1 s |
+| Scenario run: DC load flow `dcflow-gridkit-v4`, costs, actions | `POST /v1/scenario/run` (engine) | under 1 s |
 | PyPSA zonal market model `zonal-pypsa-v1` for the same scenario | `POST /v1/scenario/zonal` (engine) | about 10 s; 15 s on the first call (PyPSA import) |
 
 - The web calls `/v1/scenario/run` and answers at once. Then it starts `/v1/scenario/zonal` with the same body in the background (`runZonalForRun` in `apps/web/lib/server/scenarios.ts`). It stores the result in `sim_run` with the kind `grid_zonal` and `inputs.scenarioRunId`.
@@ -20,20 +20,16 @@ There are three simulation paths. Each result is model output, never a measureme
   - solar surplus: a solar factor and a demand factor;
   - price shock: CO2 price and gas price factor;
   - line outage and project delay: no market effect. The answer then has `result: null` and a note.
-- **Weather forecast on the timeline (`weather-drive-v1`).** Before each scenario run, the web fetches the hourly Open-Meteo forecast for one point in each zone (`apps/web/lib/server/weather.ts`), for the hours of the scenario (each hour of its duration, 1 to 168; since `engine-0.7.0` a scenario is no longer stretched to 24 h), starting at the current UTC hour. It sends the forecast as `weather` to `/v1/scenario/run` (a price or policy shock solves the market model inside the run, and the web stores that solve) and to `/v1/scenario/zonal` (each other type), and the model then runs over those real hours:
+- **Weather forecast on the timeline (`weather-drive-v2`).** Before each scenario run, the web fetches the hourly Open-Meteo forecast for one point in each zone (`apps/web/lib/server/weather.ts`), for the hours of the scenario (each hour of its duration, 1 to 168; since `engine-0.7.0` a scenario is no longer stretched to 24 h), starting at the current UTC hour. It sends the forecast as `weather` to `/v1/scenario/run` (a price or policy shock solves the market model inside the run, and the web stores that solve) and to `/v1/scenario/zonal` (each other type), and the model then runs over those real hours:
   - temperature moves the load: BE 133, DE 667, NL 190 and FR 2,400 MW for each °C colder. The reference is the mean of the forecast when a live load is set, else 11 °C;
-  - the 100 m wind speed gives the wind output (a generic power curve);
-  - the sunshine (shortwave radiation) gives the solar output;
+  - the 100 m wind speed gives the wind output (a generic power curve): 0 below the cut-in speed of 3 m/s, the full fleet output from 12.5 m/s, and 0 above the shutdown speed of 25 m/s;
+  - the cloud cover gives the solar output (v2, user decision 2026-12-10): output = nominal power × clear-sky share of the hour × (1 − 0.75 × C³), with the cloud cover C from 0 (clear) to 1 (overcast). The clear-sky share is the clear-sky radiation of the hour at the point of the zone (from the position of the sun) ÷ 1,000 W/m², so it is 0 at night. The web sends `cloud_cover_pct`, `latitude` and `longitude` for each zone. A forecast with no cloud cover (a stored run of an older version) keeps the rule of v1: shortwave radiation ÷ 1,000 × 0.8;
   - the scenario factors (for example wind ×0.2 in a winter stress) apply on top of the forecast.
   The answer has `hourly_time` and, for each zone, the hourly load, wind, solar, unserved load and price. The panel shows Belgium every 3 hours (every 6 hours past two days). Without a forecast (for example when Open-Meteo is down), the model uses typical shapes and says so. Open-Meteo's free tier is for non-commercial use.
 - `POST /v1/grid/zonal` takes the zonal inputs directly, including `interconnectors_out` (Nemo and the others).
 - **Deploy:** none beyond the engine container. PyPSA and HiGHS are in `apps/engine/uv.lock`, so the Docker image includes them. The engine is a long-running container, not a serverless function: it needs about 1 GB of RAM for a solve.
 
-## 2. The GridEye app of troullos (removed from this repository)
-
-The GridEye app of troullos (`apps/api`, `apps/grideye-web`, `apps/sim`) left this repository on 2026-12-10, with its Docker stack (`docker-compose.yml`) and its GitHub workflows. Its redispatch (`redispatch-v2`), its week-long PyPSA runs (`pypsa-zonal-v2`) and its nightly scenario library are in the git history of this repository (commit `d7aa97b` is the last one with that code); the troullos repository (`AntoniosTroullos/grideye`) has an older version. This repository needs no GitHub workflow, no Vercel project and no Neon database for a simulation.
-
-## 3. Handoff for Apostolos: run it in the local Docker stack (`compose.yaml`)
+## 2. Handoff for Apostolos: run it in the local Docker stack (`compose.yaml`)
 
 The team stack needs no GitHub token, Vercel or Neon for simulations: the PyPSA model runs inside the `engine` container, in the request.
 

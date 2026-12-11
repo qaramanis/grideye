@@ -1,5 +1,7 @@
 import "server-only";
-// Hourly weather forecast for the zones of the PyPSA zonal model (weather-drive-v1, docs/LIVE_SIMULATION.md).
+// Hourly weather forecast for the zones of the PyPSA zonal model (weather-drive-v2, docs/LIVE_SIMULATION.md).
+// v2 (user decision, 2026-12-10): the cloud cover and the point of each zone go to the engine, because
+// the solar output is the clear-sky output of the hour x (1 - 0.75 x C^3) with the cloud cover C.
 // Open-Meteo forecast API: one request for the four zone points, UTC hours from the current hour on.
 // Open-Meteo's free tier is for non-commercial use (CLAUDE.md §8); a failed call gives null, and the
 // engine then uses its typical profiles.
@@ -23,6 +25,7 @@ const hourlySchema = z.object({
     temperature_2m: z.array(z.number().nullable()),
     wind_speed_100m: z.array(z.number().nullable()),
     shortwave_radiation: z.array(z.number().nullable()),
+    cloud_cover: z.array(z.number().nullable()),
   }),
 });
 
@@ -42,7 +45,7 @@ export async function zoneForecast(hours: number): Promise<WeatherForecast | nul
   const params = new URLSearchParams({
     latitude: ZONE_POINTS.map((p) => p.lat).join(","),
     longitude: ZONE_POINTS.map((p) => p.lon).join(","),
-    hourly: "temperature_2m,wind_speed_100m,shortwave_radiation",
+    hourly: "temperature_2m,wind_speed_100m,shortwave_radiation,cloud_cover",
     wind_speed_unit: "ms",
     timezone: "UTC",
     forecast_days: String(Math.min(16, Math.ceil(hours / 24) + 1)),
@@ -65,6 +68,10 @@ export async function zoneForecast(hours: number): Promise<WeatherForecast | nul
         temperature_c: take(item.hourly.temperature_2m),
         wind_speed_100m_ms: take(item.hourly.wind_speed_100m),
         shortwave_radiation_wm2: take(item.hourly.shortwave_radiation),
+        // Total cloud cover in % (0 clear, 100 overcast), and the point of the forecast.
+        cloud_cover_pct: take(item.hourly.cloud_cover),
+        latitude: ZONE_POINTS[index]!.lat,
+        longitude: ZONE_POINTS[index]!.lon,
       };
     });
     if (zones.some((zone) => zone.temperature_c.length === 0)) return null;

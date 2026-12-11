@@ -19,6 +19,6 @@ export interface AppContext {
   classifier: ClassifyClient | null;
   /** Null when ANTHROPIC_API_KEY is not set: no story merge. */
   merger: MergeClient | null;
-  /** The alert-bot channels (Slack, Teams): one for each webhook that is set. Empty: messages are only recorded. */
+  /** The alert-bot channels (Slack, Teams, email): one for each channel that is set. Empty: messages are only recorded. */
   notifiers: ChannelAdapter[];
 }

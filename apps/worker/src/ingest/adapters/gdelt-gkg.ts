@@ -144,7 +144,7 @@ export type GkgKeepReason = "title_signal" | "grid_word" | "grid_theme";
  * - its title has a grid or energy word, or
  * - its title has a risk category word and GDELT gave it a grid theme.
  * A security theme (protest, strike, attack) with a place in Belgium or Germany is not enough: the
- * product keeps only energy items (prefilter-v2).
+ * product keeps only energy items (since prefilter-v2).
  * The enrich stage then makes the real decision, with the anchor vectors.
  */
 export function keepReason(title: string, themes: ReadonlySet<string>): GkgKeepReason | null {

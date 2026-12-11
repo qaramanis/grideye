@@ -3,7 +3,7 @@
 [project]
 name = "grideye-engine"
 # Keep in step with ENGINE_VERSION in src/engine/version.py (tests/test_version.py checks it).
-version = "0.9.0"
+version = "0.11.0"
 description = "GRIDEYE engine: stateless simulations over HTTP (delay, finance, grid screening, scenarios)."
 requires-python = ">=3.12"
 dependencies = [

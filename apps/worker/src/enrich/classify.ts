@@ -71,8 +71,7 @@ async function saveEntities(
       name,
       role: "mentioned",
     })),
-    ...classification.trackedProjects.map((name) => ({ kind: "project", name, role: "tracked" })),
-    ...classification.otherProjects.map((name) => ({ kind: "project", name, role: "mentioned" })),
+    ...classification.projects.map((name) => ({ kind: "project", name, role: "mentioned" })),
   ].filter((item) => normalizeName(item.name) !== "");
   await tx.delete(eventEntity).where(eq(eventEntity.eventId, eventId));
   for (const item of wanted) {

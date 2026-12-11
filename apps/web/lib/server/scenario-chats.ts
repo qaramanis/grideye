@@ -20,7 +20,7 @@ import {
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "./db";
-import { ZONAL_RUN_KIND } from "./scenarios";
+import { FLOW_FIELD_RUN_KIND, ZONAL_RUN_KIND } from "./scenarios";
 
 const TITLE_MAX = 200;
 
@@ -123,7 +123,8 @@ function runIdsOf(turns: unknown): string[] {
 /**
  * Deletes one chat with the engine runs that only this chat has (user request, 2026-12-10): the
  * scenario runs of its `scenario` lines (each version of a scenario is a run), their market model runs
- * (kind grid_zonal) and their PDF reports (`scenario_report`, by cascade). So the history, the scenario
+ * (kind grid_zonal), their flow fields for the live map (kind scenario_flows) and their PDF reports
+ * (`scenario_report`, by cascade). So the history, the scenario
  * picker of the live map and the line "Scenarios" of an event show them no more. A run that another
  * chat also shows stays: two chats that make the same scenario share one stored run
  * (`sim_run_kind_input_engine_uq`). Null: no chat with this id (nothing is deleted).
@@ -158,7 +159,10 @@ export async function deleteScenarioChat(id: string): Promise<{ runs: number } |
     await tx
       .delete(simRun)
       .where(
-        and(eq(simRun.kind, ZONAL_RUN_KIND), inArray(sql`${simRun.inputs}->>'scenarioRunId'`, own)),
+        and(
+          inArray(simRun.kind, [ZONAL_RUN_KIND, FLOW_FIELD_RUN_KIND]),
+          inArray(sql`${simRun.inputs}->>'scenarioRunId'`, own),
+        ),
       );
     const runs = await tx
       .delete(simRun)

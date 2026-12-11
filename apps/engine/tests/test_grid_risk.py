@@ -42,7 +42,10 @@ def test_nemo_outage_is_a_loss_of_import_and_of_infeed() -> None:
     assert r.frequency.loss_mw == 700.0
     tso = {x.tso: x for x in r.redispatch_by_tso}
     for x in tso.values():
-        assert x.eur == pytest.approx(x.mwh * physics.REDISPATCH_EUR_MWH, rel=1e-6, abs=1)
+        # `mwh` has one decimal place, so the product can differ by 0.05 MWh x the cost.
+        assert x.eur == pytest.approx(
+            x.mwh * physics.REDISPATCH_EUR_MWH, abs=0.05 * physics.REDISPATCH_EUR_MWH + 1
+        )
     assert r.n1_watch is not None
     assert r.n1_watch.new_lines
 

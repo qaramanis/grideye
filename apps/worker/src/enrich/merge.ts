@@ -84,12 +84,15 @@ async function loadNeighbours(context: AppContext, seed: ActiveEvent) {
     .filter((item) => item.similarity >= MERGE.candidateThreshold);
 }
 
-/** Organizations and projects from the stored classification. The JSON is read with care: it is old data. */
+/**
+ * Organizations and projects from the stored classification. The JSON is read with care: it is old
+ * data. `otherProjects` is the name of `projects` before classify-v5.
+ */
 function namesOf(classification: unknown): string[] {
   if (typeof classification !== "object" || classification === null) return [];
   const record = classification as Record<string, unknown>;
   const names: string[] = [];
-  for (const key of ["trackedProjects", "otherProjects", "organizations"]) {
+  for (const key of ["projects", "otherProjects", "organizations"]) {
     const value = record[key];
     if (Array.isArray(value)) {
       names.push(...value.filter((item): item is string => typeof item === "string"));
@@ -313,7 +316,7 @@ export async function runMergeJob(context: AppContext, log: Logger) {
     const remaining = left?.count ?? 0;
     // Go on only after progress.
     if (remaining > 0 && !stop && checked > 0) await requestMerge(context);
-    // The checked events can now alert (alert-v0 waits for the merge check).
+    // The checked events can now alert (alert-v1 waits for the merge check).
     if (checked > 0) await requestAlertScan(context);
     log.info({ checked, stories, merged, requests, failed, remaining, stop }, "merge job done");
     return { status: "done", checked, stories, merged, requests, failed, remaining, stop };

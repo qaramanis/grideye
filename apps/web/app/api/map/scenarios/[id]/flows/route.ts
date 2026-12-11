@@ -1,5 +1,5 @@
 // GET /api/map/scenarios/<runId>/flows (TASKS.md T7.15, `map-scenario-v4`): the flow of every line of the
-// grid model for one stored run (`flow-field-v1`), for the simulation on the live map. The first request
+// grid model for one stored run (`flow-field-v2`), for the simulation on the live map. The first request
 // for a run asks the engine and stores the answer; the next requests read the stored answer.
 import { z } from "zod";
 import { scenarioErrorResponse } from "@/lib/server/scenario-route";

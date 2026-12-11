@@ -78,6 +78,7 @@ export function createSlackAdapter(options: {
 }): ChannelAdapter {
   return {
     channel: "slack",
+    kind: "chat",
     send: (message) =>
       postToWebhook({
         name: "Slack",

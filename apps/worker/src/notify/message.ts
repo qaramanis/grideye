@@ -52,9 +52,16 @@ export function toPlainText(message: ChannelMessage): string {
   return parts.filter((part) => part.length > 0).join("\n\n");
 }
 
-/** A channel adapter (decision D1: Slack). It sends one message, or throws a ChannelError. */
+/**
+ * The kinds of channel that the rules heatmap names (alert-v1): "message" goes to the chat channels
+ * (Slack, Teams), "email" to the email channel.
+ */
+export type ChannelKind = "chat" | "email";
+
+/** A channel adapter (decision D1: Slack and Teams; email for alert-v1). It sends one message, or throws a ChannelError. */
 export interface ChannelAdapter {
   readonly channel: string;
+  readonly kind: ChannelKind;
   send(message: ChannelMessage): Promise<void>;
 }
 

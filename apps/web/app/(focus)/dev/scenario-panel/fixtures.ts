@@ -170,21 +170,6 @@ function worstFixture(): PanelFixture {
       url: null,
     },
   ];
-  result.delay_finance = {
-    project_key: "princess_elisabeth_island",
-    project_name: null,
-    project_kind: "offshore_hub",
-    delay_months: 1,
-    npv_loss_m_eur: 0.4,
-    capex_overrun_m_eur: 12.6,
-    delay_carrying_m_eur: -0.2,
-    baseline_npv_m_eur: 1240,
-    unmitigated_npv_m_eur: 1239.6,
-    mitigated_npv_m_eur: 1239.8,
-    mitigation_benefit_cost_ratio: null,
-    model_version: "delay-cost-v1",
-    origin: "illustrative_screening_default",
-  };
   result.sites = [
     {
       name: "Site near Doel (7 km)",
@@ -485,7 +470,6 @@ function emptyFixture(): PanelFixture {
   result.sites = [];
   result.notes = [];
   result.assumptions = [];
-  result.delay_finance = null;
   result.outputs.overloaded_lines.value = null;
   result.outputs.unserved_mwh.value = null;
   result.outputs.price_change_eur_mwh.value = null;

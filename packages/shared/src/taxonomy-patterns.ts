@@ -368,7 +368,7 @@ export const GRID_CONTEXT_PATTERNS: RegExp[] = rx([
 
 /**
  * Words that report a loss of electricity supply or a failure of grid equipment. A text with one of
- * them passes the pre-filter with no other signal (`prefilter-v2`, rule `grid_incident`): an outage is
+ * them passes the pre-filter with no other signal (since `prefilter-v2`, rule `grid_incident`): an outage is
  * the clearest energy event.
  */
 export const GRID_INCIDENT_PATTERNS: RegExp[] = rx([

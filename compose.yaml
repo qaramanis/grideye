@@ -108,6 +108,9 @@ services:
       # Alert bot (TASKS.md T6.2). Live mode needs at least one webhook.
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
       TEAMS_WEBHOOK_URL: ${TEAMS_WEBHOOK_URL:-}
+      SMTP_URL: ${SMTP_URL:-}
+      ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-http://localhost:${WEB_PORT:-3000}}
       # Ingestion (CLAUDE.md §4, §8). Empty values use the defaults of packages/shared/src/env.ts.
       INGEST_USER_AGENT: ${INGEST_USER_AGENT:-grid-risk-research-bot/0.1 (research prototype; respects robots.txt)}

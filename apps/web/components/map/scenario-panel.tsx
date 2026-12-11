@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import { useMap } from "react-map-gl/maplibre";
 import { ReportButton } from "@/components/scenario-builder/report-button";
 import { type PlaybackClock, usePlayback } from "./playback";
+import { Prose } from "./prose";
 import { FrequencyChart, PriceChart } from "./scenario-charts";
 import {
   conditionsLabel,
@@ -22,8 +23,8 @@ import {
   formatEurAmount,
   formatMw,
   formatMwChange,
+  formatMwValue,
   formatMwh,
-  formatPct,
   plural,
 } from "./scenario-format";
 import {
@@ -32,6 +33,7 @@ import {
   marketHourAt,
   progressIn,
   type SimLine,
+  type SimPlant,
   type SimulationScenario,
 } from "./scenario-model";
 
@@ -53,7 +55,10 @@ type MarkKind =
   | "square-hollow"
   | "link";
 
-function Mark({ kind }: { kind: MarkKind }) {
+/** The mark has the height of one line of text, so it stays at the middle of the first line. */
+function Mark({ kind }: { kind: MarkKind | null }) {
+  // No mark: an empty place of the same width, so the names of one list start at the same place.
+  if (!kind) return <span aria-hidden="true" className="h-5 w-4 shrink-0" />;
   const line: Partial<Record<MarkKind, string>> = {
     "line-blue": "bg-map-grid h-[3px]",
     "line-quiet": "bg-map-grid-minor h-0.5",
@@ -81,14 +86,18 @@ function Mark({ kind }: { kind: MarkKind }) {
   } else if (kind === "square") shape = <span className="size-2.5 bg-map-plant" />;
   else shape = <span className="size-2.5 border-2 border-map-plant bg-card" />;
   return (
-    <span aria-hidden="true" className="grid w-4 shrink-0 place-items-center">
+    <span aria-hidden="true" className="grid h-5 w-4 shrink-0 place-items-center">
       {shape}
     </span>
   );
 }
 
+// The lists of the panel have one line height (20 px) for each text, mark and value, so the first
+// lines of a row are on one line. A value never wraps: a number stays with its unit.
+const LIST = "divide-y divide-border border-y border-border text-xs leading-5";
+
 function Rows({ children }: { children: ReactNode }) {
-  return <dl className="divide-y divide-border border-y border-border text-xs">{children}</dl>;
+  return <dl className={LIST}>{children}</dl>;
 }
 
 function Row({
@@ -104,45 +113,89 @@ function Row({
   hint?: string;
 }) {
   return (
-    <div title={hint} className="flex items-baseline justify-between gap-4 py-1.5">
-      <dt className="flex min-w-0 items-center gap-2 text-muted-foreground">
+    <div title={hint} className="flex items-start justify-between gap-4 py-1">
+      <dt className="flex min-w-0 gap-2 text-muted-foreground">
         {mark ? <Mark kind={mark} /> : null}
-        <span>{label}</span>
+        <span className="min-w-0">{label}</span>
       </dt>
-      <dd className="min-w-0 text-right text-foreground tabular-nums">{value}</dd>
+      <dd className="shrink-0 text-right whitespace-nowrap text-foreground tabular-nums">
+        {value}
+      </dd>
     </div>
   );
 }
 
 function Heading({ children }: { children: ReactNode }) {
-  return <h4 className="mt-4 mb-1.5 text-xs font-semibold text-foreground">{children}</h4>;
+  return (
+    <h4 className="mt-4 mb-1.5 text-xs leading-5 font-semibold text-foreground">{children}</h4>
+  );
 }
 
-function Note({ children }: { children: ReactNode }) {
-  return <p className="mt-2 text-[11px] leading-snug text-muted-foreground">{children}</p>;
+function Note({ text }: { text: string }) {
+  return (
+    <p className="mt-2 text-[11px] leading-4 text-pretty text-muted-foreground">
+      <Prose text={text} />
+    </p>
+  );
 }
 
-/** A list of lines. A click on a line moves the map to it. */
+/**
+ * The asset of the scenario, above the rows of a chapter: what it is and its name, and in the event
+ * chapter what happens to it. A name can be long ("near Dresden (34 km) – near Dresden (12 km)"), so it
+ * is text with the full width and not the value of a row.
+ */
+function Subject({ scenario, effect = false }: { scenario: SimulationScenario; effect?: boolean }) {
+  const { asset } = scenario;
+  return (
+    <div className="mb-3 text-xs leading-5">
+      <p className="text-muted-foreground">{asset.kindLabel}</p>
+      <p className="text-sm font-medium text-pretty text-foreground">
+        <Prose text={asset.name.replaceAll(" - ", " – ")} />
+      </p>
+      {effect ? (
+        <p className="text-pretty text-foreground-soft">
+          <Prose text={asset.what} />
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** The class of a list item that is a button: the hover fills the full width of the list. */
+const LIST_BUTTON =
+  "-mx-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer flex-col rounded px-1.5 py-1 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
+
+/** A value before and after the event. */
+type Change = { from: string; to: string };
+
+/**
+ * A list of lines, one line each. A click on a line moves the map to it. The values are two columns
+ * with the width of the longest value of the list, so the arrows of all rows are one under the other.
+ */
 function LineList({
   lines,
   value,
   onShow,
 }: {
   lines: SimLine[];
-  value: (line: SimLine) => string;
+  value: (line: SimLine) => Change;
   onShow: (point: Point) => void;
 }) {
+  const values = lines.map(value);
+  // `ch` is the width of a digit; a comma or a space is narrower, so the column is never too narrow.
+  const fromCh = Math.max(...values.map((v) => v.from.length));
+  const toCh = Math.max(...values.map((v) => v.to.length));
   return (
-    <ul className="divide-y divide-border border-y border-border text-xs">
-      {lines.map((line) => (
+    <ul className={LIST}>
+      {lines.map((line, i) => (
         <li key={line.key}>
           <button
             type="button"
             onClick={() => onShow(line.mid)}
             title={`${line.name}. Show this line on the map.`}
-            className="-mx-1.5 flex w-[calc(100%+0.75rem)] cursor-pointer items-baseline justify-between gap-3 rounded px-1.5 py-1.5 text-left hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className={LIST_BUTTON}
           >
-            <span className="flex min-w-0 items-center gap-2">
+            <span className="flex w-full items-start gap-2">
               <Mark
                 kind={
                   line.state === "out"
@@ -154,12 +207,79 @@ function LineList({
                         : "line-orange"
                 }
               />
-              <span className="truncate text-foreground-soft">{shortName(line.name)}</span>
+              <span className="min-w-0 flex-1 truncate text-foreground-soft">
+                {shortName(line.name)}
+              </span>
+              <span className="flex shrink-0 gap-1.5 whitespace-nowrap tabular-nums">
+                <span
+                  className="text-right text-muted-foreground"
+                  style={{ minWidth: `${fromCh}ch` }}
+                >
+                  {values[i]?.from}
+                </span>
+                <span aria-hidden="true" className="text-muted-foreground">
+                  →
+                </span>
+                <span className="sr-only">to</span>
+                <span className="text-right text-foreground" style={{ minWidth: `${toCh}ch` }}>
+                  {values[i]?.to}
+                </span>
+              </span>
             </span>
-            <span className="shrink-0 text-foreground tabular-nums">{value(line)}</span>
           </button>
         </li>
       ))}
+    </ul>
+  );
+}
+
+/**
+ * The plants that change their output: two lines each. The first line is the plant and the change of
+ * its output, the second its fuel and its output in the risk case against its capacity (the upper limit
+ * of `fleet-calibration-v2`). A plant with a place is a button that moves the map to it. A part of the
+ * fleet that the plant list does not name has no place and no mark (`listed: false`).
+ */
+function PlantList({ plants, onShow }: { plants: SimPlant[]; onShow: (point: Point) => void }) {
+  return (
+    <ul className={LIST}>
+      {plants.map((plant) => {
+        const lines = (
+          <>
+            <span className="flex w-full items-start gap-2">
+              <Mark kind={plant.placed ? "square" : null} />
+              <span className="min-w-0 flex-1 truncate text-foreground-soft">{plant.name}</span>
+              <span className="shrink-0 whitespace-nowrap text-foreground tabular-nums">
+                {formatMwChange(plant.deltaMw)}
+              </span>
+            </span>
+            <span className="block w-full truncate pl-6 text-[11px] leading-4 text-muted-foreground tabular-nums">
+              {plant.placed ? plant.fuel : "No place on the map"} · to {formatMwValue(plant.riskMw)}{" "}
+              of {formatMw(plant.capacityMw)}
+            </span>
+          </>
+        );
+        return (
+          <li key={`${plant.name}:${plant.point[0]}`}>
+            {plant.placed ? (
+              <button
+                type="button"
+                onClick={() => onShow(plant.point)}
+                title={`${plant.name}: the change of the output, then the output in the risk case and the capacity, the upper limit of the plant (at most its nominal power). Show this plant on the map.`}
+                className={LIST_BUTTON}
+              >
+                {lines}
+              </button>
+            ) : (
+              <div
+                title="Units of the 2026 fleet that the plant list does not name. They have no known place, so the model puts them at the load substations of the country and the map has no mark for them."
+                className="-mx-1.5 flex flex-col px-1.5 py-1"
+              >
+                {lines}
+              </div>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -175,9 +295,15 @@ function shortName(name: string): string {
   return (new Set(towns).size === towns.length ? towns : ends).join(" – ");
 }
 
-const pctChange = (line: SimLine) => `${formatPct(line.basePct)} → ${formatPct(line.riskPct)}`;
-const mwChange = (line: SimLine) =>
-  `${formatCount(Math.abs(line.baseMw))} → ${formatMw(Math.abs(line.riskMw))}`;
+// The unit of a list of lines is in its heading, so the two columns have only the numbers.
+const pctChange = (line: SimLine): Change => ({
+  from: formatCount(line.basePct),
+  to: formatCount(line.riskPct),
+});
+const mwChange = (line: SimLine): Change => ({
+  from: formatMwValue(Math.abs(line.baseMw)),
+  to: formatMwValue(Math.abs(line.riskMw)),
+});
 
 // ─── Chapters ───────────────────────────────────────────────────────────────────────────────────
 
@@ -186,8 +312,8 @@ function Before({ scenario }: { scenario: SimulationScenario }) {
   const spec = scenario.result.spec;
   return (
     <>
+      <Subject scenario={scenario} />
       <Rows>
-        <Row label={scenario.asset.kindLabel} value={scenario.asset.name} />
         <Row
           label="Conditions"
           value={flow?.weather ? "Weather forecast" : conditionsLabel(spec.conditions)}
@@ -229,14 +355,15 @@ function Before({ scenario }: { scenario: SimulationScenario }) {
             ) : null}
           </Rows>
           {scenario.fieldReason ? (
-            <Note>The map shows only the lines of the stored run: {scenario.fieldReason}</Note>
+            <Note
+              text={`The map shows only the lines of the stored run: ${scenario.fieldReason}`}
+            />
           ) : null}
         </>
       ) : (
-        <Note>
-          This scenario type has no load flow, so the map shows no line flows.
-          {scenario.market ? " The map shows the market model of the scenario." : ""}
-        </Note>
+        <Note
+          text={`This scenario type has no load flow, so the map shows no line flows.${scenario.market ? " The map shows the market model of the scenario." : ""}`}
+        />
       )}
     </>
   );
@@ -251,56 +378,76 @@ function Event({ scenario }: { scenario: SimulationScenario }) {
     cutOff.filter((item) => !item.lost && !lostSubstations.has(item.name)).map((item) => item.name),
   );
   const link = flow?.interconnector_outage;
+  const rows =
+    counts.linesOut > 0 ||
+    counts.derated > 0 ||
+    lostSubstations.size > 0 ||
+    cutSubstations.size > 0 ||
+    lostPlants.length > 0 ||
+    Boolean(flow?.generation_trip) ||
+    Boolean(link) ||
+    scenario.sites.length > 0;
   return (
     <>
-      <Rows>
-        <Row label={scenario.asset.kindLabel} value={scenario.asset.name} />
-        <Row label="Effect" value={scenario.asset.what} />
-        {counts.linesOut > 0 ? (
-          <Row mark="line-out" label="Lines out of service" value={formatCount(counts.linesOut)} />
-        ) : null}
-        {counts.derated > 0 ? (
-          <Row
-            mark="line-orange"
-            label="Lines with a reduced rating"
-            value={formatCount(counts.derated)}
-          />
-        ) : null}
-        {lostSubstations.size > 0 ? (
-          <Row
-            mark="dot-lost"
-            label="Substations out of service"
-            value={[...lostSubstations].join(", ")}
-          />
-        ) : null}
-        {cutSubstations.size > 0 ? (
-          <Row
-            mark="dot-cut"
-            label="Substations cut off"
-            value={formatCount(cutSubstations.size)}
-            hint="Substations with no path left to the 220-380 kV grid of the model."
-          />
-        ) : null}
-        {lostPlants.length > 0 ? (
-          <Row
-            mark="square-hollow"
-            label="Plants out of service"
-            value={lostPlants.map((plant) => plant.name).join(", ")}
-          />
-        ) : null}
-        {flow?.generation_trip ? (
-          <Row label="Generation lost" value={formatMw(flow.generation_trip.mw)} />
-        ) : null}
-        {link ? (
-          <Row
-            label={link.lost_import_mw < 0 ? "Export lost" : "Import lost"}
-            value={formatMw(Math.abs(link.lost_import_mw))}
-          />
-        ) : null}
-        {scenario.sites.map((site) => (
-          <Row key={site.name} label={`New load at ${site.substation}`} value={formatMw(site.mw)} />
-        ))}
-      </Rows>
+      <Subject scenario={scenario} effect />
+      {rows ? (
+        <Rows>
+          {counts.linesOut > 0 ? (
+            <Row
+              mark="line-out"
+              label="Lines out of service"
+              value={formatCount(counts.linesOut)}
+            />
+          ) : null}
+          {counts.derated > 0 ? (
+            <Row
+              mark="line-orange"
+              label="Lines with a reduced rating"
+              value={formatCount(counts.derated)}
+            />
+          ) : null}
+          {lostSubstations.size > 0 ? (
+            <Row
+              mark="dot-lost"
+              label="Substations out of service"
+              value={formatCount(lostSubstations.size)}
+              hint={[...lostSubstations].join(", ")}
+            />
+          ) : null}
+          {cutSubstations.size > 0 ? (
+            <Row
+              mark="dot-cut"
+              label="Substations cut off"
+              value={formatCount(cutSubstations.size)}
+              hint="Substations with no path left to the 220-380 kV grid of the model."
+            />
+          ) : null}
+          {lostPlants.length > 0 ? (
+            <Row
+              mark="square-hollow"
+              label="Plants out of service"
+              value={formatCount(lostPlants.length)}
+              hint={lostPlants.map((plant) => plant.name).join(", ")}
+            />
+          ) : null}
+          {flow?.generation_trip ? (
+            <Row label="Generation lost" value={formatMw(flow.generation_trip.mw)} />
+          ) : null}
+          {link ? (
+            <Row
+              label={link.lost_import_mw < 0 ? "Export lost" : "Import lost"}
+              value={formatMw(Math.abs(link.lost_import_mw))}
+            />
+          ) : null}
+          {scenario.sites.map((site) => (
+            <Row
+              key={site.name}
+              label={`New load at ${site.substation}`}
+              value={formatMw(site.mw)}
+            />
+          ))}
+        </Rows>
+      ) : null}
 
       {counts.cutOffMw > 0 ? (
         <>
@@ -320,7 +467,7 @@ function Event({ scenario }: { scenario: SimulationScenario }) {
           </Rows>
         </>
       ) : null}
-      {flow?.generation_trip ? <Note>{flow.generation_trip.reason}.</Note> : null}
+      {flow?.generation_trip ? <Note text={`${flow.generation_trip.reason}.`} /> : null}
     </>
   );
 }
@@ -363,10 +510,9 @@ function Frequency({ scenario, clock }: { scenario: SimulationScenario; clock: P
           value={frequency.load_shedding ? "Starts (49.0 Hz reached)" : "No (above 49.0 Hz)"}
         />
       </Rows>
-      <Note>
-        One machine for all of Continental Europe (freq-timeline-v1, system inertia{" "}
-        {frequency.system_inertia_h_s.toFixed(1)} s). The time axis is a square-root scale.
-      </Note>
+      <Note
+        text={`One machine for all of Continental Europe (freq-timeline-v1, system inertia ${frequency.system_inertia_h_s.toFixed(1)} s). The time axis is a square-root scale.`}
+      />
     </>
   );
 }
@@ -387,8 +533,7 @@ function Flows({
     .sort((a, b) => Math.abs(b.riskMw - b.baseMw) - Math.abs(a.riskMw - a.baseMw));
   const plants = scenario.plants.filter((plant) => !plant.lost && plant.deltaMw > 0);
   const redispatch = (flow?.redispatch_by_tso ?? []).filter((row) => row.mw > 0);
-  const up =
-    scenario.field?.countries.filter((row) => row.up_mw > 0 || row.extra_import_mw > 0) ?? [];
+  const imports = scenario.field?.countries.filter((row) => row.extra_import_mw > 0) ?? [];
   return (
     <>
       <Rows>
@@ -413,13 +558,13 @@ function Flows({
 
       {overloads.length > 0 ? (
         <>
-          <Heading>Above their rating</Heading>
+          <Heading>Above their rating · loading %</Heading>
           <LineList lines={overloads.slice(0, 6)} value={pctChange} onShow={onShow} />
         </>
       ) : null}
       {watch.length > 0 ? (
         <>
-          <Heading>To watch</Heading>
+          <Heading>To watch · loading %</Heading>
           <LineList lines={watch.slice(0, 5)} value={pctChange} onShow={onShow} />
         </>
       ) : null}
@@ -434,32 +579,27 @@ function Flows({
         </>
       ) : null}
 
-      {plants.length > 0 || up.length > 0 ? (
+      {plants.length > 0 || imports.length > 0 ? (
         <>
           <Heading>
             {result.type === "large_load"
               ? "What supplies the new load"
               : "What replaces the lost power"}
           </Heading>
-          <Rows>
-            {plants.slice(0, 4).map((plant) => (
-              <Row
-                key={`${plant.name}:${plant.point[0]}`}
-                mark="square"
-                label={`${plant.name} · ${plant.fuel}`}
-                value={formatMwChange(plant.deltaMw)}
-              />
-            ))}
-            {up
-              .filter((row) => row.extra_import_mw > 0)
-              .map((row) => (
-                <Row
-                  key={row.country}
-                  label={`More import, ${countryTitle(row.country)}`}
-                  value={formatMwChange(row.extra_import_mw)}
-                />
-              ))}
-          </Rows>
+          {plants.length > 0 ? <PlantList plants={plants.slice(0, 5)} onShow={onShow} /> : null}
+          {imports.length > 0 ? (
+            <div className={plants.length > 0 ? "mt-2" : undefined}>
+              <Rows>
+                {imports.map((row) => (
+                  <Row
+                    key={row.country}
+                    label={`More import, ${countryTitle(row.country)}`}
+                    value={formatMwChange(row.extra_import_mw)}
+                  />
+                ))}
+              </Rows>
+            </div>
+          ) : null}
         </>
       ) : null}
 
@@ -478,10 +618,7 @@ function Flows({
           </Rows>
         </>
       ) : null}
-      <Note>
-        One average hour of the risk case against the baseline. Loading is the flow in % of the
-        typical rating of the voltage level.
-      </Note>
+      <Note text="One average hour of the risk case against the baseline. Loading is the flow in % of the typical rating of the voltage level." />
     </>
   );
 }
@@ -530,10 +667,9 @@ function Market({ scenario, clock }: { scenario: SimulationScenario; clock: Play
           hint="One link for each border between two zones. Its width is the flow of the hour, and its dashes move in the direction of the flow."
         />
       </Rows>
-      <Note>
-        Zonal market model {market.modelVersion}: one node for each country, solved for each hour.
-        {market.weather ? ` Weather: ${market.weather}.` : ""}
-      </Note>
+      <Note
+        text={`Zonal market model ${market.modelVersion}: one node for each country, solved for each hour.${market.weather ? ` Weather: ${market.weather}.` : ""}`}
+      />
     </>
   );
 }
@@ -553,7 +689,9 @@ function Result({ scenario }: { scenario: SimulationScenario }) {
   const range = flow?.unserved_range;
   return (
     <>
-      <p className="text-sm leading-relaxed text-pretty text-foreground">{result.headline}</p>
+      <p className="text-sm leading-5 text-pretty text-foreground">
+        <Prose text={result.headline} />
+      </p>
       <div className="mt-3" />
       <Rows>
         {flow ? (
@@ -592,50 +730,42 @@ function Result({ scenario }: { scenario: SimulationScenario }) {
         {cost.one_off_capex_eur ? (
           <Row label="One-off capex" value={formatEurAmount(cost.one_off_capex_eur)} />
         ) : null}
-        {result.delay_finance ? (
-          <Row
-            label="NPV loss of the delay"
-            value={`EUR ${formatCount(result.delay_finance.npv_loss_m_eur)} m`}
-          />
-        ) : null}
       </Rows>
       {differs ? (
-        <Note>
-          This is the stored run of {result.engine_version}. The map shows the same case calculated
-          again with {scenario.fieldEngine}: {formatCount(counts.newOverloads)}{" "}
-          {plural(counts.newOverloads, "line")} above the rating and {formatCount(counts.newWatch)}{" "}
-          to watch.
-        </Note>
+        <Note
+          text={`This is the stored run of ${result.engine_version}. The map shows the same case calculated again with ${scenario.fieldEngine}: ${formatCount(counts.newOverloads)} ${plural(counts.newOverloads, "line")} above the rating and ${formatCount(counts.newWatch)} to watch.`}
+        />
       ) : null}
 
       <Heading>Actions, ranked</Heading>
       <ol className="divide-y divide-border border-y border-border">
         {actions.actions.map((action) => (
           <li key={action.rank} className="flex gap-2.5 py-2">
-            <span className="w-3 shrink-0 text-xs text-muted-foreground tabular-nums">
+            <span className="w-3 shrink-0 text-xs leading-4.5 text-muted-foreground tabular-nums">
               {action.rank}
             </span>
             <div className="min-w-0">
-              <p className="text-xs leading-snug text-pretty text-foreground">{action.action}</p>
-              <p className="mt-1 text-[11px] leading-snug text-muted-foreground">
-                {action.owner} · {action.horizon_label}
-                {action.eur_at_stake !== null
-                  ? ` · ${formatEurAmount(action.eur_at_stake)} at stake`
-                  : ""}
+              <p className="text-xs leading-4.5 text-pretty text-foreground">
+                <Prose text={action.action} />
+              </p>
+              <p className="mt-0.5 text-[11px] leading-4 text-muted-foreground">
+                <Prose
+                  text={`${action.owner} · ${action.horizon_label}${action.eur_at_stake !== null ? ` · ${formatEurAmount(action.eur_at_stake)} at stake` : ""}`}
+                />
               </p>
             </div>
           </li>
         ))}
       </ol>
-      <Note>
-        {actions.gated
-          ? `Evidence gate: the event is ${actions.evidence_status ?? "not confirmed"}, so each action starts with a check of the report. `
-          : actions.evidence_status
-            ? `Evidence of the event: ${actions.evidence_status}. `
-            : ""}
-        Screening advice from fixed rules ({actions.model_version}) on the engine outputs. It is not
-        an operating instruction.
-      </Note>
+      <Note
+        text={`${
+          actions.gated
+            ? `Evidence gate: the event is ${actions.evidence_status ?? "not confirmed"}, so each action starts with a check of the report. `
+            : actions.evidence_status
+              ? `Evidence of the event: ${actions.evidence_status}. `
+              : ""
+        }Screening advice from fixed rules (${actions.model_version}) on the engine outputs. It is not an operating instruction.`}
+      />
       <div className="mt-3">
         <ReportButton runId={scenario.id} disabled={false} />
       </div>
@@ -648,17 +778,28 @@ function Result({ scenario }: { scenario: SimulationScenario }) {
 const SHELL =
   "pointer-events-auto absolute top-3 right-3 bottom-3 z-20 flex w-(--sim-panel-w) flex-col overflow-hidden rounded-lg border border-border-strong bg-card text-card-foreground shadow-sm max-md:hidden";
 
-function ExitButton({ onExit }: { onExit: () => void }) {
+/**
+ * The head of the panel: what the numbers are, the title of the scenario and the exit. The top bar
+ * already says "Simulation" and the title says what fails, so the head has no type label, and the
+ * engine version is in the footer with the method.
+ */
+function PanelHeader({ title, onExit }: { title: string; onExit: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onExit}
-      aria-label="End the simulation"
-      title="End the simulation"
-      className="-mt-1 -mr-1 shrink-0 cursor-pointer rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-    >
-      <X className="size-3.5" />
-    </button>
+    <header className="border-b border-border p-3.5">
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-xs text-model">Model output, not a measurement</p>
+        <button
+          type="button"
+          onClick={onExit}
+          aria-label="End the simulation"
+          title="End the simulation"
+          className="-mt-1 -mr-1 shrink-0 cursor-pointer rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
+      <h2 className="mt-0.5 line-clamp-3 text-sm leading-5 font-semibold text-pretty">{title}</h2>
+    </header>
   );
 }
 
@@ -676,15 +817,7 @@ export function ScenarioPanelState({
 }) {
   return (
     <aside aria-label="Simulation" className={SHELL}>
-      <header className="flex items-start justify-between gap-3 border-b border-border p-3.5">
-        <div className="min-w-0">
-          <p className="text-xs text-muted-foreground">Simulation</p>
-          <h2 className="mt-0.5 text-sm leading-snug font-semibold text-pretty">
-            {title ?? "Scenario"}
-          </h2>
-        </div>
-        <ExitButton onExit={onExit} />
-      </header>
+      <PanelHeader title={title ?? "Scenario"} onExit={onExit} />
       <div className="p-3.5 text-xs">
         {state === "loading" ? (
           <p className="text-shimmer">The engine calculates the flow of each line…</p>
@@ -729,23 +862,11 @@ export function ScenarioPanel({
     market: <Market scenario={scenario} clock={clock} />,
     result: <Result scenario={scenario} />,
   };
+  const engine = scenario.fieldEngine ?? scenario.result.engine_version;
 
   return (
     <aside aria-label="Simulation" className={SHELL}>
-      <header className="border-b border-border p-3.5">
-        <div className="flex items-start justify-between gap-3">
-          <p className="text-xs text-muted-foreground">Simulation · {scenario.typeLabel}</p>
-          <ExitButton onExit={onExit} />
-        </div>
-        <h2 className="mt-0.5 line-clamp-3 text-sm leading-snug font-semibold text-pretty">
-          {scenario.title}
-        </h2>
-        <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-model">
-          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-model" />
-          Model output, not a measurement ·{" "}
-          {scenario.field?.engine_version ?? scenario.result.engine_version}
-        </p>
-      </header>
+      <PanelHeader title={scenario.title} onExit={onExit} />
 
       <div className="min-h-0 flex-1 overflow-y-auto p-3.5">
         {/* The chapter of the playhead. A new chapter comes in with a short fade, with no move. */}
@@ -753,25 +874,24 @@ export function ScenarioPanel({
           key={chapter.id}
           className="transition-[opacity,filter] duration-300 ease-out-strong starting:opacity-0 starting:blur-[2px] motion-reduce:starting:blur-none"
         >
-          <p className="text-[11px] text-muted-foreground tabular-nums">
+          <p className="text-[11px] leading-4 text-muted-foreground tabular-nums">
             {index + 1} of {scenario.chapters.length}
           </p>
-          <h3 className="text-base leading-tight font-semibold text-foreground">{chapter.label}</h3>
-          <p className="mt-1 mb-3 text-xs leading-snug text-pretty text-muted-foreground">
-            {chapter.note}
+          <h3 className="text-base leading-6 font-semibold text-foreground">{chapter.label}</h3>
+          <p className="mt-0.5 mb-3 text-xs leading-4.5 text-pretty text-muted-foreground">
+            <Prose text={chapter.note} />
           </p>
           {body[chapter.id]}
         </div>
       </div>
 
-      <footer className="border-t border-border px-3.5 py-2.5 text-[11px] leading-snug text-muted-foreground">
-        {scenario.result.load_flow
-          ? "DC load flow on a public 220-380 kV reference grid with typical ratings. It does not replace the tools of the control room."
-          : "Model estimate to compare scenarios. It does not replace the tools of the control room."}
-        {scenario.fieldEngine
-          ? ` The lines are calculated again with ${scenario.fieldEngine}; the stored run is from ${scenario.result.engine_version}, so a value can differ from its report.`
-          : ""}
-        {scenario.marketPending ? " The market model of this run is not ready yet." : ""}
+      {/* The method and the engine version, in two lines when possible: the panel is short, and the
+          chapter needs the height. When the lines come from a newer engine than the stored run, both
+          versions show; the result chapter says when their counts differ. */}
+      <footer className="border-t border-border px-3.5 py-2.5 text-[11px] leading-4 text-pretty text-muted-foreground">
+        <Prose
+          text={`${scenario.result.load_flow ? `DC load flow of ${engine} on a public reference grid` : `Model estimate of ${engine} to compare scenarios`}${scenario.fieldEngine ? ` (stored run: ${scenario.result.engine_version})` : ""}. It does not replace the tools of the control room.${scenario.marketPending ? " The market model of this run is not ready yet." : ""}`}
+        />
       </footer>
     </aside>
   );

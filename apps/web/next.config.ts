@@ -26,9 +26,9 @@ const PAGE_REDIRECTS: [source: string, destination: string][] = [
   // The Scenario Builder had this path until it took the path of the old Scenarios page (2026-12-10).
   // `:path*` also matches the path with no part after it, so a chat link (`/<id>`) keeps its chat.
   ["/operations/scenario-builder/:path*", "/operations/scenarios/:path*"],
-  // The Media Sources page is removed (user request, 2026-12-10), and the section Administration has
-  // no page yet: its paths go to the live map.
-  ["/administration", "/monitoring/live-grid-map"],
+  // The section Administration goes to its Settings page (user request, 2026-12-11). The Media Sources
+  // page is removed (user request, 2026-12-10): its path goes to the live map.
+  ["/administration", "/administration/settings"],
   ["/administration/media-sources", "/monitoring/live-grid-map"],
   ["/sources", "/monitoring/live-grid-map"],
 ];

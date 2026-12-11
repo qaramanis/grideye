@@ -48,7 +48,6 @@ import { and, desc, eq, ilike, or, type SQL, sql } from "drizzle-orm";
 import {
   formatDuration,
   formatEur,
-  formatMillionEur,
   formatNumber,
   formatSigned,
 } from "@/components/scenarios/scenario-text";
@@ -212,10 +211,6 @@ function draftsForClaude(
           })),
         ]),
       ),
-      tracked_projects: context.projects.map((item) => ({
-        project_key: item.key,
-        name: item.name,
-      })),
     },
     on_the_page: "The page does not show the drafts: they are for you.",
   };
@@ -269,13 +264,6 @@ function runForClaude(answer: ScenarioRunAnswer, version: number) {
           ? "not calculated for this scenario"
           : `${formatSigned(outputs.tariff_eur_mwh.value)} EUR/MWh on the Belgian transmission tariffs`,
     },
-    delay_cost: result.delay_finance
-      ? {
-          project: result.delay_finance.project_name ?? result.delay_finance.project_key,
-          npv_loss: formatMillionEur(result.delay_finance.npv_loss_m_eur),
-          capex_overrun: formatMillionEur(result.delay_finance.capex_overrun_m_eur),
-        }
-      : null,
     actions: result.actions.actions.slice(0, 3).map((action) => ({
       rank: action.rank,
       action: action.action,
@@ -322,16 +310,6 @@ function detailsForClaude(scenario: GeneratedScenario) {
       source: item.source,
     })),
     price_rule: result.outputs.price_change_eur_mwh.formula ?? null,
-    delay_cost: result.delay_finance
-      ? {
-          project: result.delay_finance.project_name ?? result.delay_finance.project_key,
-          delay: `${formatNumber(result.delay_finance.delay_months)} months`,
-          npv_loss: formatMillionEur(result.delay_finance.npv_loss_m_eur),
-          capex_overrun: formatMillionEur(result.delay_finance.capex_overrun_m_eur),
-          carrying_cost: formatMillionEur(result.delay_finance.delay_carrying_m_eur),
-          model: result.delay_finance.model_version,
-        }
-      : null,
     actions: result.actions.actions.map((action) => ({
       rank: action.rank,
       action: action.action,

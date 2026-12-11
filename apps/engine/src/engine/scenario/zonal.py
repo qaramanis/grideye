@@ -1,4 +1,4 @@
-"""A scenario spec as a zonal PyPSA case (POST /v1/scenario/zonal, `zonal-pypsa-v1`).
+"""A scenario spec as a zonal PyPSA case (POST /v1/scenario/zonal, `zonal-pypsa-v2`).
 
 The same body as POST /v1/scenario/run, so a caller can ask for the zonal market model of the
 scenario that it just ran with the DC load flow. The mapping of a spec to a zonal case is in
@@ -15,7 +15,7 @@ from engine.scenario.run import ScenarioRunRequest
 
 class ScenarioZonalRequest(ScenarioRunRequest):
     """Input of POST /v1/scenario/zonal: the body of /v1/scenario/run, with its optional
-    hourly weather forecast (`weather-drive-v1`)."""
+    hourly weather forecast (`weather-drive-v2`)."""
 
 
 def to_request(

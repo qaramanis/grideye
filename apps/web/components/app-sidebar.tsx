@@ -57,9 +57,13 @@ const NAV_SECTIONS: NavSection[] = [
   {
     label: "Administration",
     icon: Settings,
-    // No page yet. The Media Sources page is removed (user request, 2026-12-10): all of its content
-    // was typed in the code. The section stays for the pages that come later.
-    items: [],
+    // The Media Sources page is removed (user request, 2026-12-10): all of its content was typed in
+    // the code. Settings has the channel switches of the alert bot, and Logs the messages that the
+    // worker sent or recorded (user requests, 2026-12-11).
+    items: [
+      { href: "/administration/settings", label: "Settings" },
+      { href: "/administration/logs", label: "Logs" },
+    ],
   },
 ];
 
@@ -137,14 +141,6 @@ function SidebarNavMenu({ pathname }: { pathname: string | null }) {
             </CollapsibleTrigger>
             <CollapsibleContent>
               <SidebarMenuSub className="mt-0.5">
-                {/* A section with no page says so, so that an open section is not an empty space. */}
-                {section.items.length === 0 ? (
-                  <SidebarMenuSubItem>
-                    <span className="block px-2 py-1 text-[0.8125rem] leading-5 text-muted-foreground">
-                      No pages yet
-                    </span>
-                  </SidebarMenuSubItem>
-                ) : null}
                 {section.items.map((item) => {
                   const current = pathname !== null && isCurrent(item.href, pathname);
                   return (

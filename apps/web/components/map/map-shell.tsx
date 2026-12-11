@@ -19,6 +19,7 @@ import {
   type CameraTarget,
   type InspectedAsset,
 } from "./belgium-grid-layers";
+import { useEmergencyToasts } from "./emergency-toasts";
 import { MapLegend } from "./map-legend";
 import { ScenarioPanel, ScenarioPanelState } from "./scenario-panel";
 import { ScenarioPicker } from "./scenario-picker";
@@ -105,6 +106,20 @@ export function MapShell() {
   const [inspectedAsset, setInspectedAsset] = useState<InspectedAsset | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
 
+  // A new Emergency slides in as a toast (emergency-toasts.tsx). "Show on map" ends a simulation, turns
+  // the events layer on, and asks the map view to go to the event and open its panel.
+  const [focusEventId, setFocusEventId] = useState<string | null>(null);
+  const clearFocus = useCallback(() => setFocusEventId(null), []);
+  const showEvent = useCallback(
+    (eventId: string) => {
+      if (active) exit();
+      setToggles((t) => (t.events ? t : { ...t, events: true }));
+      setFocusEventId(eventId);
+    },
+    [active, exit, setToggles],
+  );
+  useEmergencyToasts(showEvent);
+
   // Next.js hides this page with React <Activity> when a person opens another page (`cacheComponents`,
   // guide "Preserving UI state"). react-map-gl then destroys its MapLibre map. On show it makes a new
   // map, but the effects of its sources, layers and markers run first, on the destroyed map, so the map
@@ -144,6 +159,8 @@ export function MapShell() {
             cameraTarget={cameraTarget}
             onInspectAsset={setInspectedAsset}
             selectedEventId={inspectedAsset?.eventId ?? null}
+            focusEventId={focusEventId}
+            onFocusDone={clearFocus}
             events={mapEvents}
             weather={weatherItems}
             outages={outagesQuery.data}

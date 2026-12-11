@@ -183,6 +183,27 @@ export const mapEventsResponseSchema = z.object({
 export type MapEventsResponse = z.infer<typeof mapEventsResponseSchema>;
 
 /**
+ * One Emergency alert of a news event (`alert-v1`, severity 3), for the toast of the live map
+ * (user request, 2026-12-11). A staged demo event (`pnpm demo:emergency`) has `dataOrigin` synthetic.
+ */
+export const emergencyAlertSchema = z.object({
+  alertId: z.uuid(),
+  /** When the alert scan made the alert: the time of the toast. */
+  createdAt: z.iso.datetime({ offset: true }),
+  eventId: z.uuid(),
+  headline: z.string(),
+  placeName: z.string().nullable(),
+  /** ISO 3166-1 alpha-2. */
+  country: z.string().nullable(),
+  dataOrigin: dataOriginSchema,
+});
+export type EmergencyAlert = z.infer<typeof emergencyAlertSchema>;
+
+/** Answer of GET /api/alerts/emergency: the newest Emergency alerts of active events, newest first. */
+export const emergencyAlertsResponseSchema = z.object({ items: z.array(emergencyAlertSchema) });
+export type EmergencyAlertsResponse = z.infer<typeof emergencyAlertsResponseSchema>;
+
+/**
  * Answer of GET /api/status: the state that the top bar shows on each page. The browser calculates the
  * age of the data from `lastIngestAt`, because the age grows after the answer arrives.
  */
@@ -245,11 +266,6 @@ export const scenarioInputsSchema = z.object({
       point: z.enum(["sent", "not_precise", "none"]),
     })
     .nullable(),
-  projects: z.object({
-    count: z.number().int().min(0),
-    /** registry: the `project` table. watchlist: only the names of the tracked projects (no seed yet). */
-    origin: z.enum(["registry", "watchlist"]),
-  }),
   /** Countries with a stored total load. Empty: the model balances the load to its own generation. */
   loadCountries: z.array(z.string()),
   /** The time of the oldest stored load that was used (`grid-load-v1`). Absent in older runs. */
@@ -554,7 +570,7 @@ export type MapScenarioList = z.infer<typeof mapScenarioListSchema>;
 export const mapScenarioDetailSchema = z.object({ run: scenarioRunAnswerSchema });
 export type MapScenarioDetail = z.infer<typeof mapScenarioDetailSchema>;
 
-/** The state of one line in the risk case, from the engine (`flow-field-v1`). */
+/** The state of one line in the risk case, from the engine (`flow-field-v2`). */
 export const flowLineStateSchema = z.enum(["none", "out", "derated", "overload", "watch"]);
 export type FlowLineState = z.infer<typeof flowLineStateSchema>;
 
@@ -576,7 +592,7 @@ const flowLinkEndSchema = z.looseObject({
 
 /**
  * The flow of every line of the grid model for one scenario: the engine's `ScenarioFlowFieldResponse`
- * (`POST /v1/scenario/flows`, `flow-field-v1`, since engine-0.9.0). The line lists are columns: the
+ * (`POST /v1/scenario/flows`, `flow-field-v2`, since engine-0.9.0). The line lists are columns: the
  * index of a line is the same in each list. Model output, never a measurement.
  */
 export const mapFlowFieldSchema = z
@@ -623,6 +639,11 @@ export const mapFlowFieldSchema = z
         risk_mw: z.number(),
         delta_mw: z.number(),
         lost: z.boolean(),
+        // flow-field-v2 (engine-0.10.0): the nominal power of the plant, which is the upper limit
+        // of its output. `listed: false` is the part of the 2026 fleet that the plant list does
+        // not name: it has no place (lat and lon are 0), so it has no mark on the map.
+        nominal_mw: z.number().optional(),
+        listed: z.boolean().optional(),
       }),
     ),
     countries: z.array(
@@ -753,7 +774,7 @@ export type ArticleListItem = z.infer<typeof articleListItemSchema>;
 export const ARTICLE_PAGE_SIZES = [25, 50, 100] as const;
 
 /**
- * The rules of the pre-filter (`prefilter-v2`, the types `PassRule` and `SkipReason` of
+ * The rules of the pre-filter (`prefilter-v3`, the types `PassRule` and `SkipReason` of
  * apps/worker/src/enrich/prefilter.ts): the rule that let an item pass, or the reason of a skip.
  */
 export const PREFILTER_PASS_RULES = [

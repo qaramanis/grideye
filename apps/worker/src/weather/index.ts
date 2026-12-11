@@ -7,6 +7,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { WEATHER } from "../config";
 import type { AppContext } from "../context";
 import type { Logger } from "../logger";
+import { requestAlertScan } from "../score/alerts";
 import {
   buildForecast,
   MODEL_LABEL,
@@ -212,6 +213,8 @@ async function runUnlocked(context: AppContext, trigger: WeatherTrigger, log: Lo
       warnings,
     };
     log.info(summary, "weather forecast stored");
+    // The new items can alert now (alert-v1), not only at the next scan of the schedule.
+    await requestAlertScan(context);
     return summary;
   } catch (error) {
     await db

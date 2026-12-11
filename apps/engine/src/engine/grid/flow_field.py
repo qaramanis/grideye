@@ -1,10 +1,10 @@
-"""Every line of the grid model in one scenario, for the map (`flow-field-v1`).
+"""Every line of the grid model in one scenario, for the map (`flow-field-v2`).
 
 `dcflow.run` gives the rows that a result shows: the 15 lines with the largest change, the new
 overloads, the open branches. A map that plays a scenario needs more: the flow of each line
 before and after, the substations that are cut off, the substations that take over their load,
 and the plants that replace the lost power. This module gives them from the same two load flows
-(`dcflow-gridkit-v3`): it reads the arrays of the run (`dcflow.FlowCapture`) and calculates no
+(`dcflow-gridkit-v5`): it reads the arrays of the run (`dcflow.FlowCapture`) and calculates no
 new grid value. The state of a line uses the rules of the run: `materiality-v1` for a new
 overload and `grid-risk-v1` for the N-1 watch list.
 
@@ -26,7 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from engine.grid import dcflow, physics
 from engine.grid.network import network
 
-FLOW_FIELD_VERSION = "flow-field-v1"
+FLOW_FIELD_VERSION = "flow-field-v2"
 #: A plant is in the list when its output changes by at least this many MW, or when it is lost.
 PLANT_MIN_DELTA_MW = 1.0
 #: The largest number of plants in the list. Lost plants are always in it.
@@ -102,11 +102,28 @@ class PlantChange(_Model):
     country: str
     lat: float = Field(description="Position of the plant in the plant list (WRI), not of its bus.")
     lon: float
-    capacity_mw: float = Field(description="Installed capacity in the model (fleet of 2026).")
+    capacity_mw: float = Field(
+        description=(
+            "Capacity in service in 2026 (MW): the upper limit of its output, never above "
+            "nominal_mw."
+        )
+    )
     base_mw: float
     risk_mw: float
     delta_mw: float = Field(description="risk_mw - base_mw.")
     lost: bool = Field(description="True: the scenario takes the plant or its substation out.")
+    # flow-field-v2 (additive since engine-0.10.0)
+    nominal_mw: float = Field(
+        default=0.0, description="Nominal power of the plant in the plant list (MW)."
+    )
+    listed: bool = Field(
+        default=True,
+        description=(
+            "False: the units of the 2026 fleet of this country and fuel that the plant list "
+            "does not name. They are at the load substations of the country, so the row has no "
+            "position (lat and lon are 0) and no mark on a map."
+        ),
+    )
 
 
 class CountryDispatch(_Model):
@@ -285,12 +302,18 @@ def _dispatch(cap: dcflow.FlowCapture) -> tuple[list[PlantChange], list[CountryD
         delta = risk - base
         lost = p.name in cap.lost_plants or p.bus in cap.lost_buses
         acc = by_cc.setdefault(p.country, [0.0, 0.0, 0.0])
+        # An entry that is not in the plant list loses only its part at a lost substation; the
+        # rest of its change is its answer to the scenario.
+        part_lost = cap.d1.rest_lost.get(i, 0.0)
+        change = delta + part_lost
         if lost:
             acc[2] += base
-        elif delta > 0:
-            acc[0] += delta
         else:
-            acc[1] -= delta
+            acc[2] += part_lost
+            if change > 0:
+                acc[0] += change
+            else:
+                acc[1] -= change
         if lost or abs(delta) >= PLANT_MIN_DELTA_MW:
             rows.append(
                 PlantChange(
@@ -304,6 +327,8 @@ def _dispatch(cap: dcflow.FlowCapture) -> tuple[list[PlantChange], list[CountryD
                     risk_mw=_r1(risk),
                     delta_mw=_r1(delta),
                     lost=lost,
+                    nominal_mw=_r1(p.nominal_mw),
+                    listed=p.listed,
                 )
             )
     if cap.trip is not None:

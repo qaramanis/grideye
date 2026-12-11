@@ -78,6 +78,20 @@
       "when": 1796929875700,
       "tag": "0010_drop_scenario_story",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796936192131,
+      "tag": "0011_drop_unused_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796939304326,
+      "tag": "0012_alert_heatmap",
+      "breakpoints": true
     }
   ]
 }

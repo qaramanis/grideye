@@ -64,9 +64,6 @@
   --color-map-partner-mark: var(--map-partner-mark);
   --color-map-act-edge: var(--map-act-edge);
   --color-map-prepare-edge: var(--map-prepare-edge);
-  --color-brand-orange: var(--brand-orange);
-  --color-brand-orange-subtle: var(--brand-orange-subtle);
-  --color-brand-orange-border: var(--brand-orange-border);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -96,8 +93,8 @@
 /*
  * Cloudflare-inspired Light Theme for GRIDEYE.
  * Ultra-clean pure white surfaces (#FFFFFF) over alabaster canvas (#F9FAFB), crisp 1px borders (#E5E7EB),
- * high-contrast neutral ink (#1D1F24), Cloudflare Blue (#0051C3) interactive primary, Cloudflare Tangerine
- * (#F38020) brand energy, and high-legibility solid semantic tokens (no opacity modifiers).
+ * high-contrast neutral ink (#1D1F24), Cloudflare Blue (#0051C3) interactive primary, and
+ * high-legibility solid semantic tokens (no opacity modifiers).
  */
 :root {
   color-scheme: light;
@@ -135,11 +132,6 @@
   --primary-border: #b8d4fe;
   --ring: #2563eb;
   --ring-soft: #dbeafe;
-
-  /* Brand Accent — Cloudflare Tangerine */
-  --brand-orange: #f38020;
-  --brand-orange-subtle: #fff4eb;
-  --brand-orange-border: #fcd5b5;
 
   /* Signal: critical red */
   --critical: #d92d20;

@@ -1,10 +1,10 @@
-// The words of the pre-filter (`prefilter-v2`, apps/worker/src/enrich/prefilter.ts) for the table of the
+// The words of the pre-filter (`prefilter-v3`, apps/worker/src/enrich/prefilter.ts) for the table of the
 // fetched items and its filters: the result of an item and the rule that decided it.
 import type { ArticleStage, PrefilterRule } from "@grideye/shared";
 
 /** The rule that let an item pass, or the reason of a skip, in words. */
 export const PREFILTER_RULE_LABELS: Record<PrefilterRule, string> = {
-  tracked_name: "Tracked project or TSO",
+  tracked_name: "Names Elia or 50Hertz",
   grid_incident: "Reports a grid incident",
   official_source: "Official source and signal",
   category_and_grid: "Risk word and grid word",

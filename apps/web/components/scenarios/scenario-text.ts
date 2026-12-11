@@ -2,7 +2,7 @@
 // chat. Each one gives the same result on the server and in the browser. Code only formats the numbers of
 // the engine: it calculates nothing (CLAUDE.md §6).
 import type { ScenarioInputs } from "@grideye/shared";
-import { countWord, plural } from "@/lib/format";
+import { plural } from "@/lib/format";
 
 const ONE_DIGIT = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
 const WHOLE = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
@@ -20,12 +20,6 @@ export function formatEur(value: number): string {
   if (size >= 1e9) return `${sign}EUR ${ONE_DIGIT.format(size / 1e9)}bn`;
   if (size >= 1e6) return `${sign}EUR ${ONE_DIGIT.format(size / 1e6)}m`;
   return `${sign}EUR ${WHOLE.format(size)}`;
-}
-
-/** A value in million EUR, as the delay finance model gives it: `EUR 1,240m`. */
-export function formatMillionEur(value: number): string {
-  const sign = value < 0 ? "-" : "";
-  return `${sign}EUR ${WHOLE.format(Math.abs(value))}m`;
 }
 
 /** A small value with a sign, for a price or a tariff change: `+20.4`, `-0.012`. */
@@ -53,11 +47,6 @@ export function inputsSentence(inputs: ScenarioInputs): string {
           : "without a place, because it has none";
     parts.push(`the event "${inputs.event.heading}" (${place})`);
   }
-  parts.push(
-    inputs.projects.origin === "registry"
-      ? `${countWord(inputs.projects.count)} tracked projects from the registry`
-      : `the names of ${countWord(inputs.projects.count)} tracked projects (the registry has no project data yet)`,
-  );
   parts.push(
     inputs.loadCountries.length > 0
       ? `the stored load of ${joinList(inputs.loadCountries)}${

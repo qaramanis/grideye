@@ -1,4 +1,4 @@
-"""Physical rules of the load flow `dcflow-gridkit-v3`: market response, load cap, backfeed,
+"""Physical rules of the load flow `dcflow-gridkit-v5`: market response, load cap, backfeed,
 seasonal ratings and frequency after a loss of infeed.
 
 Port of the rules of the GridEye API grid model (`apps/api/app/risk/redispatch.py`,
@@ -15,13 +15,16 @@ from engine.grid.network import FloatArray
 
 PHYSICS_VERSION = "grid-physics-v1"
 
-# --- Market response (merit-order-response-v1) -------------------------------------------------
+# --- Market response (merit-order-response-v2) -------------------------------------------------
 
-MERIT_ORDER_VERSION = "merit-order-response-v1"
+MERIT_ORDER_VERSION = "merit-order-response-v3"
 #: Short-run marginal cost by WRI fuel (EUR/MWh), for the order in which units with free capacity
 #: replace a lost output. Typical 2025-2026 values (fuel + CO2 at about 75 EUR/t); only the order
 #: matters here, not the level.
 MARGINAL_COST_EUR_MWH: dict[str, float] = {
+    #: v3 (engine-0.11.0): a battery has no fuel cost and is the fastest reserve, so it answers
+    #: first; its stored energy limits its mean output over the scenario (dcflow `_dispatch`).
+    "Battery": 0.0,
     "Nuclear": 10.0,
     "Hydro": 15.0,
     "Waste": 20.0,
@@ -32,12 +35,15 @@ MARGINAL_COST_EUR_MWH: dict[str, float] = {
     "Other": 100.0,
     "Oil": 160.0,
 }
-#: Highest output of a dispatchable unit, as a share of its capacity (planned outages, reserves).
-MAX_OUTPUT_SHARE = 0.9
+#: v2 (user decision, 2026-12-10): the upper limit of the output of a unit is its nominal power.
+#: v1 had 90 % of a capacity that the fleet calibration could multiply, and it raised every
+#: running unit above its limit when no unit had free capacity.
 MERIT_ORDER_SOURCE = (
     "Typical short-run marginal costs by fuel (fuel and CO2 at about 75 EUR/t); illustrative "
     "screening default. Units of the same country with free capacity replace a lost output, "
-    "cheapest first; what they cannot cover comes from neighbours, pro rata to their free capacity."
+    "cheapest first, each up to its nominal power; what they cannot cover comes from neighbours, "
+    "pro rata to their free capacity; what no unit can cover is load that is not supplied. "
+    "Batteries answer first, each up to its stored energy / the hours of the scenario (v3)."
 )
 
 # --- Load cap (load-cap-v1) --------------------------------------------------------------------

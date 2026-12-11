@@ -1,4 +1,4 @@
-"""Every line of the grid model for one scenario (POST /v1/scenario/flows, `flow-field-v1`).
+"""Every line of the grid model for one scenario (POST /v1/scenario/flows, `flow-field-v2`).
 
 The same body as POST /v1/scenario/run, so a caller can ask for the flow field of the scenario
 that it ran: the map plays a stored run and needs the flow of each line, not only the rows of the
@@ -24,7 +24,7 @@ class ScenarioFlowsRequest(ScenarioRunRequest):
 
 
 class ScenarioFlowFieldResponse(EngineResponse):
-    """Response of POST /v1/scenario/flows (`flow-field-v1`): the baseline against the risk
+    """Response of POST /v1/scenario/flows (`flow-field-v2`): the baseline against the risk
     case on every line of the grid model, with the substations and the plants that change."""
 
     model_version: str = flow_field.FLOW_FIELD_VERSION
@@ -62,7 +62,7 @@ class ScenarioFlowFieldResponse(EngineResponse):
         default=None,
         description=(
             "The weather forecast that set wind, solar and the temperature effect on the load "
-            "(weather-flow-v1), or null: the annual table and the conditions. A run that an "
+            "(weather-flow-v2), or null: the annual table and the conditions. A run that an "
             "engine before engine-0.8.0 stored did not use the forecast: its rows then differ "
             "from this field."
         ),

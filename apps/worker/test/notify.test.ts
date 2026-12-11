@@ -2,12 +2,14 @@
 import { parseEnv, workerEnvSchema } from "@grideye/shared";
 import { describe, expect, it } from "vitest";
 import {
-  alertMessage,
   type DigestContent,
   digestIntro,
   digestMessage,
   type EventFacts,
+  eventAlertMessage,
+  weatherAlertMessage,
 } from "../src/notify/compose";
+import { escalateEvent, escalateWeather } from "../src/score/escalation";
 import { ChannelError, toPlainText } from "../src/notify/message";
 import { createSlackAdapter, escapeSlack, toSlackPayload } from "../src/notify/slack";
 import { createTeamsAdapter, plainMarkdown, toTeamsPayload } from "../src/notify/teams";
@@ -16,6 +18,23 @@ const WEBHOOK = "https://hooks.slack.com/services/T000/B000/secretpart";
 const TEAMS =
   "https://default0000.00.environment.api.powerplatform.com:443/powerautomate/automations/direct/workflows/abc/triggers/manual/paths/invoke?api-version=1&sig=secretsig";
 const APP = "http://localhost:3000";
+
+/** The alert-v1 level of the drone event of `facts()`: act now, unverified, in Bruges (city point). */
+const explanation = () =>
+  escalateEvent(
+    {
+      relevance: 3,
+      evidenceStatus: "unverified",
+      securityType: "drone",
+      categories: ["sabotage_physical"],
+      permitStage: null,
+      organizations: [],
+      demonstrationDate: null,
+      point: { lon: 3.2247, lat: 51.2093 },
+      precision: "city",
+    },
+    new Date("2026-12-10T09:00:00Z"),
+  );
 
 const facts = (overrides: Partial<EventFacts> = {}): EventFacts => ({
   eventId: "6f1c1b7e-2d1a-4a43-9a8e-3f5f0f2b4c11",
@@ -32,6 +51,7 @@ const facts = (overrides: Partial<EventFacts> = {}): EventFacts => ({
   lastSeenAt: "2026-12-10T08:15:00.000Z",
   source: { url: "https://example.org/news|1", outlet: "Example News" },
   classifyVersion: "classify-v4",
+  dataOrigin: "live",
   ...overrides,
 });
 
@@ -48,10 +68,18 @@ const digest = (overrides: Partial<DigestContent> = {}): DigestContent => ({
 });
 
 describe("message texts", () => {
-  it("labels an unverified alert and gives the severity", () => {
-    const text = toPlainText(alertMessage(facts(), { severity: 3 }, APP));
-    expect(text).toContain("GRIDEYE alert: act now (unverified)");
-    expect(text).toContain("Severity 3 of 3. UNVERIFIED");
+  it("labels an unverified alert and gives the level with its four inputs", () => {
+    const text = toPlainText(eventAlertMessage(facts(), explanation(), APP));
+    expect(text).toContain("GRIDEYE alert: Prepare (unverified)");
+    expect(text).toContain("Prepare: the owners check and prepare.");
+    expect(text).toContain("UNVERIFIED: check it before you act.");
+    expect(text).toMatch(
+      /Rule: likelihood >= 70, ICS 2 \(Drones: drone, .*capped at 2: not confirmed\)/,
+    );
+    expect(text).toContain("unconfirmed, under 24 h: Prepare.");
+    expect(text).toContain("GRIDEYE has no call channel, so call them.");
+    expect(text).toMatch(/Nearest Elia Group substation: .* km from the place of the event\./);
+    expect(text).toContain("team placeholders, not calibrated");
     expect(text).toContain("Confidence: 30% (one publisher only)");
     expect(text).toContain("Bruges, Belgium");
     expect(text).toContain(`${APP}/monitoring/events`);
@@ -60,10 +88,52 @@ describe("message texts", () => {
 
   it("gives no label to a corroborated event", () => {
     const text = toPlainText(
-      alertMessage(facts({ evidenceStatus: "corroborated", sourceCount: 2 }), { severity: 3 }, APP),
+      eventAlertMessage(
+        facts({ evidenceStatus: "corroborated", sourceCount: 2 }),
+        explanation(),
+        APP,
+      ),
     );
     expect(text).not.toContain("UNVERIFIED");
     expect(text).toContain("2 independent publishers");
+  });
+
+  it("says that a weather alert is a forecast, and never makes a police call", () => {
+    const x = escalateWeather({
+      pct: 85,
+      ics: 3,
+      validation: "reported",
+      hoursToEvent: 10,
+      rule: "daily max gust >= 30 m/s",
+      level: "Emergency",
+      channel: "message + call + police call",
+      who: "Crisis cell",
+    });
+    if (!x) throw new Error("no explanation");
+    const text = toPlainText(
+      weatherAlertMessage(
+        {
+          label: "Storm gusts",
+          place: "Ostend",
+          country: "BE",
+          day: "2026-12-11",
+          pct: 85,
+          rule: "daily max gust >= 30 m/s",
+          sopRuleId: "SOP-024",
+          sopRule: "Storm with gusts over 100 km/h",
+          firstActions: ["Check the line patrol plan"],
+        },
+        x,
+        APP,
+      ),
+    );
+    expect(text).toContain("GRIDEYE weather alert: Emergency");
+    expect(text).toContain("model output, not a measurement");
+    expect(text).toContain("Rule: likelihood >= 70 (85%), ICS 3");
+    expect(text).toContain("GRIDEYE makes no call.");
+    expect(text).toContain("Storm gusts: Ostend, Belgium");
+    expect(text).toContain("SOP-024: Storm with gusts over 100 km/h");
+    expect(text).toContain(`${APP}/monitoring/live-grid-map`);
   });
 
   it("counts the events of the digest", () => {
@@ -84,7 +154,7 @@ describe("Slack payload", () => {
     expect(escapeSlack("<!channel> & <https://x|y>")).toBe(
       "&lt;!channel&gt; &amp; &lt;https://x|y&gt;",
     );
-    const json = JSON.stringify(toSlackPayload(alertMessage(facts(), { severity: 3 }, APP)));
+    const json = JSON.stringify(toSlackPayload(eventAlertMessage(facts(), explanation(), APP)));
     expect(json).not.toContain("<!channel>");
     // A `|` in an address would end the address of the link.
     expect(json).toContain("https://example.org/news%7C1|Source: Example News");
@@ -115,7 +185,7 @@ describe("Slack adapter", () => {
       return new Response("ok", { status: 200 });
     }) as typeof fetch;
     await createSlackAdapter({ webhookUrl: WEBHOOK, fetchImpl }).send(
-      alertMessage(facts(), { severity: 3 }, APP),
+      eventAlertMessage(facts(), explanation(), APP),
     );
     expect(calls).toHaveLength(1);
     expect(calls[0]?.init?.method).toBe("POST");
@@ -123,7 +193,7 @@ describe("Slack adapter", () => {
   });
 
   it("retries a rate limit and a server error, but not a bad webhook", async () => {
-    const message = alertMessage(facts(), { severity: 3 }, APP);
+    const message = eventAlertMessage(facts(), explanation(), APP);
     const tryWith = (fetchImpl: typeof fetch) =>
       createSlackAdapter({ webhookUrl: WEBHOOK, fetchImpl })
         .send(message)
@@ -148,7 +218,7 @@ describe("Slack adapter", () => {
       throw new TypeError(`fetch failed for ${WEBHOOK}`);
     }) as typeof fetch;
     const error = await createSlackAdapter({ webhookUrl: WEBHOOK, fetchImpl })
-      .send(alertMessage(facts(), { severity: 3 }, APP))
+      .send(eventAlertMessage(facts(), explanation(), APP))
       .catch((caught: unknown) => caught);
     expect((error as ChannelError).retriable).toBe(true);
     expect(String((error as Error).message)).not.toContain("secretpart");
@@ -173,6 +243,29 @@ describe("alert bot settings", () => {
     ).toBe(WEBHOOK);
   });
 
+  it("accepts an SMTP server only with a sender and receivers, and never shows its password", () => {
+    const smtp = "smtps://alerts:secretpass@smtp.example.org:465";
+    const env = parseEnv(workerEnvSchema, {
+      ...base,
+      NOTIFY_MODE: "live",
+      SMTP_URL: smtp,
+      ALERT_EMAIL_FROM: "grideye@example.org",
+      ALERT_EMAIL_TO: " ops@example.org, security@example.org ",
+    });
+    expect(env.ALERT_EMAIL_TO).toEqual(["ops@example.org", "security@example.org"]);
+    let message = "";
+    try {
+      parseEnv(workerEnvSchema, { ...base, SMTP_URL: smtp });
+    } catch (error) {
+      message = String(error);
+    }
+    expect(message).toContain("ALERT_EMAIL_FROM");
+    expect(message).not.toContain("secretpass");
+    expect(() =>
+      parseEnv(workerEnvSchema, { ...base, SMTP_URL: "https://smtp.example.org" }),
+    ).toThrow(/SMTP_URL/);
+  });
+
   it("accepts only a Slack webhook address, and never shows it", () => {
     const other = "https://example.org/hook/secretpart";
     let message = "";
@@ -191,7 +284,7 @@ describe("alert bot settings", () => {
 
 describe("Teams payload", () => {
   it("sends one Adaptive Card in the Workflows format", () => {
-    const payload = toTeamsPayload(alertMessage(facts(), { severity: 3 }, APP));
+    const payload = toTeamsPayload(eventAlertMessage(facts(), explanation(), APP));
     expect(payload.type).toBe("message");
     expect(payload.attachments).toHaveLength(1);
     const [attachment] = payload.attachments;
@@ -210,9 +303,9 @@ describe("Teams payload", () => {
     );
     const json = JSON.stringify(
       toTeamsPayload(
-        alertMessage(
+        eventAlertMessage(
           facts({ summary: "See [the map](https://evil.example)." }),
-          { severity: 3 },
+          explanation(),
           APP,
         ),
       ),
@@ -231,7 +324,7 @@ describe("Teams payload", () => {
 
 describe("Teams adapter", () => {
   it("accepts the 202 of a workflow, and does not retry a bad request", async () => {
-    const message = alertMessage(facts(), { severity: 3 }, APP);
+    const message = eventAlertMessage(facts(), explanation(), APP);
     const ok = (async () => new Response(null, { status: 202 })) as typeof fetch;
     await expect(
       createTeamsAdapter({ webhookUrl: TEAMS, fetchImpl: ok }).send(message),

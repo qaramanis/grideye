@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { AppSidebar } from "@/components/app-sidebar";
 import { TopBar } from "@/components/top-bar";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Providers } from "./providers";
 import "./globals.css";
@@ -46,12 +47,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <SidebarInset className="min-w-0">
                 <TopBar />
                 {/* No padding here: the live grid map fills this area. The other pages get the
-                    page width, the padding and the footer from app/(pages)/layout.tsx. */}
+                    page width and the padding from app/(pages)/layout.tsx. */}
                 <main className="flex min-w-0 flex-1 flex-col">{children}</main>
               </SidebarInset>
             </SidebarProvider>
           </Providers>
         </TooltipProvider>
+        {/* One toast area for the whole app (Sonner): the live map shows a new Emergency here. */}
+        <Toaster />
       </body>
     </html>
   );

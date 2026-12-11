@@ -29,7 +29,6 @@ import { Actions, CostItems, Fact } from "@/components/scenarios/scenario-result
 import {
   formatDuration,
   formatEur,
-  formatMillionEur,
   formatNumber,
   formatSigned,
   inputsSentence,
@@ -588,7 +587,6 @@ function GridImpact({ result }: { result: ScenarioRunResponse }) {
 
 function Cost({ result }: { result: ScenarioRunResponse }) {
   const cost = result.outputs.elia_cost_eur;
-  const finance = result.delay_finance;
   return (
     <div className="space-y-6">
       {cost.value !== null ? (
@@ -612,22 +610,7 @@ function Cost({ result }: { result: ScenarioRunResponse }) {
           <CostItems items={cost.breakdown} />
         </Part>
       ) : null}
-      {finance ? (
-        <Part title="Delay of the project">
-          <dl className={FACTS}>
-            <Fact label="Project">{finance.project_name ?? finance.project_key}</Fact>
-            <Fact label="Delay">{formatNumber(finance.delay_months)} months</Fact>
-            <Fact label="Value lost (NPV)">{formatMillionEur(finance.npv_loss_m_eur)}</Fact>
-            <Fact label="Capex overrun">{formatMillionEur(finance.capex_overrun_m_eur)}</Fact>
-            <Fact label="Carrying cost">{formatMillionEur(finance.delay_carrying_m_eur)}</Fact>
-          </dl>
-          <p className={cn(NOTE, "mt-3")}>
-            From the delay finance model ({finance.model_version}), with illustrative defaults for
-            the project kind. They are not budgets of Elia Group.
-          </p>
-        </Part>
-      ) : null}
-      {cost.value === null && !finance ? (
+      {cost.value === null ? (
         <p className="text-sm leading-6 text-foreground-soft">
           No engine gives a cost for this scenario.
         </p>
@@ -683,7 +666,7 @@ const CLOCK = new Intl.DateTimeFormat("en-GB", {
 });
 
 /**
- * The forecast timeline of Belgium (weather-drive-v1): every 3 hours (6 hours past two days), the
+ * The forecast timeline of Belgium (weather-drive-v2): every 3 hours (6 hours past two days), the
  * forecast temperature, the modelled wind and solar output, and the price of the baseline and of the
  * risk case. The day shows once, on its first row. Without a forecast the model ran on typical shapes,
  * and the section says so.
@@ -1061,13 +1044,7 @@ export function ScenarioPanel({
             index={2}
             version={scenario.answer.runId}
             scenarioName={scenarioName}
-            meta={
-              cost !== null
-                ? formatEur(cost)
-                : result.delay_finance
-                  ? formatMillionEur(result.delay_finance.npv_loss_m_eur)
-                  : "Not calculated"
-            }
+            meta={cost !== null ? formatEur(cost) : "Not calculated"}
           >
             <Cost result={result} />
           </Section>

@@ -1,4 +1,4 @@
-// Prompt and output schema of the event classification `classify-v3` (CLAUDE.md §6, TASKS.md T2.2).
+// Prompt and output schema of the event classification `classify-v5` (CLAUDE.md §6, TASKS.md T2.2).
 // v2 (2026-12-09): an event is one story that Elia Group must act on. Claude now also says if the item
 // is about the electricity system, what kind of news it is, and writes the headline of the event. The
 // relevance levels are stricter and they are about action. The gate in the worker (`gate-v1`) uses
@@ -9,6 +9,9 @@
 // v4 (2026-12-09): Claude also gives the point of the event (latitude and longitude, with a precision
 // level and its basis), so that the map can show a pin. This is a user decision: it replaces the plan of
 // TASKS.md T2.3 (an offline GeoNames gazetteer). Code checks the values (`toClassification`).
+// v5 (2026-12-10): the list of 7 tracked projects is removed (user decision: nothing used it), so the
+// field `tracked_projects` is gone and `other_projects` is now `projects`. The instructions for all
+// other fields are the same as in v4, so migration 0011 keeps the stored v4 classifications as v5.
 // When you change the prompt text or the schema, increase CLASSIFY_PROMPT_VERSION: the version is a
 // part of the LLM cache key, so a change makes new results.
 //
@@ -23,12 +26,11 @@ import {
   RISK_CATEGORIES,
   RISK_CATEGORY_KEYS,
   TAXONOMY_VERSION,
-  TRACKED_PROJECTS,
 } from "@grideye/shared";
 import { z } from "zod";
 
 export const CLASSIFY_TASK = "classify";
-export const CLASSIFY_PROMPT_VERSION = "classify-v4";
+export const CLASSIFY_PROMPT_VERSION = "classify-v5";
 
 /** At most this number of items in one request. */
 export const CLASSIFY_MAX_ITEMS = 10;
@@ -78,11 +80,6 @@ export type LocationPrecision = (typeof LOCATION_PRECISIONS)[number];
 export const LOCATION_BASES = ["event_place", "actor_seat"] as const;
 export type LocationBasis = (typeof LOCATION_BASES)[number];
 
-const TRACKED_PROJECT_KEYS = TRACKED_PROJECTS.map((project) => project.key) as [
-  string,
-  ...string[],
-];
-
 /** One classified item, as Claude returns it. */
 export const classifiedItemSchema = z.object({
   /** The item ID from the input, for example `a3`. */
@@ -95,8 +92,7 @@ export const classifiedItemSchema = z.object({
   relevance_reason: z.string(),
   categories: z.array(z.enum(RISK_CATEGORY_KEYS)),
   organizations: z.array(z.string()),
-  tracked_projects: z.array(z.enum(TRACKED_PROJECT_KEYS)),
-  other_projects: z.array(z.string()),
+  projects: z.array(z.string()),
   place_name: z.string().nullable(),
   country: z.string().nullable(),
   location: z
@@ -130,9 +126,6 @@ const categoryLines = RISK_CATEGORY_KEYS.map(
   (key) => `- ${key}: ${RISK_CATEGORIES[key].label}. ${RISK_CATEGORIES[key].definition}`,
 ).join("\n");
 const permitLines = PERMIT_STAGES.map((key) => `- ${key}: ${PERMIT_STAGE_LABELS[key]}`).join("\n");
-const projectLines = TRACKED_PROJECTS.map(
-  (project) => `- ${project.key}: ${project.name} (${project.tso === "elia" ? "Elia" : "50Hertz"})`,
-).join("\n");
 
 /**
  * The fixed system prompt. It holds no date and no ID, so its bytes are the same in every request and
@@ -161,7 +154,7 @@ kind: what kind of news the item is.
 headline: what happened, in plain English, in at most ${HEADLINE_MAX_WORDS} words. Write a short statement of fact, with the place when the item gives it. Examples: "Two major power lines are out in Belgium", "Court suspends the permit of the Ventilus line", "EIB lends EUR 1 billion for the SuedLink power line". Do not give the name of the outlet. Do not write a question or a teaser. Do not use quotation marks.
 
 relevance: must Elia Group act on this item? Most energy news is "low".
-- high (act now): a new fact that directly concerns Elia or 50Hertz: one of their assets, sites or tracked projects, or the transmission grid or the security of the electricity supply in Belgium or in the 50Hertz area. Examples: an outage or damage on a high-voltage line there, a permit or court decision on a tracked project, an attack on or a credible threat against grid infrastructure there.
+- high (act now): a new fact that directly concerns Elia or 50Hertz: one of their assets, sites or projects, or the transmission grid or the security of the electricity supply in Belgium or in the 50Hertz area. Examples: an outage or damage on a high-voltage line there, a permit or court decision on a tracked project, an attack on or a credible threat against grid infrastructure there.
 - medium (prepare): a new fact that can change a plan, a cost, a schedule or the security measures of Elia Group, though it does not concern its own assets yet. Examples: a law, a regulation or a regulator decision at Belgian, German or EU level that applies to transmission system operators; a large outage, an attack or sabotage on energy infrastructure in another European country; a milestone, a delay, a financing or a court decision of a transmission project of another operator in Germany or in a neighbouring country; a supply problem or a price shock for cables, transformers, converter stations or installation vessels.
 - low (context): energy news that needs no action from Elia Group. Examples: a short local outage on a distribution network; consumer prices and tariffs; company results; a generation or storage project with no consequence for the grid; a routine progress step of a project of another operator, with no delay, no cost change and no dispute; an event in a distant country that has no lesson for European grid operators; a general debate about climate or energy policy.
 - none: the item is not about the electricity system.
@@ -173,9 +166,7 @@ ${categoryLines}
 
 organizations: companies, authorities, courts and groups that the item names. Give each name one time.
 
-tracked_projects: the keys of the tracked projects that the item is about.
-${projectLines}
-other_projects: names of other grid projects that the item is about (lines, cables, substations, interconnectors, offshore grid connections).
+projects: names of the grid projects that the item is about (lines, cables, substations, interconnectors, offshore grid connections).
 
 place_name: the most specific place where the event happens (a town, a region, a sea area), or null.
 country: the ISO 3166-1 alpha-2 code of that place, or null.
