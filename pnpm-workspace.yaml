@@ -9,3 +9,6 @@ allowBuilds:
   msgpackr-extract: false
   sharp: false
   unrs-resolver: false
+
+minimumReleaseAgeExclude:
+  - node-html-parser@9.0.17
