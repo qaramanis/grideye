@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - demo
 
 allowBuilds:
   # esbuild (tsx, drizzle-kit) works without its install script: the platform binary is an optional dependency.
