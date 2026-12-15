@@ -56,3 +56,14 @@ data/snapshots/large/
 
 # local model files (data/models/README.md)
 *.gguf
+
+# --- From the GridEye app of troullos (removed 2026-12-10); the patterns stay ---
+node_modules/
+*.pyc
+.env
+.env.local
+*.sqlite3
+coverage/
+playwright-report/
+test-results/
+data/*.zip

@@ -1,36 +1,139 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# GRIDEYE
 
-## Getting Started
+**AI-Driven Security Risk Intelligence for European Grid Infrastructure.**  
+Built for the **Elia Group — Security Risk Intelligence Challenge** at the UltraHack Grid Infrastructure AI Hackathon (Brussels, 9–11 December 2026).
 
-First, run the development server:
+GRIDEYE enhances situational awareness for large-scale transmission infrastructure across **Elia (Belgium)** and **50Hertz (north-east Germany)** by gathering and analyzing global multilingual news, regulatory/court filings, weather and hazard feeds, EU equipment tenders, and open grid telemetry — linking emerging risks to **grid assets**, **construction projects**, and **future infrastructure planning**, and quantifying physical and financial impact deterministically to strengthen risk assessments and grid investment decisions.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+> **Provenance & scope.** Every record carries an explicit `data_origin` (`live`, `public_reference`, `model`, `user`, `synthetic`). GRIDEYE is an analytical risk-assessment and investment decision-support platform — never a replacement for operational SCADA, emergency dispatch, or grid-control systems.
+
+---
+
+## Core Capabilities
+
+| Capability | Description |
+|---|---|
+| **1. Daily Threat Brief** | Multilingual (`EN`, `NL`, `FR`, `DE`) executive briefing with bottom line, status (*Stay alert / Calm*), evidence labels (*confirmed / reported / unconfirmed*), distance to Elia HQ (Brussels) and 50Hertz HQ (Berlin), and linked sources. |
+| **2. Event & Hazard Alerting** | Likelihood & severity routing across physical, cyber/hybrid, permitting, opposition, and weather/grid hazards (icing, storms, wildfire, heat, cascade), with time-sensitive channel selection (call, WhatsApp, email, in-app) — **sandboxed by default** (`NOTIFY_MODE=sandbox`). |
+| **3. Live Grid Map** | A full-size map of the Elia Group area: the 220–380 kV grid with the 150 and 70 kV lines of Belgium, the events from the news with their action level, the extreme-weather forecast (`wx-forecast-v1`) and the outages of ENTSO-E and Elia Open Data. Each mark names its source. A stored scenario plays on the map as a simulation with chapters. |
+| **4. Events, Signals & Scenario Chat** | Each fetched item shows the result of the rule pre-filter. One event is one energy story, with our headline and summary, the action level for Elia Group and a confidence from its sources (`evidence-v1`). From an event or a what-if, the scenario chat (Claude) asks for the inputs, the engine calculates the scenario, and a PDF report gives the result. |
+| **5. Grid Scenario & Physics Engine (`apps/engine`)** | Stateless baseline-vs-risk DC load flow on real 220–380 kV BE+DE/CWE topology, N-1 contingency screening, 3,000 MW FCR inverter-trip check, Belgian VoLL valuation, and PyPSA zonal market confirmation. |
+| **6. Deterministic Financial & Economic Risk Analysis (`apps/engine`)** | Two complementary deterministic engines (zero LLM arithmetic, zero invented probabilities):<br>• **Fast screening (`delay-v1`, `delay-cost-v1`):** signal-to-delay ranges, CAPEX equipment-shock breakdown, Baseline vs. Unmitigated vs. Mitigated BCR, explicit-weight exposure.<br>• **Multi-perspective valuation (`finance-v4`, `impact-v1`, `financing-v1`, `risk-v1`):** forward-looking vs. full-project DCF, CAPEX budget variance, VoLL/system impact without double-counting PyPSA penalties, deferred societal benefits, debt/interest exposure, and break-even mitigation probabilities. See [docs/FINANCIAL_ANALYSIS.md](docs/FINANCIAL_ANALYSIS.md). |
+| **7. 15 Verified EU Historical Reference Scenarios** | Real European TSO precedents (Estlink 2 anchor drag, Cannes substation arson, Brandenburg pylon sabotage, Denmark 22-operator cyberattack, Enercon KA-SAT, 2025 Iberian blackout, 2021/2006 EU grid splits, 2021–2026 weather shocks, HVDC permitting & CAPEX squeezes) mapped directly to Elia & 50Hertz analogues. See [docs/SCENARIOS.md](docs/SCENARIOS.md). |
+
+---
+
+## Repository Layout
+
+This repository is one **containerized monorepo** (`compose.yaml`, project `grideye`).
+
+```text
+grideye/
+├─ apps/
+│  ├─ web/             Next.js 16 map-first UI (MapLibre, 60-30-10 palette, events, chat widget)
+│  ├─ worker/          Node + BullMQ ingestion, enrichment, embeddings, clustering, scoring & alerts (:3001)
+│  └─ engine/          Python 3.12 + FastAPI stateless simulation, delay & financial risk engine (:8000)
+├─ packages/
+│  ├─ db/              Drizzle ORM schema, migrations & reference seeds (Postgres 18 + PostGIS + pgvector)
+│  ├─ shared/          Shared Zod schemas, DTOs, risk taxonomy, countries & TSOs
+│  ├─ ai/              Claude structured-output client, versioned prompts & token budgets
+│  └─ engine-client/   (planned) TypeScript client generated from apps/engine/openapi.json
+├─ data/
+│  ├─ reference/       Curated open datasets with explicit licences (see data/reference/LICENCES.md):
+│  │                   BE+DE PyPSA-OSM topology, GeoNames CWE gazetteer, WRI plants, Elia stations &
+│  │                   unavailabilities, Berlin assemblies, Meteoalarm BE/DE, JAO Core congestion,
+│  │                   ENTSOG Fluxys gas, 857 EU TED 2026 equipment tenders, 5-yr EUR grid commodities,
+│  │                   9 empirical 2021–2025 extreme-weather grid events & pinned ECB/Eurostat/VoLL data
+│  └─ scripts/         Reproducible public data downloaders & offline financial validators
+├─ docker/             Custom Postgres (PostGIS + pgvector) & local Ollama embeddings images
+├─ docs/               Tasks, data sources, scenarios, simulation, reports & financial analysis
+└─ compose.yaml        The containerized monorepo stack (project: grideye)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+---
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Quick Start
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+### 1. Full Containerized Stack (Recommended — Docker Compose v2.24+)
 
-## Learn More
+```bash
+cp .env.example .env    # set POSTGRES_PASSWORD, ENGINE_RO_PASSWORD, ADMIN_TOKEN (optional: ANTHROPIC_API_KEY)
+docker compose --profile web up --build -d
+```
 
-To learn more about Next.js, take a look at the following resources:
+In development, start the stack without the web container (`docker compose up --build -d`) and run the web on the host with `pnpm --filter web dev`: each change shows at once, with no image build.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Service | Host Port (default) | Purpose |
+|---|---:|---|
+| `web` | `http://127.0.0.1:3000` | Map-first GRIDEYE web UI & read API |
+| `worker` | `http://127.0.0.1:3001` | BullMQ queues, schedules & Bull Board (`/admin/queues`) |
+| `engine` | `http://127.0.0.1:8000` | Stateless Python simulation, delay & financial API (`/docs`) |
+| `postgres` | `127.0.0.1:5432` | Postgres 18 + PostGIS + pgvector |
+| `redis` | `127.0.0.1:6379` | BullMQ queues, schedules & rate limits |
+| `embeddings` | `127.0.0.1:11435` | Local Ollama (`voyage-4-nano`, zero external data leakage) |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### 2. Local Development Without Docker
 
-## Deploy on Vercel
+Requirements: **Python 3.12+** (`uv`), **Node 20+** (`pnpm@12.18.0`), and a reachable PostgreSQL instance for DB-backed routes (`apps/engine` is 100% stateless and needs no database).  
+*Windows note:* Clone to a local NTFS drive (e.g. `D:\grideye-local`) rather than a synced cloud drive (`Google Drive` / `OneDrive`) before running `pnpm install`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+# 1. Stateless Python simulation & financial engine (http://127.0.0.1:8000/docs)
+cd apps/engine
+uv sync --no-dev
+uv run uvicorn engine.main:app --host 127.0.0.1 --port 8000
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+# 2. Web UI (http://127.0.0.1:3000)
+cd ../..
+cp .env.example .env
+pnpm install
+pnpm --filter web dev
+```
+
+### 3. Checks & Validation
+
+```bash
+# Monorepo TypeScript apps & packages
+pnpm lint && pnpm typecheck && pnpm test
+
+# Python simulation & financial engine
+cd apps/engine && uv run ruff check && uv run mypy . && uv run pytest && uv run python scripts/export_openapi.py --check
+
+# Financial reference dataset offline validation
+python data/scripts/validate_financial_reference.py
+```
+
+---
+
+## Documentation Map
+
+| Document | Purpose |
+|---|---|
+| [CLAUDE.md](CLAUDE.md) | Agreed architecture, pipeline stages, governance & engineering rules |
+| [docs/TASKS.md](docs/TASKS.md) | Live workstreams and task ownership |
+| [docs/SCENARIOS.md](docs/SCENARIOS.md) | 15 verified EU historical security/grid scenarios, causes, mitigations & Elia/50Hertz analogues |
+| [docs/FINANCIAL_ANALYSIS.md](docs/FINANCIAL_ANALYSIS.md) | Multi-perspective financial & economic risk analysis (`finance-v4`, `impact-v1`, `financing-v1`, `risk-v1`) |
+| [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) | Grid infrastructure and data sources of the map and the pipeline |
+| [docs/LIVE_SIMULATION.md](docs/LIVE_SIMULATION.md) | What runs when someone asks for a scenario: load flow, market model, weather |
+| [docs/SCENARIO_REPORTS.md](docs/SCENARIO_REPORTS.md) | The PDF report of a scenario run (`scenario-report-v1`) |
+| [docs/WEATHER_FORECAST.md](docs/WEATHER_FORECAST.md) | The extreme-weather forecast layer (`wx-forecast-v1`) |
+| [docs/pitch.md](docs/pitch.md) | Pitch guide and evaluation parameters |
+| [data/reference/LICENCES.md](data/reference/LICENCES.md) & [data/reference/financial/MANIFEST.md](data/reference/financial/MANIFEST.md) | Dataset licences, provenance & pinned financial benchmarks |
+
+---
+
+## Safety, Governance & Data Handling Rules
+
+- **No LLM arithmetic or invented probabilities:** All NPV, IRR, CAPEX overrun, VoLL, debt/interest, BCR, and power-flow numbers come exclusively from deterministic, versioned Python engines. Probabilities/weights must be explicit user inputs or documented empirical frequencies.
+- **Evidence discipline:** Syndicated copies (`MinHash`) and social posts (`scoring-v2`) never corroborate events; unverified items are explicitly labelled. Legal stages (`draft_proposal` ≠ `consultation` ≠ `adopted` ≠ `in_force`) stay distinct from project permit stages.
+- **Prompt & privacy safety:** External text is treated as untrusted data (`<untrusted_data>`), local embeddings (`voyage-4-nano` via Ollama with `OLLAMA_NO_CLOUD=true`) keep article text on-host, and social/assembly monitoring stores site/community signals only — **zero personal usernames or protester identities**.
+- **Sandboxed notifications:** External alert channels (email, SMS, WhatsApp, voice call) stay simulated unless `NOTIFY_MODE=live` is explicitly configured.
+
+---
+
+## Team
+
+- **Antonis** — Architecture, coordination, checkpoints, integration & demo alignment
+- **Apostolos** — Frontend, map-first UI/UX, end-to-end workflows & demo video
+- **Muhammad** — AI & intelligence engineering, public data pipelines, risk/delay & scenario modeling
+- **Narmin** — Economic & financial risk modeling (`finance-v4`, `impact-v1`, `financing-v1`, `risk-v1`), product filtering & pitch validation

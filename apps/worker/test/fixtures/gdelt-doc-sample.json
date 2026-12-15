@@ -1,0 +1,30 @@
+{
+  "articles": [
+    {
+      "url": "https://example.org/news/substation-fire",
+      "url_mobile": "",
+      "title": "Fire at a substation cuts power to 20,000 homes",
+      "seendate": "20261209T101500Z",
+      "socialimage": "",
+      "domain": "Example.org",
+      "language": "English",
+      "sourcecountry": "Belgium"
+    },
+    {
+      "url": "https://example.de/netzausbau",
+      "title": "Gericht stoppt Bau der Stromtrasse",
+      "seendate": "20261209T094500Z",
+      "domain": "example.de",
+      "language": "German",
+      "sourcecountry": "Germany"
+    },
+    {
+      "url": "https://example.es/apagon",
+      "title": "Apag\u00f3n en la capital",
+      "seendate": "20261209T090000Z",
+      "domain": "example.es",
+      "language": "Spanish",
+      "sourcecountry": "Spain"
+    }
+  ]
+}

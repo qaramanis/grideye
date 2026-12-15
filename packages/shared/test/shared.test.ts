@@ -6,7 +6,9 @@ import {
   enrichJobSchema,
   jobSchemas,
   parseEnv,
+  scenarioQuestionsSchema,
   scoreJobSchema,
+  visibleQuestions,
   workerEnvSchema,
 } from "../src/index";
 
@@ -76,5 +78,69 @@ describe("parseEnv", () => {
     } catch (error) {
       expect(String(error)).not.toContain(secret);
     }
+  });
+});
+
+describe("the questions of the scenario chat (scenario-chat-v4)", () => {
+  const questions = scenarioQuestionsSchema.parse([
+    {
+      id: "asset",
+      header: "Which asset",
+      question: "Which asset fails?",
+      options: [{ label: "Line 3073" }, { label: "Substation near Dresden" }, { label: "HKW" }],
+      default: 0,
+    },
+    {
+      id: "severity_line",
+      header: "How much",
+      question: "How much of line 3073 fails?",
+      options: [
+        { label: "Fully out" },
+        {
+          label: "Part of its rating lost",
+          input: { unit: "% of the rating lost", min: 1, max: 99 },
+        },
+      ],
+      default: 0,
+      showIf: { questionId: "asset", options: [0] },
+    },
+    {
+      id: "severity_plant",
+      header: "How much",
+      question: "How much of the plant fails?",
+      options: [
+        { label: "Fully out" },
+        { label: "Part of its output lost", input: { unit: "MW" } },
+      ],
+      default: 0,
+      showIf: { questionId: "asset", options: [2] },
+    },
+    {
+      id: "duration",
+      header: "How long",
+      question: "For how long?",
+      options: [{ label: "24 hours" }, { label: "48 hours" }],
+      default: 0,
+    },
+  ]);
+  const ids = (chosen: Record<string, number | null>) =>
+    visibleQuestions(questions, (id) => chosen[id]).map((question) => question.id);
+
+  it("shows the how-much step of the chosen asset only", () => {
+    expect(ids({ asset: 0 })).toEqual(["asset", "severity_line", "duration"]);
+    expect(ids({ asset: 1 })).toEqual(["asset", "duration"]);
+    expect(ids({ asset: 2 })).toEqual(["asset", "severity_plant", "duration"]);
+    expect(ids({ asset: null })).toEqual(["asset", "duration"]);
+  });
+
+  it("refuses a showIf that names a later question or an option that does not exist", () => {
+    const [asset, line] = questions;
+    expect(scenarioQuestionsSchema.safeParse([line, asset]).success).toBe(false);
+    expect(
+      scenarioQuestionsSchema.safeParse([
+        asset,
+        { ...line, showIf: { questionId: "asset", options: [5] } },
+      ]).success,
+    ).toBe(false);
   });
 });
