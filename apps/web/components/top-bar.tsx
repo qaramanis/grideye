@@ -7,9 +7,6 @@ import { usePathname } from "next/navigation";
 import { Fragment, type ReactNode, Suspense, useState } from "react";
 import { ACTION_GROUPS } from "@/components/events/action-level";
 import { Logo } from "@/components/logo";
-import { usePlayback } from "@/components/map/playback";
-import { chapterIndexAt } from "@/components/map/scenario-model";
-import { useSimulation } from "@/components/map/simulation-context";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { UtcClock } from "@/components/utc-clock";
 import { useMinute } from "@/hooks/use-minute";
@@ -111,31 +108,6 @@ function TopBarBreadcrumb() {
         })}
       </ol>
     </nav>
-  );
-}
-
-/** The simulation that plays on the map (TASKS.md T7.15, map-scenario-v4). It is model output, not a
- *  state of the grid: the pill has the violet of model output and starts with "Simulation" (CLAUDE.md
- *  §10, §11), then the scenario and the chapter of the playhead. With no simulation there is no pill,
- *  because GRIDEYE does not measure the state of the grid. The dot does not move, so the frame stays
- *  still while the map plays the scenario. */
-function SimulationStatus() {
-  const { active, ready, scenario, clock } = useSimulation();
-  const chapters = scenario?.chapters;
-  const chapter = usePlayback(clock, (c) =>
-    chapters ? (chapters[chapterIndexAt(chapters, c.t)]?.label ?? "") : "",
-  );
-  if (!active) return null;
-  // The scenario can still load while the simulation is on.
-  const name = scenario?.title ?? "Scenario";
-
-  return (
-    <span className="inline-flex max-w-80 min-w-0 items-center gap-1.5 rounded-full border border-model-border bg-model-subtle px-2.5 py-0.5 text-xs font-medium whitespace-nowrap text-model">
-      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-model" />
-      <span className="shrink-0">Simulation</span>
-      <span className="hidden min-w-0 truncate @3xl/top-bar:inline">· {name}</span>
-      <span className="shrink-0">· {ready && chapter ? chapter : "Loading"}</span>
-    </span>
   );
 }
 
@@ -244,7 +216,7 @@ function DataAge() {
 
 // The items of the bar come and go with the width of the bar, not of the window: the bar is a size
 // container (`@container/top-bar`), so the open or closed sidebar counts. The breadcrumb cuts its text
-// last. Widths: the scenario name, the word "events", the normal age of the data ("Updated … ago") and
+// last. Widths: the word "events", the normal age of the data ("Updated … ago") and
 // the date from 48rem. A state that needs attention (events to act on, old data) shows at each width.
 export function TopBar() {
   return (
@@ -265,7 +237,6 @@ export function TopBar() {
       </Suspense>
 
       <div className="ml-auto hidden min-w-0 items-center gap-6 md:flex">
-        <SimulationStatus />
         <ActNowLink />
         <DataAge />
         <UtcClock
